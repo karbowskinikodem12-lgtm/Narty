@@ -175,6 +175,9 @@ export class UI {
   gate(h, m, ok) { $('#extra').innerHTML = `<b>${h}</b><span>bramek</span>${m ? `<span class="bad">${m} ominięte, +${m * 2} s</span>` : ''}`; if (ok === false) this.pop('Ominięta bramka', '+2 s', 'bad'); }
   split(i, t, d) { this.pop(`Międzyczas ${i}`, fmtTime(t), d == null ? '' : d <= 0 ? 'perfect' : 'bad', d == null ? '' : `${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(2)} s`); }
   hideOverlays() { this.show(''); $('#tricks').innerHTML = ''; }
-  toast(a, b) { this.toastQ.push([a, b]); if (!this.toasting) this.nextToast(); }
+  toast(a, b) {
+    const cur = $('#toasts .toast:last-child'), same = this.toastQ.find((t) => t[0] === a && a === 'Kamera');
+    if (a === 'Kamera' && cur && $('b', cur).textContent === a) { $('span', cur).textContent = b; return; } if (same) { same[1] = b; return; }
+    this.toastQ.push([a, b]); if (!this.toasting) this.nextToast(); }
   nextToast() { const t = this.toastQ.shift(); this.toasting = !!t; if (!t) return; const e = document.createElement('div'); e.className = 'toast'; e.innerHTML = '<b></b><span></span>'; $('b', e).textContent = t[0]; $('span', e).textContent = t[1]; $('#toasts').append(e); setTimeout(() => { e.remove(); this.nextToast(); }, this.toastQ.length > 2 ? 1500 : 2300); }
 }
