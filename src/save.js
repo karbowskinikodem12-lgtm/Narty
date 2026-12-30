@@ -1,0 +1,121 @@
+// Profil gracza w localStorage: postęp, zakupy, rekordy, statystyki, ustawienia.
+import { TRAILS, SHOP, CAREER, CAREER_EVENTS, CHAPTER_STARS, ACHIEVEMENTS, DAILIES, levelFromXp, levelXp } from './data.js';
+import { rng, hashStr } from './util.js';
+
+const KEY = 'extreme-ski-resort-v1';
+const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+const fresh = () => ({
+  name: 'Narciarz', xp: 0, coins: 300,
+  owned: ['s0', 'h0', 'u0', 'g0'],
+  equip: { skis: 's0', helmets: 'h0', suits: 'u0', goggles: 'g0' },
+  look: { skin: 1, hair: 'none', hairColor: 1, body: 'norm', jacket: null, pants: null },
+  records: {}, ghosts: {}, splits: {}, career: {}, achieved: [],
+  stats: { runs: 0, topSpeed: 0, tricks: 0, flips: 0, maxSpin: 0, maxAir: 0, golds: 0, medals: 0, cleanSlaloms: 0, wins: 0, crystals: 0, km: 0, crashes: 0, maxCombo: 0, points: 0, airTime: 0, gates: 0 },
+  daily: { day: '', base: {}, claimed: [] },
+  settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', sens: 1, assist: true, touch: 'auto', speedFx: true, shake: true, dynamic: true, fps: false },
+  seenHelp: false,
+});
+
+const merge = (base, over) => {
+  for (const k in over) {
+    if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') merge(base[k], over[k]);
+    else if (over[k] !== undefined) base[k] = over[k];
+  }
+  return base;
+};
+
+export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+class Profile {
+  constructor() {
+    this.d = fresh();
+    try { const s = localStorage.getItem(KEY); if (s) merge(this.d, JSON.parse(s)); } catch { /* brak pamięci: gramy bez zapisu */ }
+    this.rollDaily();
+  }
+  save() {
+    try { localStorage.setItem(KEY, JSON.stringify(this.d)); }
+    catch { this.d.ghosts = {}; try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { /* tryb prywatny */ } }
+  }
+  reset() { const s = this.d.settings; this.d = fresh(); this.d.settings = s; this.rollDaily(); this.save(); }
+
+  get level() { return levelFromXp(this.d.xp); }
+  get levelProgress() { const l = this.level, a = levelXp(l), b = levelXp(l + 1); return { have: this.d.xp - a, need: b - a, k: (this.d.xp - a) / (b - a) }; }
+  get stars() { return CAREER_EVENTS.reduce((s, e) => s + (this.d.career[e.id] || 0), 0); }
+  trailUnlocked(t) { return this.level >= t.unlock.level || this.stars >= t.unlock.stars; }
+  chapterUnlocked(i) { return this.stars >= CHAPTER_STARS[i]; }
+  eventUnlocked(e) {
+    if (!this.chapterUnlocked(e.chapter)) return false;
+    const list = CAREER[e.chapter].events, i = list.findIndex((x) => x.id === e.id);
+    return i === 0 || (this.d.career[list[i - 1].id] || 0) > 0;
+  }
+
+  owns(id) { return this.d.owned.includes(id); }
+  /** Kupuje lub zakłada przedmiot. Zwraca opis wyniku. */
+  buyOrEquip(cat, id) {
+    const it = SHOP[cat].find((i) => i.id === id);
+    if (!it) return 'none';
+    if (!this.owns(id)) {
+      if (this.level < it.lvl) return 'level';
+      if (this.d.coins < it.price) return 'coins';
+      this.d.coins -= it.price; this.d.owned.push(id);
+      this.d.equip[cat] = id; this.save();
+      return 'bought';
+    }
+    this.d.equip[cat] = id; this.save();
+    return 'equipped';
+  }
+
+  /** Dodaje XP i zwraca listę nowych poziomów oraz odblokowanych tras. */
+  addXp(n) {
+    const before = this.level, locked = TRAILS.filter((t) => !this.trailUnlocked(t));
+    this.d.xp += Math.round(n);
+    const ups = [];
+    for (let l = before + 1; l <= this.level; l++) { const bonus = 100 + l * 50; this.d.coins += bonus; ups.push({ level: l, bonus }); }
+    return { ups, trails: locked.filter((t) => this.trailUnlocked(t)) };
+  }
+
+  recKey(mode, trail) { return `${mode}:${trail}`; }
+  best(mode, trail) { return this.d.records[this.recKey(mode, trail)] ?? null; }
+  /** Zapisuje wynik, jeżeli jest lepszy. */
+  submit(mode, trail, v) {
+    const k = this.recKey(mode, trail), old = this.d.records[k];
+    const better = old == null || (mode === 'race' || mode === 'slalom' ? v < old : v > old);
+    if (better) this.d.records[k] = v;
+    return { better: better && old != null, first: old == null, old };
+  }
+
+  // ---- wyzwania dzienne: postęp to różnica liczników od początku dnia
+  rollDaily() {
+    const day = today();
+    if (this.d.daily.day !== day) { this.d.daily = { day, base: { ...this.d.stats }, claimed: [] }; }
+  }
+  get dailies() {
+    this.rollDaily();
+    const r = rng(hashStr('esr' + this.d.daily.day)), pool = [...DAILIES], out = [];
+    for (let i = 0; i < 3; i++) {
+      const d = pool.splice(Math.floor(r() * pool.length), 1)[0], tier = Math.min(2, Math.floor(this.level / 6)), n = d.n[tier];
+      const have = Math.min(n, Math.max(0, (this.d.stats[d.stat] || 0) - (this.d.daily.base[d.stat] || 0)));
+      out.push({ id: d.id, text: d.text.replace('{n}', n.toLocaleString('pl-PL')), n, have, coins: Math.round(d.coins * (1 + tier * 0.6)), done: have >= n, claimed: this.d.daily.claimed.includes(d.id) });
+    }
+    return out;
+  }
+  claimDaily(id) {
+    const d = this.dailies.find((x) => x.id === id);
+    if (!d || !d.done || d.claimed) return 0;
+    this.d.daily.claimed.push(id); this.d.coins += d.coins; const r = this.addXp(120); this.save();
+    return { coins: d.coins, ...r };
+  }
+
+  /** Sprawdza osiągnięcia; nowe dopisuje i wypłaca nagrodę. */
+  checkAchievements() {
+    const ctx = { owned: this.d.owned, trailCount: TRAILS.filter((t) => this.trailUnlocked(t)).length, starCount: this.stars };
+    const got = [];
+    for (const a of ACHIEVEMENTS) if (!this.d.achieved.includes(a.id) && a.v(this.d.stats, ctx) >= a.goal) { this.d.achieved.push(a.id); this.d.coins += a.coins; got.push(a); }
+    if (got.length) this.save();
+    return got;
+  }
+  achievementProgress(a) { return a.v(this.d.stats, { owned: this.d.owned, trailCount: TRAILS.filter((t) => this.trailUnlocked(t)).length, starCount: this.stars }); }
+}
+
+export const profile = new Profile();

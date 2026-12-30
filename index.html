@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Extreme Ski Resort</title>
+<meta name="claude:search" content="Extreme Ski Resort: a 3D downhill skiing game in the browser, in Polish. Players carve down six snowy mountain trails, jump ramps, land spins and flips, race rivals, run slalom gates and unlock skis and outfits in a career. Realistic alpine scenery with weather, night and aurora; a SSX or Steep style winter sports game.">
+<meta name="description" content="Trójwymiarowa gra narciarska: sześć tras, wyścigi, slalom, triki, kariera i sklep. Działa w przeglądarce na komputerze i telefonie.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1b2e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4002b'/%3E%3Cpath d='M4 25 13 8l5 9 3-5 7 13z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="Widok gry"></canvas>
+
+<div id="hud" hidden>
+  <div class="hud-top">
+    <div class="plate" id="h-score"><small>Punkty</small><b id="score">0</b></div>
+    <div class="plate main" id="h-time"><small id="time-l">Czas</small><b id="time">0:00.00</b></div>
+    <div class="plate" id="h-rec"><small id="rec-l">Rekord</small><b id="rec">--</b></div>
+  </div>
+  <div id="extra"></div>
+  <div id="prog" aria-hidden="true"><i id="prog-fill"></i><span id="prog-dots"></span><em id="prog-me"></em><small>START</small><small>META</small></div>
+  <div id="speedo">
+    <svg viewBox="0 0 200 130" aria-hidden="true"><path id="arc-bg" d="M18 118 A84 84 0 0 1 182 118"/><path id="arc" d="M18 118 A84 84 0 0 1 182 118" pathLength="100"/></svg>
+    <b id="kmh">0</b><small>km/h</small>
+    <div id="boost"><i></i></div><span id="boost-l">Turbo</span>
+  </div>
+  <div id="combo" hidden>×<b>2</b></div>
+  <div id="live"></div>
+  <div id="tricks" aria-live="polite"></div>
+  <div id="count"></div>
+  <div class="hud-btns"><button data-act="restart" aria-label="Restart trasy">R</button><button data-act="camera" aria-label="Zmień kamerę">C</button><button data-act="pause" aria-label="Pauza">II</button></div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><span>▲</span><span>▼</span><span>◀</span><span>▶</span><i id="knob"></i></div>
+  <div id="pads">
+    <button data-key="q">Q<small>obrót</small></button><button data-key="e">E<small>salto</small></button>
+    <button data-key="boost">TURBO</button><button data-key="jump">SKOK</button>
+  </div>
+</div>
+
+<div id="ui"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="fps" hidden></div>
+<div id="fade"></div>
+
+<div id="loader">
+  <div class="load-in"><div class="logo"><span>Extreme</span><b>Ski Resort</b></div>
+    <div class="bar"><i id="load-bar"></i></div><p id="load-txt">Wczytywanie gry…</p></div>
+</div>
+<noscript>Ta gra wymaga włączonego JavaScriptu.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
