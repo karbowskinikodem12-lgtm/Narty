@@ -8,7 +8,7 @@ Trójwymiarowa gra narciarska w przeglądarce, na komputer i telefon. HTML, CSS,
 
 | | |
 |---|---|
-| ![Backflip 360 na Gipfelpiste](docs/trik.jpg) | ![Trick Park](docs/park.jpg) |
+| ![Backflip na Gipfelpiste](docs/trik.jpg) | ![Trick Park](docs/park.jpg) |
 | ![Przejazd wyciągiem](docs/wyciag.jpg) | ![Nocna Zorza](docs/noc.jpg) |
 
 ## Jak uruchomić
@@ -42,11 +42,11 @@ Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga 
 |---|---|---|
 | nogi w bok | skręt z pochylenia i docisku krawędzi | wybiera miejsce chwytu, bez rąk Spread Eagle i Crossed Skis |
 | nogi do siebie | pług, a razem z wychyleniem w bok hamowanie w poprzek | chwyt Tail |
-| nogi od siebie | odpychanie kijkami | chwyt Nose |
+| nogi od siebie | odpychanie kijkami, a przy większej prędkości pozycja zjazdowa | chwyt Nose |
 | tułów w tył lub w przód | odciążenie dziobów lub piętek | Backflip lub Frontflip |
 | tułów w bok | skręt tułowia przed obrotem | 180, 360, 540, 720, 1080 |
 
-Skulone ciało kręci się szybciej, a wyprostowane wolniej. Około pół sekundy przed śniegiem puść gałki i ustaw narty wzdłuż jazdy.
+Wychylenie gałki zadaje tempo obrotu, a przysiad jeszcze go przyspiesza. Gdy kończysz trik, puść gałkę: narciarz wyhamuje obrót i ustawi się do lądowania.
 
 `C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `Esc` to pauza. Martwą strefę, czułość, rozmiar i stronę gałek oraz asystę równowagi ustawisz w **SETTINGS**.
 
@@ -54,7 +54,8 @@ Skulone ciało kręci się szybciej, a wyprostowane wolniej. Około pół sekund
 
 - **Ciało:** 13 brył z masą i bezwładnością (tułów, głowa, ręce, nogi, buty z nartami) połączonych stawami z ograniczeniami w silniku [Rapier](https://rapier.rs). Mięśnie to momenty sił w stawach, więc postać ugina się, traci równowagę i upada zależnie od sytuacji.
 - **Narty:** każda osobno liczy docisk, ugięcie, zagłębienie w śniegu, krawędź i poślizg w wielu punktach na długości. Z tego wynikają carving, ześlizg, pług i jazda na jednej narcie.
-- **Lot i lądowanie:** po wybiciu działa zachowanie momentu pędu. Lądowanie ocenia położenie ciała, kierunek nart i siłę uderzenia.
+- **Zmiana krawędzi:** nogi miękną i uginają się pod ciałem, więc narty przechodzą na drugą stronę, nie odrywając się od śniegu.
+- **Lot i lądowanie:** mięśnie rozpędzają i hamują obrót z ograniczoną siłą, a bez asysty działa samo zachowanie momentu pędu. Lądowanie ocenia położenie ciała, kierunek nart i siłę uderzenia.
 - **Asysta równowagi:** ograniczone siły pomagają ustać i domknąć obrót. Można ją wyłączyć, wtedy jazda jest dużo trudniejsza.
 - **Ubranie:** kurtka i spodnie to siatka cząstek z bezwładnością, grawitacją i wiatrem. Osobno kołyszą się pompon i włosy.
 - **Krok:** stały, niezależny od liczby klatek, z interpolacją obrazu.
