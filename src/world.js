@@ -72,8 +72,7 @@ export class World {
     for (const [d, s] of [[9, -1], [9, 1], [course.len, -1], [course.len, 1]]) { const w = P.archHalf(course, d); this.obstacle({ x: course.x(d) + s * w, z: -d, r: 0.6, top: T.height(course.x(d) + s * w, -d) + 7, msg: 'Słup bramy!' }); }
     this.group.add(P.buildTrailSign(T, course.x(24) - this.liftSide * (course.half(24) + 3.2), -24, course.yaw(24) + this.liftSide * 0.35, def));
     const fl = [], cs = ['#e4002b', '#ffffff', def.color, '#f4b400']; for (const [d, k] of [[-6, 3], [course.len + 26, 5]]) for (let i = 0; i < k; i++) for (const s of [-1, 1]) { const x = course.x(d + i * 7) + s * (course.half(d + i * 7) + 3.5 + i * 0.6), z = -(d + i * 7); if (this.huts.some((h) => Math.hypot(h.x - x, h.z - z) < h.r)) continue; fl.push({ x, z, y: T.height(x, z), color: cs[(i + (s > 0 ? 2 : 0)) % 4] }); } this.group.add(P.buildFlags(fl));
-    if (!alp) for (const s of [-1, 1]) this.group.add(P.buildNet(T, course, course.len - 70, course.len + 58, s));
-    for (let d = 40; d < course.len - 80; d += 10) { const c = (course.dx(d + 12) - course.dx(d - 12)) / 24; if (Math.abs(c) > 0.0042) { const s = c > 0 ? -1 : 1; this.group.add(P.buildNet(T, course, d - 24, d + 34, s, '#ff7a1a')); d += 80; } }
+    this.planNets(); for (const n of this.nets) this.group.add(P.buildNet(T, course, n.d0, n.d1, n.s, n.color));
     const cr = []; const nc = q === 'low' ? 24 : q === 'medium' ? 40 : 64; for (let i = 0; i < nc; i++) { const s = i % 4 < 2 ? 1 : -1, d = course.len + r.range(-34, 46), x = course.x(d) + s * (course.half(d) + r.range(3.4, 7.5)); if (this.huts.some((h) => Math.hypot(h.x - x, h.z + d) < h.r)) continue; cr.push({ x, z: -d, rot: s > 0 ? Math.PI / 2 : -Math.PI / 2 }); } if (alp) for (let i = 0; i < 12; i++) cr.push({ x: r.range(38, 72), z: -(L0 + r.range(8, 22)), rot: r() * 6.28 }); const B = this.lift.boardAt; if (!def.training) this.group.add(P.buildCrowd(T, cr.filter((p) => Math.hypot(p.x - B.x, p.z - B.z - 2) > 8 && !(Math.abs(p.x - B.x) < 5 && p.z > B.z)), def.seed));
     this.modeGroup = null; freeze(this.group, [this.lift.group, this.mist]); onProgress(0.95, 'Ostatnie poprawki'); await tick();
     this.group.traverse((o) => { if (!o.isInstancedMesh && !o.isSkinnedMesh) { o.updateMatrix(); } });
@@ -145,6 +144,11 @@ export class World {
     return out;
   }
   height(x, z) { return this.terrain.height(x, z) + this.rampAt(x, z); }
+/** Siatki ochronne: przy mecie i po zewnętrznej ostrych zakrętów. Ten sam spis służy do rysowania i do zderzeń. */
+  planNets() {
+    const c = this.course, L = (this.nets = []); if (!this.def.resort) for (const s of [-1, 1]) L.push({ d0: c.len - 70, d1: c.len + 58, s });
+    for (let d = 40; d < c.len - 80; d += 10) { const k = (c.dx(d + 12) - c.dx(d - 12)) / 24; if (Math.abs(k) > 0.0042) { L.push({ d0: d - 24, d1: d + 34, s: k > 0 ? -1 : 1, color: '#ff7a1a' }); d += 80; } }
+  }
 
   update(dt, focus, spray) {
     this.t += dt; if (!this.lift.held) this.lift.update(dt, focus); this.forest.update(focus); for (const m of this.models) m.update(focus); if (this.mist) for (const s of this.mist.children) { s.position.x += s.userData.v * dt; if (s.position.x > 4500) s.position.x = -4500; } this.gates?.update(dt, this.t, this.terrain);

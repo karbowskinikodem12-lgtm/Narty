@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, sat, smooth, wrapPi } from '../util.js';
 import { Body, DT, G, DIM, P, NP, TOTAL } from './body.js';
-import { Ski, bodyContact, turnRadius } from './snow.js';
+import { Ski, bodyContact, netContact, turnRadius } from './snow.js';
 
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), PI = Math.PI;
 const _g = V(), _v = V(), _w = V(), _r = V(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _x = V(), _y = V(), _z = V(), _q = Q(), _q2 = Q(), _qr = Q(), _eu = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
@@ -115,7 +115,7 @@ export class Rider {
     const B = this.B, [A, D] = this.ski, W = this.world; this.sense(inp);
     if (this.rise) this.rising(); else if (this.tum) this.tumble(); else if (!this.limp) { if (this.air) this.airPose(); else this.groundPose(inp); this.drive(); }
     this.absorb(); this.pair(); this.grips();
-    const K = this.k, g0 = K.grip; K.grip *= 1 - (1 - TUNE.gpv) * this.piv; /* odciążone narty dają się obrócić na progu */ const la = A.apply(B, W, K, this.sp), lb = D.apply(B, W, K, this.sp); K.grip = g0; this.piv = 0; this.load = la + lb; bodyContact(B, W, this.hit); this.drag(); B.obstacles(W.near(B.p[0].x, B.p[0].z)); B.step();
+    const K = this.k, g0 = K.grip; K.grip *= 1 - (1 - TUNE.gpv) * this.piv; /* odciążone narty dają się obrócić na progu */ const la = A.apply(B, W, K, this.sp), lb = D.apply(B, W, K, this.sp); K.grip = g0; this.piv = 0; this.load = la + lb; bodyContact(B, W, this.hit); this.netIn = netContact(B, W, this.hit, (this.net ||= new THREE.Vector4())) || 0; this.drag(); B.obstacles(W.near(B.p[0].x, B.p[0].z)); B.step();
   }
   drag() { const v = this.B.cv, s = v.length(); if (s < 0.5) return; const tall = clamp((this.H - 0.4) / 0.25, 0, 1), cda = this.limp ? 0.5 : lerp(0.2, 0.52, this.air ? 0.6 : tall) * this.k.drag; _v.copy(v).multiplyScalar(-0.5 * 1.1 * cda * s * 0.5); this.B.force(1, _v); this.B.force(0, _v); }
 

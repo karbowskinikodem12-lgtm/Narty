@@ -234,14 +234,18 @@ export function buildLamps(terrain, course, list) {
   A.castShadow = true; const grp = new THREE.Group(); for (const m of [A, B]) { m.userData.sharedMat = true; m.computeBoundingSphere(); grp.add(m); } return grp;
 }
 
-/** Siatka ochronna wzdłuż brzegu. */
+/** Siatka stoi `NET.out` metrów za brzegiem trasy; `NET.hit`: gdzie (x, y, z) i jak głęboko (m) ktoś ją właśnie wypycha. */
+export const NET = { out: 2.2, top: 1.7, hit: { value: new THREE.Vector4(0, 0, 0, 0) } };
+/** Siatka ochronna wzdłuż brzegu; ugina się tam, gdzie wpadło ciało. */
 export function buildNet(terrain, course, d0, d1, side, color = '#e4002b') {
-  const P = [], U = [], I = []; let k = 0;
-  for (let d = d0; d <= d1; d += 2.5, k++) { const x = course.x(d) + side * (course.half(d) + 2.2), y = terrain.height(x, -d); P.push(x, y - 0.1, -d, x, y + 1.7, -d); U.push(d / 1.4, 0, d / 1.4, 1.25); if (k) I.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2 - 1, k * 2 + 1, k * 2); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
+  const P = [], U = [], I = [], O = [], ny = 4, step = 0.8, row = ny + 1; let k = 0;
+  for (let d = d0; d <= d1 + 0.01; d += step, k++) { const x = course.x(d) + side * (course.half(d) + NET.out), y = terrain.height(x, -d), tx = course.dx(d), l = Math.hypot(1, tx); for (let j = 0; j <= ny; j++) { const v = j / ny; P.push(x, y - 0.1 + (NET.top + 0.1) * v, -d); U.push(d / 1.4, v * 1.25); O.push(side / l, v, (side * tx) / l); if (k && j < ny) { const a = (k - 1) * row + j, b = k * row + j; I.push(a, a + 1, b, a + 1, b + 1, b); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('aOut', new THREE.Float32BufferAttribute(O, 3)); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
   const tex = textTexture(128, 128, (c, w) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, w); c.strokeStyle = '#fff'; c.lineWidth = 6; for (let i = -w; i <= w * 2; i += 21.333) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + w, w); c.moveTo(i, 0); c.lineTo(i - w, w); c.stroke(); } c.fillStyle = '#fff'; c.fillRect(0, 0, w, 11); });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, alphaMap: tex, transparent: true, alphaTest: 0.04, depthWrite: false, side: THREE.DoubleSide, roughness: 0.9 }));
+  const m = new THREE.MeshStandardMaterial({ color, alphaMap: tex, transparent: true, alphaTest: 0.04, depthWrite: false, side: THREE.DoubleSide, roughness: 0.9 }); m.customProgramCacheKey = () => 'net';
+  m.onBeforeCompile = (s) => { s.uniforms.uHit = NET.hit; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uHit; attribute vec3 aOut;').replace('#include <begin_vertex>', 'vec3 transformed = position; { vec3 hd = position - uHit.xyz; float hq = dot(hd.xz, hd.xz) * 0.55 + hd.y * hd.y * 0.35; transformed.xz += aOut.xz * uHit.w * exp(-hq) * smoothstep(0.0, 0.25, aOut.y); }'); };
+  return new THREE.Mesh(g, m);
 }
 
 /** Kibice przy mecie; kołyszą się i podskakują w shaderze. */

@@ -6,6 +6,7 @@ import { Skier, BONE } from './skier.js';
 import { Demo } from './demo.js';
 import { Crowd } from './npc.js';
 import { Forest } from './flora.js';
+import { NET } from './props.js';
 import { Environment } from './sky.js';
 import { Spray, Snowfall, Track, View } from './effects.js';
 import { ASSIST, trailById, eventTarget, medalOf, medalTargets, WEATHERS, MISSIONS, MODES, PARK_ZONES } from './data.js';
@@ -109,7 +110,7 @@ export class Game {
     this.input.look = inp.cam;
     this.moveCamera(this.state === 'paused' ? 0 : dt); this.view.hurt = damp(this.view.hurt, 0, 5, dt); this.view.exposure = lerp(0.86, 1.2, this.env.night);
     const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, g: P.g, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, Math.abs(-P.pos.z - this.trail.len)) });
-    this.field?.cull(cam); this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
+    { const R = P.rider, H = NET.hit.value; if (R.netIn > 0.01) { const w = H.w; H.copy(R.net); H.w = lerp(w, R.netIn + 0.08, 0.6); } else H.w = damp(H.w, 0, 9, dt); } this.field?.cull(cam); this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
   }
 
   /** Zwolnione tempo: duże triki w locie, najwyżej sekunda na skok, nigdy w wyścigu i slalomie. */

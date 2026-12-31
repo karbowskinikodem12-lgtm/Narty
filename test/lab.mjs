@@ -24,7 +24,7 @@ export function slope(deg, opt = {}) {
 }
 /** Prawdziwa trasa z gry: ten sam teren i te same skocznie, bez rysowania. */
 export function track(id, mode = 'trick') {
-  const def = trailById(id), w = new World({ add() {} }, {}, 'medium'); w.def = def; w.course = new Course(def); w.terrain = new Terrain(w.course, 'medium'); w.terrain.fillRows(0, 1e9); w.terrain.computeNormals(); w.lift = { lx: def.resort ? 52 : 999 }; w.planRamps(); layoutSnow(w.terrain, w.course, def, Object.values(w.rampSets).flat()); w.ramps = w.rampSets[mode]; w.rampIdx = new Map();
+  const def = trailById(id), w = new World({ add() {} }, {}, 'medium'); w.def = def; w.course = new Course(def); w.terrain = new Terrain(w.course, 'medium'); w.terrain.fillRows(0, 1e9); w.terrain.computeNormals(); w.lift = { lx: def.resort ? 52 : 999 }; w.planRamps(); layoutSnow(w.terrain, w.course, def, Object.values(w.rampSets).flat()); w.planNets(); w.ramps = w.rampSets[mode]; w.rampIdx = new Map();
   for (const r of w.ramps) for (let k = Math.floor((r.d - 4) / 20); k <= Math.floor((r.d + r.L + 4) / 20); k++) (w.rampIdx.get(k) || w.rampIdx.set(k, []).get(k)).push(r); return w;
 }
 /** Model bez grafiki; `see` dostaje w każdej klatce położenia i obroty 13 części ciała, dokładnie takie, jakie rysuje gra. */

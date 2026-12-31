@@ -51,6 +51,10 @@ test('upadek pod skocznią: bok skoczni zatrzymuje ciało, a nie wyrzuca go w po
 test('upadek na stojąco: ciało naprawdę się kładzie, a nie zawisa zgięte nad nartami', () => {
   for (const how of ['front', 'back', 'side', 'hit']) for (const v of [4, 12, 20]) { let t0 = null, lie = null; ride(slope(14), { v, T: 4, setup: (P) => { P.place(0, 0, 0, v); trip(how, 0.8)(P); }, each: (t, P) => { if (!P.crashed) return; t0 ??= t; if (P.rider.hit.trunk > 50) { lie = t - t0; return false; } } }); assert.ok(lie !== null && lie < 1.2, `${how}, ${v} m/s: tułów na śniegu po ${lie?.toFixed(2)} s`); }
 });
+test('siatka ochronna zatrzymuje ciało i narty, a otarcie o nią nie przewraca', () => {
+  const world = track('lodowiec', 'freeride'), c = world.course, n = world.nets.find((q) => q.d0 > 20 && q.d0 < 200), d = (n.d0 + n.d1) / 2 - 12;
+  for (const [angle, v] of [[8, 12], [35, 14], [60, 10], [35, 24]]) { let out = 0, bend = 0; const r = ride(world, { T: 3.5, setup: (P) => P.place(c.x(d) + n.s * (c.half(d) - 2.5), -d, c.yaw(d) - (n.s * angle) / DEG, v), each: (t, P) => { bend = Math.max(bend, P.rider.netIn); for (const q of P.rider.B.p) { if (-q.z > n.d1) return false; out = Math.max(out, n.s * (q.x - c.x(-q.z)) - c.half(-q.z) - 2.2); } } }); assert.ok(out < 0.9, `${angle}°, ${v} m/s: ${out.toFixed(2)} m za siatką`); if (angle > 30) assert.ok(bend > 0.1, 'siatka się ugina'); else assert.deepEqual(r.falls, []); }
+});
 test('upadek: narty stykają się ze sobą, ale w siebie nie wchodzą', () => {
   for (const [stick, hold] of [[{ ry: -1 }, 0.75], [{ rx: 1 }, 0.25], [{ ry: -1 }, 9]]) { let deep = 0; ride(big, { v: 18, T: 7, assist: false, input: fly(stick, hold), each: (t, P) => { const { w, b } = P.rider.B; for (let i = 0; i < b[11].numColliders(); i++) for (let j = 0; j < b[12].numColliders(); j++) w.contactPair(b[11].collider(i), b[12].collider(j), (m) => { for (let k = 0; k < m.numContacts(); k++) deep = Math.max(deep, -m.contactDist(k) * 100); }); } }); assert.ok(deep < 1, `narta w narcie ${deep.toFixed(2)} cm`); }
 });

@@ -80,4 +80,15 @@ export function bodyContact(B, world, hit) {
   }
   return hit;
 }
+// punkty, którymi ciało i narty opierają się o siatkę: [część, promień, miejsce]
+const MESH = [[0, 0.15, [0, 0, 0]], [1, 0.17, [0, 0.05, 0]], [2, 0.13, [0, 0.05, 0]], [5, 0.05, [0, -0.25, 0]], [6, 0.05, [0, -0.25, 0]], [9, 0.07, [0, 0, 0]], [10, 0.07, [0, 0, 0]], ...[11, 12].flatMap((i) => [[i, 0.02, [0, 0.03, TIP]], [i, 0.06, [0, 0.1, 0]], [i, 0.02, [0, 0.03, TAIL]]])];
+/** Siatka ochronna: miękka, mocno tłumiona przegroda, która wyhamowuje narciarza w bok i nie wyrzuca go z powrotem. `hit` (x, y, z, głębokość) trafia do obrazu siatki. */
+export function netContact(B, world, hit, H) {
+  const L = world.nets; if (!L) return; const k = world.course, dd = -B.p[0].z; let deep = 0, trunk = 0;
+  for (const M of L) { if (dd < M.d0 - 2 || dd > M.d1 + 2 || M.s * (B.p[0].x - k.x(dd)) < k.half(dd) - 0.5) continue; for (const [i, R, a] of MESH) {
+    r.set(a[0], a[1], a[2]).applyQuaternion(B.q[i]); c.copy(B.p[i]).add(r); const d = -c.z; if (d < M.d0 || d > M.d1) continue; const tx = k.dx(d), q = 1 / Math.hypot(1, tx), out = (M.s * (c.x - k.x(d)) - k.half(d) - 2.2) * q + R; if (out <= 0 || out > 1.8 || c.y - world.terrain.height(c.x, c.z) > 1.75 + R) continue;
+    n.set(-M.s * q, 0, -M.s * tx * q); v.crossVectors(B.o[i], r).add(B.v[i]); const vn = v.dot(n), big = i < 2, N = clamp((big ? 3200 : 1300) * out * (1 - 0.8 * clamp(vn * 2, 0, 1)) - (big ? 420 : 90) * vn, 0, big ? 6000 : 1800); v.addScaledVector(n, -vn); const sp = v.length(); F.copy(n).multiplyScalar(N); if (sp > 1e-3) F.addScaledVector(v, -Math.min(0.25 * N, sp * 60) / sp); B.force(i, F, c); if (big) trunk += N; if (out - R > deep) { deep = out - R; if (H) H.set(c.x, c.y, c.z, deep); }
+  } }
+  if (trunk > 2600) hit.trunk = Math.max(hit.trunk, trunk * 0.4); return deep;
+}
 void NP;
