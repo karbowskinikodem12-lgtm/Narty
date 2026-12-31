@@ -18,7 +18,7 @@ function limb(q1, q2, A, C, la, lb, pole, mid) {
 }
 
 /** Wzmocnienia sterowania dobrane w symulacji (tools/phys). */
-export const TUNE = { xW: 1, xK: 0.1, xKp: 1, xKy: 0, xKr: 1, xN: 1, xF: 0.7, hxK: 0.66, hxC: 0.05, yFF: 0.6, L0: 0.75, Lv: 0.03, Ls: 0.04, Lc: 0.44, pit0: 0.5, pit1: 0.98, pel0: 0.16, xR0: 0.5, xR1: 2, xD: 0.15, xA: 1, xH: 0.1, psS: 0.8, psR: 0.06, yK: 160, yM: 130, stY: 0.12, inR: 26, noT: 0.1, sl0: 0.1, sl1: 0.3, slA: 0.7, slT: 0.06, plW: 0.17, pl0: 0.1, pl1: 0.4, plM: 0.1, hkV: 1, skE: 1, skL: 0.25, skH: 0.6, skA: 0.75, sp0: 0.15, spK: 5, addF: 0, addD: 100, addM: 500, gLo: 1, gHi: 4, gR: 0.04, gPop: 15, trK: 5, psA: 0.05, resc: 1, psM: 1.2, legA: 60, aimK: 9, yawC: 0.9, hipFF: false, legP: 1.003, legD: 35.517, assist: 1000, fast: 75.532, fastD: 13.724, edgeP: 36.516, edgeD: 7, edgeC: 3, hipK: 0.207, hipD: -0.039, stHi: 0.12, stLo: 0.55, legW: 8.155, legZ: 1.756, rise: 0.802, riseT: -0.15, nMin: -0.3, accMax: 24, rateMax: 5, w0: 9, share: 1.283, shareD: 0.283, boost: 7, up: 0.335, aMax: 1.4, aRaw: 1.4, footK: 1.238, edgeF: 0.234, pelR: 0.75, chR: 0.595, copP: 3, copD: 0.661, airP: 26, airY: 20, airC: 125, thP: 0.15, thY: 0.043, thK: 12.569, thG: 23.966, pop: 27, popT: 0.153, LP: 69.88, LY: 51.892, raw: 0.6, plY: 0.6, plE: 0.42, plT: 6, plC: 100 };
+export const TUNE = { abV: 25, abM: 25, abS: 0.5, abA: 0.35, grF: 0.85, grS: 0.4, airL: 0.61, tkL: 0.58, tkP: 0.86, pcB: 450, pcK: 1700, pcD: 300, wP: 6.6, wY: 9, kP: 9, kY: 12, cP: 300, cY: 230, coast: 0.24, cA: 350, axU: 30, axD: 9, nearT: 0.5, xW: 1, xK: 0.1, xKp: 1, xKy: 0, xKr: 1, xN: 1, xF: 0.7, hxK: 0.66, hxC: 0.05, yFF: 0.6, L0: 0.75, Lv: 0.03, Ls: 0.04, Lc: 0.44, pit0: 0.5, pit1: 0.98, pel0: 0.16, xR0: 0.5, xR1: 2, xD: 0.15, xA: 1, xH: 0.1, psS: 0.8, psR: 0.06, yK: 160, yM: 130, stY: 0.12, inR: 45, noT: 0.1, sl0: 0.1, sl1: 0.3, slA: 0.7, slT: 0.06, plW: 0.17, pl0: 0.1, pl1: 0.4, plM: 0.1, hkV: 1, skE: 1, skL: 0.25, skH: 0.6, skA: 0.75, sp0: 0.15, spK: 5, addF: 0, addD: 100, addM: 500, gLo: 1, gHi: 4, gR: 0.04, gPop: 15, trK: 5, psA: 0.05, resc: 1, psM: 1.2, legA: 140, aimK: 9, yawC: 0.9, hipFF: false, legP: 1.003, legD: 35.517, assist: 1000, fast: 75.532, fastD: 13.724, edgeP: 36.516, edgeD: 7, edgeC: 3, hipK: 0.207, hipD: -0.039, stHi: 0.12, stLo: 0.55, legW: 8.155, legZ: 1.756, rise: 0.802, riseT: -0.15, nMin: -0.3, accMax: 24, rateMax: 5, w0: 9, share: 1.283, shareD: 0.283, boost: 7, up: 0.335, aMax: 1.4, aRaw: 1.4, footK: 1.238, edgeF: 0.234, pelR: 0.75, chR: 0.595, copP: 3, copD: 0.661, airP: 26, airY: 20, airC: 125, thP: 0.15, thY: 0.043, thK: 12.569, thG: 23.966, pop: 27, popT: 0.153, LP: 69.88, LY: 51.892, raw: 0.6, plY: 0.6, plE: 0.42, plT: 6, plC: 100 };
 
 // pozy chwytów prawą ręką, w których dłoń rzeczywiście dosięga narty (lewa to odbicie lustrzane)
 const GRIP = {
@@ -32,7 +32,7 @@ export class Rider {
     this.tp = Array.from({ length: NP }, V); this.tq = Array.from({ length: NP }, Q); this.tcom = V(); this.n = V(); this.f = V(); this.s = V(); this.t = V(); this.sup = V(); this.Fs = V(); this.g = {}; this.g0 = {}; this.cq = Q(); this.Tq = Q(); this.legF = [400, 400]; this.air3 = { u: V(), f: V(), s: V(), w: V(), want: V(), q: Q(), I: 12, left: 0 }; this.reset();
   }
   reset() {
-    Object.assign(this, { slide: 0, cross: 0, cent: 0, phi: 0, phiV: 0, phiR: 0, phiRV: 0, th: 0, thV: 0, edgeC: 0, dir: 1, air: false, airT: 0, gndT: 0, noT: 0, load: 0, sp: 0, crouch: 0, H: 0.64, offZ: 0, tw: 0, tp0: 0.75, tr: 0, lx: 0, lxV: 0, ly: 0, rx: 0, ry: 0, plow: 0, hock: 0, hockS: 1, yawT: 0, reach: [0, 0], lift: [0, 0], push: 0, pushP: 0, limp: false, wob: 0, spread: 0, tuckA: 0, steerY: 0, psiV: 0, aLat: 0, ext: 0, popT: 9, legV: 0, bal: 0, err: 0, heldT: 0, want: [0, 0], cop: 0, hh: 0.85, aM: 0, psiC: 0, rollT: 0, hipS: 0.8, hc: 0.8, Y: 0.8, Yv: 0, vn: 0, share: 0.5, kmin: 1, legF: [430, 430], yLeg: 0.8, hipT: 0.8, reachY: 0.9, crossA: 0, lost: null, lostT: 0, did: { p: 0, y: 0 }, thr: 0, copT: 0, rollC: 0, footZ: 0, ppC: 0.05, gk: null });
+    Object.assign(this, { slide: 0, cross: 0, abs: 0, aero: 0, plant: [0, 0], bob: 0, actT: 0, cent: 0, phi: 0, phiV: 0, phiR: 0, phiRV: 0, th: 0, thV: 0, edgeC: 0, dir: 1, air: false, airT: 0, gndT: 0, noT: 0, load: 0, sp: 0, crouch: 0, H: 0.64, offZ: 0, tw: 0, tp0: 0.75, tr: 0, lx: 0, lxV: 0, ly: 0, rx: 0, ry: 0, plow: 0, hock: 0, hockS: 1, yawT: 0, reach: [0, 0], lift: [0, 0], push: 0, pushP: 0, limp: false, wob: 0, spread: 0, tuckA: 0, steerY: 0, psiV: 0, aLat: 0, ext: 0, popT: 9, legV: 0, bal: 0, err: 0, heldT: 0, want: [0, 0], cop: 0, hh: 0.85, aM: 0, psiC: 0, rollT: 0, hipS: 0.8, hc: 0.8, Y: 0.8, Yv: 0, vn: 0, share: 0.5, kmin: 1, legF: [430, 430], yLeg: 0.8, hipT: 0.8, reachY: 0.9, crossA: 0, lost: null, lostT: 0, did: { p: 0, y: 0 }, thr: 0, copT: 0, rollC: 0, footZ: 0, ppC: 0.05, gk: null });
     this.n.set(0, 1, 0); this.f.set(0, 0, -1); this.Fs.set(0, 1, 0); for (const s of this.ski) s.reset(); this.B.setTone(1);
   }
   /** Stawia narciarza na śniegu w pozycji zjazdowej. */
@@ -88,10 +88,20 @@ export class Rider {
   }
 
   /** Jeden krok symulacji (1/240 s). */
+  /**
+   * Zbieranie nogami: przy zmianie krawędzi ciało nie wyskakuje w górę, tylko przechodzi nisko nad nartami, a te zostają na śniegu.
+   * Działa tylko tuż nad śniegiem i nigdy po wybiciu, więc nie przytrzymuje narciarza na progu skoczni ani na uskoku.
+   */
+  absorb() {
+    const B = this.B, [A, D] = this.ski; if (this.limp || !this.assist || !TUNE.abV || this.popT < 0.45 || this.crouch > 0.3) { this.abs = 0; return; }
+    const w = Math.max(this.cross, smooth(0.5, 1.8, Math.abs(this.phiRV)), this.air ? 0 : TUNE.abS * smooth(0.2, 0.6, Math.abs(this.lx))); this.abs = Math.max(w, this.abs - DT * 5);
+    const alt = Math.min(A.alt, D.alt), k = this.abs * (1 - smooth(0.1, TUNE.abA, alt)); if (k < 0.02) return;
+    const F = clamp(B.cv.dot(this.n) * TUNE.abV, 0, TUNE.abM) * k * TOTAL; _v.copy(this.n).multiplyScalar(-F * 0.5); B.force(0, _v); B.force(1, _v);
+  }
   step(inp) {
     const B = this.B, [A, D] = this.ski, W = this.world; this.sense(inp);
     if (!this.limp) { if (this.air) this.airPose(); else this.groundPose(inp); this.drive(); }
-    this.grips();
+    this.absorb(); this.grips();
     const la = A.apply(B, W, this.k, this.sp), lb = D.apply(B, W, this.k, this.sp); this.load = la + lb; bodyContact(B, W, this.hit); this.drag(); B.obstacles(W.near(B.p[0].x, B.p[0].z)); B.step();
   }
   drag() { const v = this.B.cv, s = v.length(); if (s < 0.5) return; const tall = clamp((this.H - 0.4) / 0.25, 0, 1), cda = this.limp ? 0.5 : lerp(0.2, 0.52, this.air ? 0.6 : tall) * this.k.drag; _v.copy(v).multiplyScalar(-0.5 * 1.1 * cda * s * 0.5); this.B.force(1, _v); this.B.force(0, _v); }
@@ -115,10 +125,10 @@ export class Rider {
     _w.set(this.g0.nx, this.g0.ny, this.g0.nz); this.world.ground(B.com.x, B.com.z, this.g0); this.balance(touch);
     // zakrzywienie podłoża: w dolince i na skoczni ciało waży więcej, więc do równowagi wystarcza mniejszy przechył
     this.cent += (clamp((-this.sp * _w.sub(_v.set(this.g0.nx, this.g0.ny, this.g0.nz)).negate().dot(this.t)) / DT, -20, 60) - this.cent) * TUNE.gR;
-    // gałki: krótka reakcja mięśni (ok. 40 ms), bez dodatkowego opóźnienia
+    // gałki: krótka reakcja mięśni (ok. 20 ms), bez dodatkowego opóźnienia
     if (this.air || this.popT < 0.3) { if (Math.abs(this.ry) > 0.35) this.did.p += DT; if (Math.abs(this.rx) > 0.35) this.did.y += DT; } else if (this.gndT > 0.2) this.did.p = this.did.y = 0;
-    const m = (a, b, r) => a + (b - a) * (1 - Math.exp(-r * DT)); const lx0 = this.lx; this.lx = m(this.lx, clamp((inp.lx || 0) * this.sens, -1, 1), TUNE.inR); this.lxV += ((this.lx - lx0) / DT - this.lxV) * 0.2; this.ly = m(this.ly, inp.ly || 0, 22); this.rx = m(this.rx, inp.rx || 0, 20); this.ry = m(this.ry, inp.ry || 0, 20);
-    const c = inp.crouch || 0, c0 = this.crouch; this.crouch = m(c0, c, c > c0 ? 9 : 40); if (c < 0.2 && c0 > 0.35 && this.popT > 0.3 && !this.air) { this.popT = 0; this.popK = c0; } else this.popT += DT; for (const e of [0, 1]) { const on = e ? inp.grabR : inp.grabL; this.reach[e] = m(this.reach[e], on ? 1 : 0, 11); }
+    const m = (a, b, r) => a + (b - a) * (1 - Math.exp(-r * DT)); const lx0 = this.lx; this.lx = m(this.lx, clamp((inp.lx || 0) * this.sens, -1, 1), TUNE.inR); this.lxV += ((this.lx - lx0) / DT - this.lxV) * 0.2; this.ly = m(this.ly, inp.ly || 0, 36); this.rx = m(this.rx, inp.rx || 0, 40); this.ry = m(this.ry, inp.ry || 0, 40);
+    const c = inp.crouch || 0, c0 = this.crouch; this.crouch = m(c0, c, c > c0 ? 14 : 45); if (c < 0.2 && c0 > 0.35 && this.popT > 0.3 && !this.air) { this.popT = 0; this.popK = c0; } else this.popT += DT; for (const e of [0, 1]) { const on = e ? inp.grabR : inp.grabL; this.reach[e] = m(this.reach[e], on ? 1 : 0, 17); }
   }
 
   groundPose(inp) {
@@ -132,7 +142,7 @@ export class Rider {
     // narty zaczynają się ześlizgiwać w szybkim łuku: narciarz to czuje i prostuje się, zamiast kłaść się dalej bez podparcia
     const so = this.vf * d > 1 ? Math.max(0, Math.atan2(this.vs, this.vf * d) * d * -Math.sign(this.phi)) : 0, slW = smooth(TUNE.sl0, TUNE.sl1, so) * (1 - this.hock) * (1 - this.plow) * smooth(0.25, 0.6, Math.abs(this.phi)); this.slide += (slW - this.slide) * (slW > this.slide ? TUNE.slT : 0.01);
     const aMax = (1 - this.slide * TUNE.slA) * Math.min(Math.min(g0, gn) * (this.assist ? TUNE.aMax : TUNE.aRaw) * k.turn, sp * lerp(1.75, 1.15, sat(sp / 20))) * smooth(0.3, 2.5, sp), a = -this.lx * aMax * d * (1 - this.hock), w0 = TUNE.w0, want = Math.atan((lerp(a, clamp(this.aM, -9, 9), this.hock) - gl) / gn);
-    const acc = clamp(w0 * w0 * (want - this.phiR) - 2 * w0 * this.phiRV, -TUNE.accMax, TUNE.accMax); this.phiRV = clamp(this.phiRV + acc * DT, -TUNE.rateMax, TUNE.rateMax); this.phiR += this.phiRV * DT; { /* przejście z krawędzi na krawędź: nogi miękną i się uginają, więc narty przechodzą pod ciałem, a ciało nie jest wybijane w górę */ const back = this.phiR * this.phiRV < 0 ? 1 : 1 - smooth(0.12, 0.5, Math.abs(this.phiR)); const x = smooth(TUNE.xR0, TUNE.xR1, Math.abs(this.phiRV)) * back * (1 - this.hock); this.cross += (x - this.cross) * 0.12; } const hk = lerp(this.hock, 1, TUNE.skE) * this.hockS * d, lean = this.phiR, trav = Math.atan2(this.vs, this.vf * d) * d; /* o ile narty są skręcone w lewo względem toru jazdy */
+    const acc = clamp(w0 * w0 * (want - this.phiR) - 2 * w0 * this.phiRV, -TUNE.accMax, TUNE.accMax); this.phiRV = clamp(this.phiRV + acc * DT, -TUNE.rateMax, TUNE.rateMax); this.phiR += this.phiRV * DT; { /* przejście z krawędzi na krawędź: nogi miękną i się uginają, więc narty przechodzą pod ciałem, a ciało nie jest wybijane w górę */ const back = this.phiR * this.phiRV < 0 ? 1 : 1 - smooth(0.12, 0.5, Math.abs(this.phiR)); const x = smooth(TUNE.xR0, TUNE.xR1, Math.abs(this.phiRV)) * back * (1 - this.hock); this.cross += (x - this.cross) * 0.12; /* wbicie kijka: dłoń po stronie nowego skrętu idzie do przodu */ const v = this.phiRV; for (const i of [0, 1]) { const on = back === 1 && Math.abs(v) > 0.8 && Math.sign(-v) === (i ? 1 : -1) ? sat(Math.abs(v) * 0.4) : 0; this.plant[i] += (on - this.plant[i]) * (on > this.plant[i] ? 0.12 : 0.02); } this.bob += (clamp(this.vn * 0.06, -0.08, 0.08) - this.bob) * 0.06; } const hk = lerp(this.hock, 1, TUNE.skE) * this.hockS * d, lean = this.phiR, trav = Math.atan2(this.vs, this.vf * d) * d; /* o ile narty są skręcone w lewo względem toru jazdy */
     // ---- równowaga boczna: krawędzie dobierają łuk tak, by siła odśrodkowa podtrzymywała pochylone ciało
     const e = lean - this.phi, ev = this.phiRV - this.phiV, h = 1.02 * Math.max(0.5, this.hh), cp = Math.max(0.35, Math.cos(this.phi)); this.err = e;
     const aC = gl + (gn * Math.sin(this.phi) - h * clamp(acc * 0.5 + TUNE.edgeP * e + TUNE.edgeD * ev, -TUNE.edgeC, TUNE.edgeC)) / cp; const aE = aC + clamp((a - aC) * 0.8, -TUNE.boost, TUNE.boost) * (this.assist ? 1 : 0.2) * (1 - this.hock); this.aLat = aE;
@@ -145,11 +155,13 @@ export class Rider {
     // hamowanie w poprzek: nogi obracają obie narty pod ciałem, aż staną niemal prostopadle do toru jazdy
     let yawH = 0; if (this.hock > 0.02) { const off = clamp(this.hockS * (d < 0 ? 1.9 : lerp(TUNE.skA, 1.25, smooth(0.3, 0.95, this.hock))) - trav, -1.2, 1.2) * smooth(0.6, 3, sp); yawH = clamp(off, -0.5, 0.5) * this.hock; this.psiC = lerp(this.psiC, clamp(off * 6, -4.5, 4.5), this.hock); }
     // ---- nogi: ugięcie, wybicie, amortyzacja; w łuku noga zewnętrzna się prostuje, a wewnętrzna mocno zgina
-    const ext = this.popT < TUNE.popT ? 1 : 0; this.ext += (ext - this.ext) * 0.2; const sl = Math.abs(Math.sin(this.phi)), Lt = ext ? 0.808 : lerp(TUNE.L0 - sat((sp - 8) / 18) * TUNE.Lv + sl * TUNE.Ls, TUNE.Lc + sl * 0.12, this.crouch) - this.plow * 0.02; this.H += (Math.min(Lt, ext ? 0.808 : 0.785) - this.H) * (1 - Math.exp(-(ext ? 60 : 10) * DT));
+    const ext = this.popT < TUNE.popT ? 1 : 0; this.ext += (ext - this.ext) * 0.2; const sl = Math.abs(Math.sin(this.phi)), Lt = ext ? 0.808 : lerp(lerp(TUNE.L0 - sat((sp - 8) / 18) * TUNE.Lv + sl * TUNE.Ls, TUNE.tkL, this.aero), TUNE.Lc + sl * 0.12, this.crouch) - this.plow * 0.02; this.H += (Math.min(Lt, ext ? 0.808 : 0.785) - this.H) * (1 - Math.exp(-(ext ? 60 : 10) * DT));
+    // ---- pozycja zjazdowa: przy prędkości gałka do przodu składa sylwetkę i zmniejsza opór powietrza
+    const aero = sat((this.ly - 0.25) * 1.6) * smooth(8.5, 13, sp) * (1 - this.crouch) * (1 - 0.7 * smooth(0.2, 0.8, Math.abs(this.phi))); this.aero += (aero - this.aero) * 0.03;
     // ---- odpychanie kijkami przy małej prędkości
     const push = sat(this.ly) * smooth(8.5, 6, sp) * (1 - this.crouch); this.push += (push - this.push) * 0.05; this.pushP += DT * 5.2; const ph = Math.sin(this.pushP); if (this.push > 0.05 && !hold) { _v.copy(this.f).multiplyScalar(this.push * 300 * Math.max(0, ph + 0.35) * (1 - sp / 11)); B.force(1, _v); }
     // ---- tułów: prawa gałka skręca go i pochyla względem bioder
-    const bend = this.ry, base = lerp(TUNE.pit0 + sat((sp - 8) / 18) * 0.12, TUNE.pit1, this.crouch) - this.plow * 0.12 + this.push * (0.2 - 0.25 * ph), pit = base + (bend > 0 ? bend * 0.62 : bend * 1.15) - this.ext * 0.3, pel = TUNE.pel0 + this.crouch * 0.2 + (bend > 0 ? bend * 0.3 : bend * 0.55) - this.ext * 0.1;
+    const bend = this.ry, base = lerp(lerp(TUNE.pit0 + sat((sp - 8) / 18) * 0.12, TUNE.tkP, this.aero), TUNE.pit1, this.crouch) - this.plow * 0.12 + this.push * (0.2 - 0.25 * ph), pit = base + (bend > 0 ? bend * 0.62 : bend * 1.15) - this.ext * 0.3, pel = TUNE.pel0 + this.crouch * 0.2 + (bend > 0 ? bend * 0.3 : bend * 0.55) - this.ext * 0.1;
     this.pitC = (this.pitC ?? pit) + (pit - (this.pitC ?? pit)) * 0.14; this.pelC = (this.pelC ?? pel) + (pel - (this.pelC ?? pel)) * 0.14; this.tw += (-this.rx * 1.05 - this.tw) * 0.13;
     const lift = [this.reach[0] * (this.reach[1] < 0.5 ? 1 : 0), this.reach[1] * (this.reach[0] < 0.5 ? 1 : 0)], one = lift[1] - lift[0]; this.one = Math.abs(one); // jazda na jednej narcie: przycisk dłoni na śniegu unosi nogę
     const w = 0.175 + this.plow * TUNE.plW + this.wob * 0.05, py = this.plow * TUNE.plY * d, sh = -one * 0.1, lead = clamp(this.phi, -0.9, 0.9) * 0.12 * d;
@@ -162,7 +174,7 @@ export class Rider {
   }
   /** Cele dłoni względem bioder: prowadzenie kijków, zamach przy wybiciu, łapanie równowagi. */
   arms(lean, ph, wb) {
-    const c = this.crouch * (1 - this.ext), t = performanceT(this); return [-1, 1].map((s, i) => { const inn = clamp(-s * lean, -0.8, 0.8); let x = 0.36 + Math.abs(lean) * 0.08, y = 0.2 - inn * 0.1, z = -0.42; if (c > 0.02) { x = lerp(x, 0.34, c); y = lerp(y, 0.06, c); z = lerp(z, -0.1, c); } if (this.ext > 0.02) { x = lerp(x, 0.42, this.ext); y = lerp(y, 0.62, this.ext); z = lerp(z, -0.42, this.ext); } if (this.push > 0.03) { y = lerp(y, 0.16 + 0.24 * ph, this.push); z = lerp(z, -0.18 - 0.32 * ph, this.push); } if (this.plow > 0.03) x = lerp(x, 0.48, this.plow * 0.7); if (this.hock > 0.03) { x = lerp(x, 0.5, this.hock); y = lerp(y, 0.32, this.hock); } if (wb > 0.03) { x = lerp(x, 0.6, wb); y = lerp(y, 0.42 + 0.3 * Math.sin(t * 11 + i * 2.1), wb); z = lerp(z, -0.15 + 0.2 * Math.cos(t * 9 + i), wb); } return [x, y, z]; });
+    const c = this.crouch * (1 - this.ext), t = performanceT(this); return [-1, 1].map((s, i) => { const inn = clamp(-s * lean, -0.8, 0.8), pl = this.plant[i], q = Math.sin(t * 1.9 + i * 0.9) * 0.5 + Math.sin(t * 3.1 + i * 2.3) * 0.5; let x = 0.42 + Math.abs(lean) * 0.06 + q * 0.012, y = 0.19 - inn * 0.1 + q * 0.014 - this.bob * 0.5, z = -0.4 - inn * 0.05; if (pl > 0.02) { x = lerp(x, 0.36, pl); y = lerp(y, 0.24, pl); z = lerp(z, -0.56, pl); } if (this.aero > 0.02) { x = lerp(x, 0.17, this.aero); y = lerp(y, 0.12, this.aero); z = lerp(z, -0.5, this.aero); } if (c > 0.02) { x = lerp(x, 0.34, c); y = lerp(y, 0.06, c); z = lerp(z, -0.1, c); } if (this.ext > 0.02) { x = lerp(x, 0.42, this.ext); y = lerp(y, 0.62, this.ext); z = lerp(z, -0.42, this.ext); } if (this.push > 0.03) { y = lerp(y, 0.16 + 0.24 * ph, this.push); z = lerp(z, -0.18 - 0.32 * ph, this.push); } if (this.plow > 0.03) x = lerp(x, 0.48, this.plow * 0.7); if (this.hock > 0.03) { x = lerp(x, 0.5, this.hock); y = lerp(y, 0.32, this.hock); } if (wb > 0.03) { x = lerp(x, 0.6, wb); y = lerp(y, 0.42 + 0.3 * Math.sin(t * 11 + i * 2.1), wb); z = lerp(z, -0.15 + 0.2 * Math.cos(t * 9 + i), wb); } return [x, y, z]; });
   }
   /**
    * Asysta równowagi: ograniczony moment, który uzupełnia to, czego nie zapewniły siły śniegu.
@@ -172,7 +184,7 @@ export class Rider {
     const B = this.B, on = this.assist, ld = sat(this.load / (TOTAL * G * 0.4)), c = (on ? 1 : TUNE.raw) * this.k.stab * ld * (hold ? 1.6 : 1), h = this.hh, I = TOTAL * h * h + 11;
     const free = TOTAL * h * ((gn * Math.sin(this.phi)) + (gl - this.aM) * Math.cos(this.phi)), rc = TUNE.assist * c * (on ? 1 + TUNE.resc * sat((Math.abs(e) - 0.08) * 6) : 1), roll = clamp(I * (acc + TUNE.fast * e + TUNE.fastD * ev) - free, -rc, rc);
     // siła, z jaką stopy mogą pchnąć dzioby albo piętki, rośnie z dociskiem (twarde lądowanie)
-    const pc = (260 + 0.07 * Math.min(9000, this.load)) * c, thr = (this.thr = this.throwing(ld)), xs = this.th - dec; this.cop = thr ? this.copT : clamp(0.85 * (TUNE.copP * xs + TUNE.copD * this.thV), -0.5, 0.42); const pitch = (1 - thr) * clamp(-xs * 1400 - this.thV * 260, -pc, pc), yc = (TUNE.yM + 60 * this.hock + TUNE.plC * this.plow) * c, yaw = clamp((this.psiC - this.psiV) * TUNE.yK, -yc, yc);
+    const pc = (TUNE.pcB + 0.07 * Math.min(9000, this.load)) * c, thr = (this.thr = this.throwing(ld)), xs = this.th - dec; this.cop = thr ? this.copT : clamp(0.85 * (TUNE.copP * xs + TUNE.copD * this.thV), -0.5, 0.42); const pitch = (1 - thr) * clamp(-xs * TUNE.pcK - this.thV * TUNE.pcD, -pc, pc), yc = (TUNE.yM + 60 * this.hock + TUNE.plC * this.plow) * c, yaw = clamp((this.psiC - this.psiV) * TUNE.yK, -yc, yc);
     // para sił ciało–narty: przechyla całą sylwetkę bez skręcania bioder i bez wybijania w górę
     const Fr = roll / Math.max(0.5, h); _v.copy(this.s).multiplyScalar(-Fr); B.force(0, _w.copy(_v).multiplyScalar(TUNE.up)); B.force(1, _w.copy(_v).multiplyScalar(1 - TUNE.up)); _v.multiplyScalar(-0.5); B.force(11, _v); B.force(12, _v);
     _v.copy(this.s).multiplyScalar(-pitch); B.torque(1, _v, 0.5); B.torque(0, _v, 0.5); this.bal = c > 0 ? Math.abs(roll) / (TUNE.assist * c) : 0; this.rollT = roll;
@@ -187,14 +199,14 @@ export class Rider {
    * skulenie przyspiesza obrót, wyprostowanie go zwalnia, a ruch tułowia i nóg przestawia narty względem ciała.
    */
   airPose() {
-    const g1 = Math.max(this.reach[0], this.reach[1]), on = this.assist, h = (this.land = B0(this)), k = TUNE, A = this.air3; this.frame3(); const act = Math.hypot(this.rx, this.ry) > 0.3;
+    const g1 = Math.max(this.reach[0], this.reach[1]), on = this.assist, h = (this.land = B0(this)), k = TUNE, A = this.air3; this.frame3(); const act = Math.hypot(this.rx, this.ry) > 0.3; this.actT = act ? (this.actT || 0) + DT : 0; /* najpierw zamach tułowiem, a zaraz potem ciało się grupuje */ const go = smooth(0.1, 0.34, this.actT), grp = go * Math.max(Math.abs(this.ry) * TUNE.grF, Math.abs(this.rx) * TUNE.grS);
     this.ext += ((this.popT < 0.2 ? 1 : 0) - this.ext) * 0.12; this.phiR *= 0.97; this.phiRV *= 0.95; this.edgeC *= 0.96; this.plow *= 0.97; this.hock *= 0.95; this.push *= 0.95;
     // cel: najbliższe ustawienie do lądowania w kierunku, w którym ciało już się obraca
     let auto = 0; if (on) { this.aim3(h); if (!act) auto = clamp((A.want.length() / Math.max(0.6, A.w.length()) - 1.02) * 2.2, -1, 1); }
-    const near = on ? sat(1.3 - h.time / 0.36) : 0, tk = clamp(Math.max(this.crouch, g1 * 0.85, auto) + Math.min(0, auto) * (g1 > 0.3 ? 0 : 1), 0, 1); this.tuckA += (tk * (1 - 0.85 * near) - this.tuckA) * 0.065; const T = this.tuckA;
-    this.H += (lerp(0.69 + this.ext * 0.1, 0.36, T) - this.H) * 0.08;
+    const near = on ? sat(1.3 - h.time / TUNE.nearT) : 0, tk = clamp(Math.max(this.crouch, g1 * 0.85, auto, grp) + Math.min(0, auto) * (g1 > 0.3 ? 0 : 1), 0, 1); this.tuckA += (tk * (1 - 0.85 * near) - this.tuckA) * 0.065; const T = this.tuckA;
+    this.H += (lerp(TUNE.airL + near * 0.1 + this.ext * 0.12, 0.36, T) - this.H) * 0.1;
     // prawa gałka rzuca tułowiem, lewa ustawia narty: przód–tył pochyla dzioby, na boki rozkłada albo krzyżuje nogi
-    const b = this.ry, op = 1 - near; let pit = lerp(0.42, 1.12, T) + (b > 0 ? b * 0.7 : b * 0.85) * op - this.ext * 0.2, pel = 0.16 + T * 0.24 + (b > 0 ? b * 0.25 : b * 0.4) * op, tw = -this.rx * 1.05 * op, roll = 0, z = -this.ly * 0.22 * op, pp = 0.05 + this.ly * 0.5 * op, leg = this.H; const up = [0, 0];
+    const b = this.ry * (1 - 0.75 * go), op = 1 - near; let pit = lerp(0.42, 1.12, T) + (b > 0 ? b * 0.7 : b * 0.85) * op - this.ext * 0.2, pel = 0.16 + T * 0.24 + (b > 0 ? b * 0.25 : b * 0.4) * op, tw = -this.rx * 1.05 * op, roll = 0, z = -this.ly * 0.22 * op, pp = 0.05 + this.ly * 0.5 * op, leg = this.H; const up = [0, 0];
     // chwyt: ciało układa się tak, żeby dłoń dosięgła wybranego miejsca na narcie
     const e = this.reach[1] >= this.reach[0] ? 1 : 0, gr = this.reach[e] * op; if (gr > 0.02) { if (!this.B.hands[e] || !this.gk) this.gk = this.kind(e); const G0 = GRIP[this.gk], m = e ? 1 : -1; pit = lerp(pit, G0.pit, gr); pel = lerp(pel, G0.pel, gr); tw = lerp(tw, G0.tw * m, gr); roll = G0.rl * m * gr; z = lerp(z, G0.fz, gr); pp = lerp(pp, G0.pp, gr); leg = lerp(leg, G0.leg, gr); up[G0.opp ? 1 - e : e] = G0.up * gr; }
     this.pitC += (pit - this.pitC) * 0.09; this.pelC += (pel - this.pelC) * 0.09; this.tw += (tw - this.tw) * 0.1; this.rollC += (roll - this.rollC) * 0.09; this.footZ += (z - this.footZ) * 0.09; this.ppC += (pp - this.ppC) * 0.09;
@@ -220,7 +232,7 @@ export class Rider {
   }
   /** Szuka obrotu, który ustawi narty równolegle do zbocza i toru lotu (także tyłem), najbliższego temu, co da obecny pęd. */
   aim3(h) {
-    const A = this.air3, B = this.B, t = Math.max(0.14, h.time), n = _a.copy(h.n); n.y += 0.12; n.normalize(); _b.copy(B.cv); _b.y -= G * h.time; _b.addScaledVector(n, -_b.dot(n)); if (_b.lengthSq() < 1) _b.copy(A.f).addScaledVector(n, -A.f.dot(n)); _b.normalize(); _c.copy(A.w).multiplyScalar(t); let best = 1e9;
+    const A = this.air3, B = this.B, t = clamp(h.time, 0.14, TUNE.coast), n = _a.copy(h.n); n.y += 0.12; n.normalize(); _b.copy(B.cv); _b.y -= G * h.time; _b.addScaledVector(n, -_b.dot(n)); if (_b.lengthSq() < 1) _b.copy(A.f).addScaledVector(n, -A.f.dot(n)); _b.normalize(); _c.copy(A.w).multiplyScalar(t); let best = 1e9;
     for (const sg of [1, -1]) {
       _d.copy(_b).multiplyScalar(sg); _x.crossVectors(_d, n); _q.setFromRotationMatrix(_m.makeBasis(_x, n, _v.copy(_d).negate())).multiply(_q2.copy(A.q).invert()); if (_q.w < 0) _q.set(-_q.x, -_q.y, -_q.z, -_q.w); const sn = Math.hypot(_q.x, _q.y, _q.z), ang = 2 * Math.atan2(sn, _q.w); if (sn < 1e-5) _y.copy(A.s); else _y.set(_q.x, _q.y, _q.z).divideScalar(sn);
       for (const k of [0, -1, 1, -2]) { const a = ang + k * 2 * PI, c = _e.copy(_y).multiplyScalar(a).distanceTo(_c) + (sg < 0 ? 0.25 : 0) + Math.abs(a) * (this.did.p || this.did.y ? 0.04 : 2); if (c < best) { best = c; A.want.copy(_y).multiplyScalar(a / t); A.left = Math.abs(a); } }
@@ -231,12 +243,14 @@ export class Rider {
    * a po puszczeniu gałki pomaga trafić w lądowanie. Wyłączona zostawia wyłącznie pęd z wybicia.
    */
   airHelp(h, near) {
-    if (!this.assist) return; const A = this.air3, k = TUNE, T = _z.set(0, 0, 0), op = near < 0.5, P = op && Math.abs(this.ry) > 0.3, Y = op && Math.abs(this.rx) > 0.3, I = A.I, C = k.airC;
-    if (!P && !Y) { T.copy(A.want).sub(A.w).multiplyScalar(I * k.aimK); T.set(T.dot(A.s), T.dot(A.u), T.dot(A.f)); } else {
+    if (!this.assist) return; const A = this.air3, k = TUNE, T = _z.set(0, 0, 0), op = near < 0.5, P = op && Math.abs(this.ry) > 0.15, Y = op && Math.abs(this.rx) > 0.15, I = A.I, ws = A.w.dot(A.s), wu = A.w.dot(A.u), wf = A.w.dot(A.f);
+    let cp = k.cA, cy = k.cA * 0.6, cr = k.cA * 0.8; if (!P && !Y) { T.copy(A.want).sub(A.w).multiplyScalar(I * k.aimK); T.set(T.dot(A.s), T.dot(A.u), T.dot(A.f)); } else {
+      // gałka zadaje tempo obrotu: im dalej wychylona, tym szybciej; pędu z wybicia w tę samą stronę nie hamuje
+      const push = (w, want) => (want - w) * (w * want > 0 && Math.abs(w) > Math.abs(want) ? 0.15 : 1), tuck = 1 + 0.25 * this.crouch, tk = this.trick;
       // przy samej śrubie ciało trzyma pion, a przy samym salcie nie zbacza na boki
-      _e.copy(h.n); _e.y += 0.12; _e.normalize(); _d.crossVectors(A.u, _e); T.x = P ? -this.ry * k.airP : (_d.dot(A.s) * 9 - A.w.dot(A.s) * 5) * I * 0.6; T.y = Y ? -this.rx * k.airY : -A.w.dot(A.u) * I * 0.9; T.z = P ? -A.w.dot(A.f) * I * 2.5 : (_d.dot(A.f) * 9 - A.w.dot(A.f) * 5) * I * 0.6;
+      _e.copy(h.n); _e.y += 0.12; _e.normalize(); _d.crossVectors(A.u, _e); cp = k.cP; cy = k.cY; T.x = P ? push(ws, -this.ry * k.wP * tuck * tk) * k.kP * I : (_d.dot(A.s) * k.axU - ws * k.axD) * I * 0.6; T.y = Y ? push(wu, -this.rx * k.wY * tuck * tk) * k.kY * 4 : -wu * I * 2; T.z = P ? -wf * I * 6 : (_d.dot(A.f) * k.axU - wf * k.axD) * I * 0.6;
     }
-    const p = clamp(T.x, -C, C), y = clamp(T.y, -C * k.yawC, C * k.yawC), r = clamp(T.z, -C * 0.8, C * 0.8); T.copy(A.s).multiplyScalar(p).addScaledVector(A.u, y).addScaledVector(A.f, r); this.B.torque(0, T, 0.5); this.B.torque(1, T, 0.5);
+    const p = clamp(T.x, -cp, cp), y = clamp(T.y, -cy, cy), r = clamp(T.z, -cr, cr); T.copy(A.s).multiplyScalar(p).addScaledVector(A.u, y).addScaledVector(A.f, r); this.B.torque(0, T, 0.5); this.B.torque(1, T, 0.5);
   }
   /**
    * Wybicie: dopóki narty mają oparcie, narciarz reguluje moment pędu, z jakim opuści śnieg.

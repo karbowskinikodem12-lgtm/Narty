@@ -18,7 +18,7 @@ export const TOTAL = MASS.reduce((a, m) => a + m[0], 0);
 // kapsuły do zderzeń z drzewami, skałami i słupami: [część, połowa długości, promień, środek]
 const HULL = [[0, 0.06, 0.15, [0, 0, 0]], [1, 0.12, 0.17, [0, 0.05, 0]], [2, 0.02, 0.14, [0, 0.04, 0]], [7, 0.14, 0.08, [0, -0.2, 0]], [8, 0.14, 0.08, [0, -0.2, 0]], [9, 0.12, 0.07, [0, -0.2, 0]], [10, 0.12, 0.07, [0, -0.2, 0]], [5, 0.08, 0.05, [0, -0.13, 0]], [6, 0.08, 0.05, [0, -0.13, 0]]];
 /** Siła mięśni: [sztywność Nm/rad, tłumienie Nms/rad, największy moment Nm]. */
-export const MUSCLE = { waist: [1500, 95, 520], neck: [70, 5, 45], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 1100], ankle: [1300, 40, 520] };
+export const MUSCLE = { waist: [1500, 95, 520], neck: [70, 5, 45], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 2400], ankle: [1300, 40, 520] };
 
 const X3 = (a) => ({ x: a[0], y: a[1], z: a[2] }), I4 = { x: 0, y: 0, z: 0, w: 1 }, AX = [3, 4, 5], ALL = [1, 1, 1];
 let ready = null;

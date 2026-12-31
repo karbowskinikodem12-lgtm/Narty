@@ -10,7 +10,7 @@ const THROW = 0.34;
  * Surowe wychylenie → wychylenie po strefie martwej i krzywej czułości.
  * Strefa jest promieniowa (kierunek się nie zmienia), a wynik rośnie płynnie od zera.
  */
-export function shapeStick(x, y, dead = 0.12, curve = 1.35) {
+export function shapeStick(x, y, dead = 0.06, curve = 1.18) {
   const m = Math.hypot(x, y); if (m <= dead) return { x: 0, y: 0 };
   const k = Math.pow(Math.min(1, (m - dead) / (0.97 - dead)), curve) / m; return { x: x * k, y: y * k };
 }
@@ -37,7 +37,7 @@ class Stick {
 
 export class Input {
   constructor(root) {
-    this.opt = { deadzone: 0.12, stickMode: 'float', stickSide: 'left', stickSize: 1 }; this.on = {}; this.enabled = false; this.isTouch = matchMedia('(pointer: coarse)').matches; this.usedTouch = this.isTouch; this.gpPrev = [];
+    this.opt = { deadzone: 0.06, stickMode: 'float', stickSide: 'left', stickSize: 1 }; this.on = {}; this.enabled = false; this.isTouch = matchMedia('(pointer: coarse)').matches; this.usedTouch = this.isTouch; this.gpPrev = [];
     this.k = {}; this.kl = { x: 0, y: 0 }; this.kt = { x: 0, y: 0 }; this.edge = false; this.cam = { id: null, x: 0, y: 0, dx: 0, dy: 0 }; this.btn = { handL: null, handR: null }; this.throw = { x: 0, y: 0, t: 0 }; this.touchTorso = false;
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input, textarea, select')) return; if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.on.pause?.(); return; }
@@ -86,8 +86,8 @@ export class Input {
   }
   /** Klawisze udają gałkę: reakcja jest natychmiastowa, a wychylenie rośnie z czasem przytrzymania, więc stuknięcie daje łagodny ruch. */
   keys(dt) {
-    const k = this.k, go = (c, t, r) => { if (t === 0) return Math.abs(c) < 0.05 ? 0 : c * Math.exp(-22 * dt); if (c * t < 0) c = 0; if (Math.abs(c) < 0.42 * Math.abs(t)) c = 0.42 * t; return c + (t - c) * (1 - Math.exp(-r * dt)); };
-    for (const [s, r, a, b, c, d] of [[this.kl, 6.5, 'left', 'right', 'down', 'up'], [this.kt, 12, 'tleft', 'tright', 'tdown', 'tup']]) { let x = (k[b] || 0) - (k[a] || 0), y = (k[d] || 0) - (k[c] || 0); s.x = go(s.x, x, r); s.y = go(s.y, y, r); }
+    const k = this.k, go = (c, t, r) => { if (t === 0) return Math.abs(c) < 0.05 ? 0 : c * Math.exp(-22 * dt); if (c * t < 0) c = 0; if (Math.abs(c) < 0.5 * Math.abs(t)) c = 0.5 * t; return c + (t - c) * (1 - Math.exp(-r * dt)); };
+    for (const [s, r, a, b, c, d] of [[this.kl, 10, 'left', 'right', 'down', 'up'], [this.kt, 18, 'tleft', 'tright', 'tdown', 'tup']]) { let x = (k[b] || 0) - (k[a] || 0), y = (k[d] || 0) - (k[c] || 0); s.x = go(s.x, x, r); s.y = go(s.y, y, r); }
   }
   /**
    * Sygnały w tej klatce, każdy proporcjonalny do wychylenia:
