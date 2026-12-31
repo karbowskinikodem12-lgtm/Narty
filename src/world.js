@@ -4,7 +4,7 @@ import { Course, Terrain, snowMaterial, buildBackdrop, shared } from './terrain.
 import { rockGeometries, rockMaterial } from './flora.js';
 import * as P from './props.js';
 import { PARK_ZONES } from './data.js';
-import { rng, Noise, T as M4, lerp, clamp, smooth, disposeTree, sat } from './util.js';
+import { rng, Noise, T as M4, lerp, clamp, smooth, disposeTree, freeze, sat } from './util.js';
 
 const COUNTS = { low: 1500, medium: 2600, high: 4200, ultra: 6500 };
 const HUTS = ['Schronisko Świstak', 'Bacówka pod Granią', 'Chata Zbója', 'Gorąca Czekolada', 'Schronisko Orlik', 'Szałas Mrozu'];
@@ -73,7 +73,7 @@ export class World {
     if (!alp) for (const s of [-1, 1]) this.group.add(P.buildNet(T, course, course.len - 70, course.len + 58, s));
     for (let d = 40; d < course.len - 80; d += 10) { const c = (course.dx(d + 12) - course.dx(d - 12)) / 24; if (Math.abs(c) > 0.0042) { const s = c > 0 ? -1 : 1; this.group.add(P.buildNet(T, course, d - 24, d + 34, s, '#ff7a1a')); d += 80; } }
     const cr = []; const nc = q === 'low' ? 24 : q === 'medium' ? 40 : 64; for (let i = 0; i < nc; i++) { const s = i % 4 < 2 ? 1 : -1, d = course.len + r.range(-34, 46), x = course.x(d) + s * (course.half(d) + r.range(3.4, 7.5)); if (this.huts.some((h) => Math.hypot(h.x - x, h.z + d) < h.r)) continue; cr.push({ x, z: -d, rot: s > 0 ? Math.PI / 2 : -Math.PI / 2 }); } if (alp) for (let i = 0; i < 12; i++) cr.push({ x: r.range(38, 72), z: -(L0 + r.range(8, 22)), rot: r() * 6.28 }); const B = this.lift.boardAt; if (!def.training) this.group.add(P.buildCrowd(T, cr.filter((p) => Math.hypot(p.x - B.x, p.z - B.z - 2) > 8 && !(Math.abs(p.x - B.x) < 5 && p.z > B.z)), def.seed));
-    this.planRamps(); this.modeGroup = null; onProgress(0.95, 'Ostatnie poprawki'); await tick();
+    this.planRamps(); this.modeGroup = null; freeze(this.group, [this.lift.group, this.mist]); onProgress(0.95, 'Ostatnie poprawki'); await tick();
     this.group.traverse((o) => { if (!o.isInstancedMesh && !o.isSkinnedMesh) { o.updateMatrix(); } });
   }
 

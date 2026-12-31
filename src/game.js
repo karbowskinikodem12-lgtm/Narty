@@ -19,7 +19,7 @@ export const CAMERAS = { chase: ['Pościgowa', 5.9, 2.25], far: ['Daleka', 9.6, 
 export class Game {
   constructor(canvas, input, audio, ui) {
     this.input = input; this.audio = audio; this.ui = ui; const S = profile.d.settings;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: S.quality === 'low', powerPreference: 'high-performance' }); this.renderer.shadowMap.enabled = S.quality !== 'low'; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: S.quality === 'low', powerPreference: 'high-performance' }); this.renderer.debug.checkShaderErrors = /[?&]debug/.test(location.search); this.renderer.shadowMap.enabled = S.quality !== 'low'; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(60, 1, 0.35, 26000); this.view = new View(this.renderer, this.scene, this.camera);
     this.state = 'boot'; this.time = 0; this.camYaw = 0; this.camPos = V(); this.camLook = V(); this.shake = 0; this.menuView = 'main'; this.spin = 0; this.fps = 60; this.slow = 0; this.fast = 0; this.ts = 1; this.vo = { x: 0, y: 0 }; this.orb = { y: 0, p: 0, t: 0 }; this.cam = { d: 5.9, h: 2.25, fp: 0, sl: 0 }; this.punch = 0;
     this.setup(S.quality);
@@ -27,7 +27,7 @@ export class Game {
   setup(q) {
     this.quality = q; this.renderer.shadowMap.enabled = q !== 'low'; this.view.setQuality(q);
     this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.world = new World(this.scene, this.forest, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
-    this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit()); this.scene.add(this.skier.root);
+    this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit(), { cloth: true }); this.scene.add(this.skier.root);
     this.demo = new Demo(this); this.applyInput(); this.head = new THREE.SpotLight(0xfff1d8, 0, 75, 0.52, 0.65, 1.3); this.scene.add(this.head, this.head.target); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
   }
   outfit() { const e = profile.d.equip; return { ...e, look: profile.d.look }; }
@@ -37,10 +37,10 @@ export class Game {
 
   async loadTrail(id, progress) {
     this.loadingTrail = true; this.crowd.clear(); await this.world.build(trailById(id), progress); this.trail = trailById(id); this.world.setMode('freeride'); this.modeSet = 'freeride';
-    this.player ||= new Player(this.world, this.skier, this.callbacks()); this.player.spawn(0, 0); for (const t of this.tracks) t.clear(); this.loadingTrail = false; this.camYaw = 0; this.warm();
+    this.player ||= new Player(this.world, this.skier, this.callbacks()); this.player.spawn(0, 0); for (const t of this.tracks) t.clear(); this.loadingTrail = false; this.camYaw = 0; await this.warm();
   }
-  /** Kompiluje shadery przed pokazaniem sceny, żeby uniknąć przycięcia na starcie. */
-  warm() { this.env.update(0, this.player.pos, this.camera); this.forest.update(this.player.pos); this.renderer.compile(this.scene, this.camera); }
+  /** Kompiluje shadery w tle, dla tego samego celu renderowania, w którym będą użyte: bez zacięć w pierwszych klatkach. */
+  async warm() { this.env.update(0, this.player.pos, this.camera); this.forest.update(this.player.pos); const R = this.renderer; R.setRenderTarget(this.view.composer?.renderTarget1 || null); const p = R.compileAsync(this.scene, this.camera); R.setRenderTarget(null); await Promise.race([p, new Promise((r) => setTimeout(r, 9000))]); }
   get free() { return FREE(this.run?.mode); }
 
   showMenu(view = 'main') {

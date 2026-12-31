@@ -25,7 +25,7 @@ export class Environment {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); scene.add(this.sun, this.sun.target);
     this.setShadow(quality);
     this.u = { uTop: { value: C('#000') }, uHor: { value: C('#000') }, uSunCol: { value: C('#fff') }, uSunDir: shared.uSunDir, uMoonDir: { value: new THREE.Vector3(-0.42, 0.5, -0.76).normalize() }, uCloud: { value: 0.3 }, uTime: shared.uTime, uNight: shared.uNight, uFogK: { value: 0 }, uCloudCol: { value: C('#fff') } };
-    const mat = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: true,
+    const mat = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
       fragmentShader: /* glsl */`
         varying vec3 vD; uniform vec3 uTop, uHor, uSunCol, uSunDir, uMoonDir, uCloudCol; uniform float uCloud, uTime, uNight, uFogK;
@@ -66,7 +66,7 @@ export class Environment {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 32), mat); this.dome.frustumCulled = false; this.dome.renderOrder = -1000; scene.add(this.dome);
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 32), mat); this.dome.frustumCulled = false; this.dome.renderOrder = 3; /* po wszystkim, co je zasłania: liczą się tylko widoczne piksele */ scene.add(this.dome);
   }
   setShadow(q) {
     const s = this.sun, size = q === 'low' ? 0 : q === 'medium' ? 1024 : q === 'high' ? 2048 : 4096, R = q === 'ultra' ? 90 : q === 'medium' ? 52 : 70;

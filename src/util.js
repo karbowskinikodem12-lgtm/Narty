@@ -140,6 +140,8 @@ export function textTexture(w, h, draw) {
 }
 
 /** Zwalnia pamięć GPU całej gałęzi sceny. */
+/** Zamraża nieruchome obiekty: macierze liczą się raz, a nie w każdej klatce. `skip`: gałęzie, które się ruszają. */
+export function freeze(o, skip = []) { if (skip.includes(o)) return; o.updateMatrix(); o.matrixAutoUpdate = false; for (const c of o.children) freeze(c, skip); }
 export function disposeTree(o) {
   o.traverse((m) => {
     if (m.geometry && !m.userData.shared) m.geometry.dispose();

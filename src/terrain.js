@@ -211,16 +211,17 @@ function alpsMaterial(A, treeline) {
         uniform sampler2D uNoise, uRockT, uAlpsN; uniform vec2 uA, uR; uniform float uTree; varying float vK; varying vec3 vWP; varying vec3 vWN; ${GLSL_ROCK} float gRock; vec3 gN;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 P = vWP.xz, px = uA + (uR * P.x + vec2(uR.y, -uR.x) * -P.y) / 26.5536; vec3 an = texture2D(uAlpsN, px / 1536.0).rgb; vec2 e = an.rg * 2.0 - 1.0; vec3 dn = vec3(dot(e, uR), sqrt(max(0.02, 1.0 - dot(e, e))), -dot(e, vec2(uR.y, -uR.x)));
-        vec3 wn = normalize(mix(normalize(vWN), dn, vK)); vec4 t1 = texture2D(uNoise, P * 0.00115), t2 = texture2D(uNoise, P * 0.0062 + 0.3); vec4 rk = rockTri(vWP, wn, 0.0042), rf = rockTri(vWP, wn, 0.021);
-        vec3 det = rk.xyz * 0.42 + rf.xyz * 0.28 * exp(-length(vViewPosition) * 0.00035);
-        gRock = smoothstep(0.80, 0.62, wn.y + (t2.b - 0.5) * 0.22 + (rk.w - 0.5) * 0.30); float ledge = smoothstep(0.66, 0.86, normalize(wn + det * 0.9).y); gRock *= 1.0 - ledge * 0.85;
+        vec3 wn = normalize(mix(normalize(vWN), dn, vK)); vec4 t1 = texture2D(uNoise, P * 0.00115), t2 = texture2D(uNoise, P * 0.0062 + 0.3); vec3 det = vec3(0.0), rockC = vec3(0.0); float slp = wn.y + (t2.b - 0.5) * 0.22;
+        float wood = smoothstep(uTree + 70.0, uTree - 90.0, vWP.y + (t1.b - 0.5) * 330.0 + (t2.b - 0.5) * 120.0) * smoothstep(0.34, 0.46, t1.a * 0.55 + t2.b * 0.45) * smoothstep(0.62, 0.74, wn.y); gRock = 0.0;
+        if (slp < 0.95 || wood > 0.0) { // faktura skał tylko tam, gdzie może się pokazać
+        vec4 rk = rockTri(vWP, wn, 0.0042), rf = rockTri(vWP, wn, 0.021); det = rk.xyz * 0.42 + rf.xyz * 0.28 * exp(-length(vViewPosition) * 0.00035);
+        gRock = smoothstep(0.80, 0.62, slp + (rk.w - 0.5) * 0.30); float ledge = smoothstep(0.66, 0.86, normalize(wn + det * 0.9).y); gRock *= 1.0 - ledge * 0.85;
         // śnieżne żleby i półki na wielkich ścianach
         vec2 aw = abs(normalize(vWN).xz) + 0.001; aw /= aw.x + aw.y; float yy = vWP.y * 0.00042, gl = texture2D(uNoise, vec2(P.y * 0.0021 + t1.b * 0.05, yy)).b * aw.x + texture2D(uNoise, vec2(P.x * 0.0021 + t1.b * 0.05, yy + 0.4)).b * aw.y;
         float bd = texture2D(uNoise, vec2(t1.b * 0.3 + (P.x + P.y) * 0.0002, vWP.y * 0.0034 + t2.b * 0.12)).b; gRock *= 1.0 - 0.88 * max(smoothstep(0.50, 0.60, gl + (t2.b - 0.5) * 0.25), 0.8 * smoothstep(0.56, 0.66, bd + (rf.w - 0.5) * 0.3));
-        vec3 snowC = vec3(0.90, 0.93, 0.98) * (0.96 + 0.08 * (t2.b - 0.5)), rockC = mix(vec3(0.085, 0.085, 0.10), vec3(0.36, 0.335, 0.32), clamp(rk.w * 0.8 + (rf.w - 0.5) * 0.4 + 0.08, 0.0, 1.0));
-        diffuseColor.rgb = mix(snowC, rockC, gRock) * mix(0.72, 1.0, an.b);
-        float wood = smoothstep(uTree + 70.0, uTree - 90.0, vWP.y + (t1.b - 0.5) * 330.0 + (t2.b - 0.5) * 120.0) * smoothstep(0.34, 0.46, t1.a * 0.55 + t2.b * 0.45) * smoothstep(0.62, 0.74, wn.y);
-        float crown = texture2D(uNoise, vec2(P.x, P.y + vWP.y) * 0.052).b * 0.6 + texture2D(uNoise, P * 0.017).b * 0.4; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.052, 0.055), vec3(0.19, 0.24, 0.27), smoothstep(0.42, 0.78, crown)), wood * 0.94); gRock = max(gRock, wood * 0.8);
+        rockC = mix(vec3(0.085, 0.085, 0.10), vec3(0.36, 0.335, 0.32), clamp(rk.w * 0.8 + (rf.w - 0.5) * 0.4 + 0.08, 0.0, 1.0)); }
+        vec3 snowC = vec3(0.90, 0.93, 0.98) * (0.96 + 0.08 * (t2.b - 0.5)); diffuseColor.rgb = mix(snowC, rockC, gRock) * mix(0.72, 1.0, an.b);
+        if (wood > 0.0) { float crown = texture2D(uNoise, vec2(P.x, P.y + vWP.y) * 0.052).b * 0.6 + texture2D(uNoise, P * 0.017).b * 0.4; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.052, 0.055), vec3(0.19, 0.24, 0.27), smoothstep(0.42, 0.78, crown)), wood * 0.94); } gRock = max(gRock, wood * 0.8);
         gN = normalize(wn + det * gRock * (1.0 - wood) + vec3(t2.r - 0.5, 0.0, t2.g - 0.5) * (0.22 + wood * 0.9));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness;').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);');
   };
@@ -307,7 +308,7 @@ export class Terrain {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aData', new THREE.BufferAttribute(D, 4));
       g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, material); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+      const mesh = new THREE.Mesh(g, material); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1;
       this.group.add(mesh);
     }
     return this.group;
@@ -335,6 +336,14 @@ export function buildBackdrop(course, terrain, quality) {
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aData', new THREE.BufferAttribute(Q, 4)); g.setIndex(I); g.computeVertexNormals();
   if (g.attributes.normal.getY(A * 3 + 5) < 0) { const x = g.index.array; for (let i = 0; i < x.length; i += 3) { const t = x[i]; x[i] = x[i + 1]; x[i + 1] = t; } g.computeVertexNormals(); }
   const nn = g.attributes.normal; for (let r = 0; r < R; r++) { const i = r * A, j = i + A - 1; nn.setXYZ(j, nn.getX(i), nn.getY(i), nn.getZ(i)); }
-  const m = new THREE.Mesh(g, alpsMaterial({ ax, ay, rx, ry }, course.y(len) + (def.treeline ?? 190)));
-  m.matrixAutoUpdate = false; m.frustumCulled = false; return { mesh: m, dem };
+  // wycinki pierścieni na wspólnych wierzchołkach: góry za plecami kamery odpadają; rysowane po stoku, który zasłania ich dużą część
+  const G = new THREE.Group(), mat = alpsMaterial({ ax, ay, rx, ry }, course.y(len) + (def.treeline ?? 190)), S = 10, C = [0, 0.45, 1].map((f) => Math.round(f * (R - 1))), full = g.index.array, V = new THREE.Vector3();
+  for (let c = 0; c < C.length - 1; c++) for (let s = 0; s < S; s++) {
+    const a0 = Math.floor((s * (A - 1)) / S), a1 = Math.floor(((s + 1) * (A - 1)) / S), r0 = C[c], r1 = C[c + 1], ix = new Uint32Array((r1 - r0) * (a1 - a0) * 6), box = new THREE.Box3(), q = new THREE.BufferGeometry(); let n = 0;
+    for (let r = r0; r < r1; r++) { const f = (r * (A - 1) + a0) * 6, L = (a1 - a0) * 6; ix.set(full.subarray ? full.subarray(f, f + L) : full.slice(f, f + L), n); n += L; }
+    for (let r = r0; r <= r1; r++) for (let a = a0; a <= a1; a++) box.expandByPoint(V.fromArray(P, (r * A + a) * 3));
+    for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(ix, 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(q, mat); m.renderOrder = 2; G.add(m);
+  }
+  return { mesh: G, dem };
 }

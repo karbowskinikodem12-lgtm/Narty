@@ -1,9 +1,11 @@
 // Postać narciarza: model z Blendera (skóra na szkielecie), stroje w shaderze i proceduralna animacja całego ciała.
 import * as THREE from 'three';
 import { col, lerp, sat, damp, clamp, smooth } from './util.js';
+import { shared } from './terrain.js';
 import { itemById, SKIN_TONES, HAIR_COLORS, BODY } from './data.js';
 import { envTexture } from './sky.js';
 import { assets } from './assets.js';
+import { Cloth, CLOTH_GLSL, buildCage, clothAttribute, clothUniforms } from './cloth.js';
 
 const NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'skiL', 'skiR', 'poleL', 'poleR'];
 export const BONE = Object.fromEntries(NAMES.map((n, i) => [n, i]));
@@ -19,29 +21,31 @@ function parts() {
   return PARTS;
 }
 /** Skleja wybrane części w jedną siatkę, dzięki czemu cała postać to jedno wywołanie rysowania. */
-function merge(list) {
+function merge(list, cloth) {
   let nv = 0, ni = 0; for (const p of list) { nv += p.geo.attributes.position.count; ni += p.geo.index.count; }
-  const A = { position: new Float32Array(nv * 3), normal: new Int8Array(nv * 4), uv: new Uint16Array(nv * 2), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4), rgn: new Float32Array(nv) }, I = new Uint32Array(ni); let v = 0, k = 0;
+  const A = { position: new Float32Array(nv * 3), normal: new Int8Array(nv * 4), uv: new Uint16Array(nv * 2), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4), rgn: new Float32Array(nv) }, I = new Uint32Array(ni), C = cloth ? new Float32Array(nv * 4) : null; let v = 0, k = 0;
   for (const { geo, region } of list) {
     const a = geo.attributes, n = a.position.count, N = a.normal; A.position.set(a.position.array, v * 3);
     const src = N.isInterleavedBufferAttribute ? N.data.array : N.array, st = N.isInterleavedBufferAttribute ? N.data.stride : N.itemSize; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A.normal[(v + i) * 4 + c] = src[i * st + c];
     A.uv.set(a.uv.array, v * 2); A.skinIndex.set(a.skinIndex.array, v * 4); A.skinWeight.set(a.skinWeight.array, v * 4); A.rgn.fill(region, v, v + n);
+    if (cloth && region < 2) clothAttribute(geo, region, C, v);
     const ix = geo.index.array; for (let i = 0; i < ix.length; i++) I[k++] = ix[i] + v; v += n;
   }
-  const g = new THREE.BufferGeometry(), B = (n, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(A[n], s, norm)); B('position', 3); B('normal', 4, true); B('uv', 2, true); B('skinIndex', 4); B('skinWeight', 4, true); B('rgn', 1); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
+  const g = new THREE.BufferGeometry(), B = (n, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(A[n], s, norm)); B('position', 3); B('normal', 4, true); B('uv', 2, true); B('skinIndex', 4); B('skinWeight', 4, true); B('rgn', 1); if (C) g.setAttribute('aCl', new THREE.BufferAttribute(C, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
 }
 
 // ---------------------------------------------------------------- MATERIAŁ
 function skierMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1) });
-  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4() }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() } });
+  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4() }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() }, ...clothUniforms() });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild; uniform vec4 uBend;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild; uniform vec4 uBend;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
       .replace('#include <begin_vertex>', `vR = rgn; vB = position; vec3 transformed = vec3(position);
         if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);
         if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; transformed.y += (position.z < 0.0 ? b.x : b.y) * pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        ${CLOTH_GLSL.fpars}
         varying float vR; varying vec3 vB; uniform vec3 uPal[${NR}], uJ, uA, uP; uniform vec2 uMat[${NR}]; uniform float uKind; vec2 gRM; float gAO;
         float line(float d, float w){ float f = fwidth(d); return 1.0 - smoothstep(w, w + max(f, 0.0012), abs(d)); }
         float band(float d, float w){ float f = fwidth(d) * 0.75 + 0.0008; return 1.0 - smoothstep(w - f, w + f, abs(d)); }
@@ -72,7 +76,7 @@ function skierMaterial() {
         diffuseColor.rgb = base * mix(1.0, gAO, 0.8);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRM.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gRM.y;')
       .replace('#include <normal_fragment_maps>', `
-        vec3 mapN = vec3(tx.rg * 2.0 - 1.0, 0.0); mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN);`)
+        vec3 mapN = vec3(tx.rg * 2.0 - 1.0, 0.0); mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN); ${CLOTH_GLSL.fnormal}`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAO); reflectedLight.indirectSpecular *= gAO;');
   };
   m.customProgramCacheKey = () => 'skier'; return m;
@@ -80,8 +84,8 @@ function skierMaterial() {
 
 export class Skier {
   /** @param cfg {skis, helmets, suits, goggles, look} – identyfikatory z profilu lub gotowe kolory. */
-  constructor(cfg, { ghost = false, lod = 0 } = {}) {
-    parts(); this.ghost = ghost; this.lod = lod; this.root = new THREE.Group(); this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = COM; this.rig.position.y = -COM;
+  constructor(cfg, { ghost = false, lod = 0, cloth = false } = {}) {
+    parts(); this.soft = cloth; this.ghost = ghost; this.lod = lod; this.root = new THREE.Group(); this.root.updateMatrixWorld = function (f) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = COM; this.rig.position.y = -COM;
     this.bones = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; this.rig.add(b); return b; }); this.skeleton = new THREE.Skeleton(this.bones, INV.map((m) => m.clone())); this.mat = skierMaterial();
     if (ghost) Object.assign(this.mat, { transparent: true, opacity: 0.32, depthWrite: false, emissive: col('#2aa8ff'), emissiveIntensity: 0.5 });
     this.s = { lean: 0, steer: 0, tuck: 0, brake: 0, air: 0, comp: 0, pre: 0, spread: 0, grab: 0, hock: 0, hs: 1, push: 0, crash: 0, limp: 0, tuckAir: 0, look: 0, twist: 0, flipDir: 0, cheer: 0, wob: 0, wd: 1, reach: 0, getup: 0, sit: 0, take: 0, cross: 0, ball: 0 }; this.phase = Math.random() * 6; this.t = Math.random() * 10; this.grabKind = 'mute';
@@ -100,7 +104,12 @@ export class Skier {
       if (n.startsWith('beanie')) return kind === 'beanie'; if (n.startsWith('race')) return kind === 'race'; if (n === 'helmet.shell') return kind !== 'beanie' && kind !== 'race'; if (n.startsWith('helmet')) return kind !== 'beanie' && !(kind === 'race' && n === 'helmet.shell'); if (n.startsWith('brim')) return kind === 'brim'; if (n.startsWith('mohawk')) return kind === 'mohawk'; return true;
     };
     const L = []; for (const [n, p] of parts()) { const l = n.endsWith('@1'), b = l ? n.slice(0, -2) : n; if (l === !!this.lod && want(b)) L.push(p); }
-    const m = (this.mesh = new THREE.SkinnedMesh(merge(L), this.mat)); m.bind(this.skeleton, _I); m.castShadow = !this.ghost; m.receiveShadow = !this.ghost; m.frustumCulled = false; this.rig.add(m); this.meshes = [m];
+    const soft = this.soft && !su.tight; this.cloth?.dispose(); this.cloth = soft ? new Cloth(buildCage(PARTS.get('jacket').geo, PARTS.get('pants').geo), u, INV) : null; if (!soft) u.uCl.value = 0;
+    const m = (this.mesh = new THREE.SkinnedMesh(merge(L, soft), this.mat)); m.bind(this.skeleton, _I); m.castShadow = !this.ghost; m.receiveShadow = !this.ghost; m.frustumCulled = false; this.rig.add(m); this.meshes = [m];
+  }
+  /** Ubranie goni ciało: krok symulacji tkaniny po ustawieniu kości. */
+  drape(dt) {
+    const C = this.cloth; if (!C) return; const r = this.root, p = this.pivot; _q.multiplyQuaternions(r.quaternion, p.quaternion); _v.copy(this.rig.position).applyQuaternion(p.quaternion).add(p.position).applyQuaternion(r.quaternion).add(r.position); C.step(dt, this.bones, _q, _v, _t1.set(shared.uWind.value * 5, 0, shared.uWind.value * 2));
   }
   setLight(l) { this.mat.envMapIntensity = 0.62 * l; }
 
@@ -175,6 +184,7 @@ export class Skier {
       const lag = (1 - tuck * 0.6) * (1 - sit) * gr; _h.x += clamp(-ac.x * 0.006, -0.08, 0.08) * lag; _h.y += clamp(-ac.y * 0.006, -0.1, 0.12) * lag; _h.z += clamp(-ac.z * 0.006, -0.08, 0.08) * lag;
       const sp = this.hand[n]; sp.to(_h, dt, 340, 27); _pole.set(e * 0.7, -0.55 + air * 0.2, 0.62); this.limb(this.bones[L ? 5 : 6], this.bones[L ? 7 : 8], _sh, sp.p, AA, AB, _pole); this.wrist(n, _d, dt);
     }
+    this.drape(dt);
   }
   /** Dłoń: oś kijka = −Y dłoni, a przegub zgina się tylko w granicach anatomii. `d`: kierunek, w który ma opadać kijek. */
   wrist(n, d, dt) {
@@ -195,7 +205,7 @@ export class Skier {
       else { const x = lerp(0.2, 0.28, c) * s, y = lerp(-0.72, -0.4, c), z = lerp(0.62, 0.95, c), P = i.push; _d.copy(i.s).multiplyScalar(lerp(x, s * 0.05, P)).addScaledVector(i.n, lerp(y, -0.85, P)).addScaledVector(i.f, -lerp(z, 0.35 + 0.35 * (1 - i.ph), P)); }
       this.wrist(e, _d, dt);
     }
-    this.mat.userData.u.uBend.value.set(...i.bend);
+    this.mat.userData.u.uBend.value.set(...i.bend); this.drape(dt);
   }
   put(k, p, r) { const b = this.bones[k]; b.position.copy(p); b.quaternion.copy(r); }
   /** IK dwóch kości; cel poza zasięgiem jest przycinany. */
@@ -203,7 +213,7 @@ export class Skier {
     const d = _t1.subVectors(C, A), L = clamp(d.length(), Math.abs(la - lb) + 0.03, la + lb - 0.004); d.normalize();
     const x = (la * la - lb * lb + L * L) / (2 * L), h = Math.sqrt(Math.max(0, la * la - x * x)), p = _t2.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(), M = _t3.copy(A).addScaledVector(d, x).addScaledVector(p, h), E = _t4.copy(A).addScaledVector(d, L); aim(a, A, M, p); aim(b, M, E, p);
   }
-  dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); this.skeleton.dispose(); this.root.removeFromParent(); }
+  dispose() { this.cloth?.dispose(); this.mesh.geometry.dispose(); this.mat.dispose(); this.skeleton.dispose(); this.root.removeFromParent(); }
 }
 /** Sprężyna z tłumieniem: ruch dobiega do celu z naturalnym opóźnieniem i lekkim przeniesieniem. */
 class Spring {

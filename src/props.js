@@ -95,7 +95,7 @@ export class Lift {
     this.count = Math.round(this.total / 26); this.gap = this.total / this.count; this.phase = 0; this.v = 4.6; this.boost = 0; this.hide = -1;
     this.chairs = new Models('chair', Array.from({ length: this.count }, () => ({ m: new THREE.Matrix4() }))).group.children; const r = rng(7), col_ = ['#1769d2', '#f4b400', '#2f8f5b', '#e4002b', '#7a4fd0', '#e9edf2', '#ff7a1a', '#22262f'];
     this.seats = []; for (let i = 0; i < this.count; i++) for (const s of [-0.62, 0, 0.62]) if (r() < 0.36) this.seats.push({ i, s, c: new THREE.Color(r.pick(col_)) }); this.people = this.seats.length ? new Models('person_sit', this.seats.map(() => ({ m: new THREE.Matrix4(), color: '#ffffff' }))).group.children : [];
-    this.chairs = [...this.chairs]; this.people = [...this.people]; for (const m of [...this.chairs, ...this.people]) { m.frustumCulled = false; this.group.add(m); } this.update(0);
+    this.chairs = [...this.chairs]; this.people = [...this.people]; for (const m of [...this.chairs, ...this.people]) { m.frustumCulled = false; this.group.add(m); m.onBeforeShadow = () => { m.userData.all = m.count; m.count = m.userData.near; }; m.onAfterShadow = () => { m.count = m.userData.all; }; } this.update(0);
   }
   /** Punkt na linie dla przebytej drogi s i kierunek ruchu. */
   at(s, out, dir) { const L = this.len, n = this.loop.length; s = ((s % this.total) + this.total) % this.total; let a = 0, b = n; while (b - a > 1) { const m = (a + b) >> 1; if (L[m] <= s) a = m; else b = m; } const p = this.loop[a], q = this.loop[(a + 1) % n], t = (s - L[a]) / Math.max(1e-4, L[a + 1] - L[a]); out.lerpVectors(p, q, t); dir?.subVectors(q, p).setY(0).normalize(); return out; }
@@ -104,10 +104,11 @@ export class Lift {
   chair(i, pos, dir) { const s = (this.phase + i * this.gap) % this.total; this.at(s, pos, dir); pos.y += SEAT; return s; }
   update(dt, eye) {
     this.phase = (this.phase + dt * (this.v + this.boost)) % this.total; const m = _m;
-    if (!this.rot) this.rot = []; let nc = 0, np = 0; const fp = this.far * 0.5; // rysowane są tylko krzesełka i pasażerowie w pobliżu gracza
-    for (let i = 0; i < this.count; i++) { this.at(this.phase + i * this.gap, _v, _d); const y = Math.atan2(_d.x, _d.z); const q = eye ? _v.distanceToSquared(eye) : 0; this.rot[i] = [y, _v.x, _v.y, _v.z, q]; if (q > this.far * this.far) continue; m.makeRotationY(y).setPosition(_v); for (const c of this.chairs) c.setMatrixAt(nc, m); nc++; }
-    for (const p of this.seats) { const [y, X, Y_, Z_, q] = this.rot[p.i], up = (this.phase + p.i * this.gap) % this.total < this.up - 6; if (!up || p.i === this.hide || q > fp * fp) continue; m.makeRotationY(y + Math.PI); m.setPosition(X + Math.cos(y) * p.s, Y_ + SEAT, Z_ - Math.sin(y) * p.s); for (const c of this.people) { c.setMatrixAt(np, m); if (c.instanceColor) c.setColorAt(np, p.c); } np++; }
-    for (const c of this.chairs) { c.count = nc; c.visible = nc > 0; c.instanceMatrix.needsUpdate = true; } for (const c of this.people) { c.count = np; c.visible = np > 0; c.instanceMatrix.needsUpdate = true; if (c.instanceColor) c.instanceColor.needsUpdate = true; } for (const w of this.wheels) w.rotation.y += (dt * (this.v + this.boost)) / LX;
+    if (!this.rot) this.rot = []; let nc = 0, np = 0, sc = 0, sp = 0; const fp = this.far * 0.5, SH = 250 * 250; // rysowane są tylko krzesełka i pasażerowie w pobliżu gracza, a cień rzucają te, których cień może tu sięgnąć (stoją na początku)
+    for (let i = 0; i < this.count; i++) { this.at(this.phase + i * this.gap, _v, _d); const y = Math.atan2(_d.x, _d.z); const q = eye ? _v.distanceToSquared(eye) : 0; this.rot[i] = [y, _v.x, _v.y, _v.z, q]; }
+    for (const near of [true, false]) { for (const [y, X, Y_, Z_, q] of this.rot) { if (q < SH !== near || q > this.far * this.far) continue; m.makeRotationY(y).setPosition(X, Y_, Z_); for (const c of this.chairs) c.setMatrixAt(nc, m); nc++; } if (near) sc = nc; }
+    for (const near of [true, false]) { for (const p of this.seats) { const [y, X, Y_, Z_, q] = this.rot[p.i], up = (this.phase + p.i * this.gap) % this.total < this.up - 6; if (!up || p.i === this.hide || q < SH !== near || q > fp * fp) continue; m.makeRotationY(y + Math.PI); m.setPosition(X + Math.cos(y) * p.s, Y_ + SEAT, Z_ - Math.sin(y) * p.s); for (const c of this.people) { c.setMatrixAt(np, m); if (c.instanceColor) c.setColorAt(np, p.c); } np++; } if (near) sp = np; }
+    for (const c of this.chairs) { c.count = nc; c.userData.near = sc; c.visible = nc > 0; c.instanceMatrix.needsUpdate = true; } for (const c of this.people) { c.count = np; c.userData.near = sp; c.visible = np > 0; c.instanceMatrix.needsUpdate = true; if (c.instanceColor) c.instanceColor.needsUpdate = true; } for (const w of this.wheels) w.rotation.y += (dt * (this.v + this.boost)) / LX;
   }
 }
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _d = new THREE.Vector3();
