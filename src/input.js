@@ -80,7 +80,7 @@ export class Input {
 
   pad() {
     const g = [...(navigator.getGamepads?.() || [])].find((q) => q?.connected); if (!g) { this.gp = null; return; }
-    const b = (i) => !!g.buttons[i]?.pressed, v = (i) => Math.max(g.buttons[i]?.value || 0, b(i) ? 1 : 0), P = this.gpPrev, a = (i) => g.axes[i] || 0, hit = (i) => b(i) && !P[i], c = Math.max(v(0), v(7) > 0.08 ? v(7) : 0);
+    const b = (i) => !!g.buttons[i]?.pressed, v = (i) => g.buttons[i]?.value || (b(i) ? 1 : 0), P = this.gpPrev, a = (i) => g.axes[i] || 0, hit = (i) => b(i) && !P[i], c = Math.max(v(0), v(7) > 0.08 ? v(7) : 0);
     this.gp = { l: { x: a(0), y: -a(1) }, t: { x: a(2), y: -a(3) }, crouch: c, handL: b(4) || v(6) > 0.4, handR: b(5), cx: (b(15) ? 1 : 0) - (b(14) ? 1 : 0), cy: (b(13) ? 1 : 0) - (b(12) ? 1 : 0) };
     if (this.enabled) { if (c > 0.3 && !(this.gpC > 0.3)) this.edge = true; if (hit(8)) this.on.restart?.(); if (hit(3) || hit(11)) this.on.camera?.(); } if (hit(9)) this.on.pause?.(); this.gpC = c; this.gpPrev = g.buttons.map((q) => q.pressed);
   }

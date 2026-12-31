@@ -254,7 +254,7 @@ export class Gates {
   constructor(terrain, course, seed) {
     const r = rng(seed + 99), L = []; let side = r.sign(), d = 75, i = 0;
     const tight = clamp((course.def.steep - 12) / 12, 0, 1);
-    while (d < course.len - 45) { const w = course.half(d), amp = Math.min(w - 4.5, lerp(6.5, 9.5, r())); L.push({ d, o: side * amp * (i % 7 === 6 ? 0.15 : 1), half: 2.6, red: i % 2 === 0, state: 0 }); side = -side; d += lerp(34, 42, r()) + tight * 9; i++; }
+    while (d < course.len - 45) { const w = course.half(d), amp = Math.min(w - 4.5, lerp(4.6, 6.8, r()) * (1 - tight * 0.25)); L.push({ d, o: side * amp * (i % 7 === 6 ? 0.15 : 1), half: 2.9, red: i % 2 === 0, state: 0 }); side = -side; d += lerp(43, 51, r()) + tight * 14; i++; }
     this.list = L; this.group = new THREE.Group();
     const pole = new Geo().cyl(0.045, 0.045, 2.3, 0, 1.05, 0, 0xffffff, { seg: 8 }).cyl(0.06, 0.06, 0.25, 0, 0.1, 0, 0x22262f, { seg: 8 }).build();
     const n = L.length * 2, mk = () => { const q = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }); q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * 0.55;'); }; return q; };

@@ -12,12 +12,19 @@ export function autopilot(game, { trick = false, skill = 1, vmax = 27, plan = [[
     const P = game.player, R = P.rider, W = game.world, c = W.course, d = -P.pos.z, v = P.speed, i = idle(), G = game.run?.mode === 'slalom' ? W.gates.list : null, [f, s, g] = plan[n % plan.length];
     if (R.air) { was = true; if (trick) stunt(R, P, i, f, s, g); return i; } if (was) { was = false; if (R.lastAir > 0.6) n++; }
     if (P.crashed) { i.ly = 1; return i; } let td = d + clamp(v * 1.3, 9, 40), to = 0;
-    if (G) { const k = G.findIndex((q) => q.d > d + 2.5), q = G[k], m = G[k + 1]; if (q) { td = Math.max(q.d, d + 5); to = q.o; if (m && q.d - d < v * 0.55) { const w = 1 - (q.d - d) / (v * 0.55); td = q.d + (m.d - q.d) * w; to = q.o + (m.o - q.o) * w; } } }
+    if (G) return slalom(P, c, G, d, v, i, skill);
     const r = trick && W.ramps.find((q) => q.d + q.L > d + 1 && q.d < d + 95 && !q.mound && !q.box); if (r) { td = r.d - d > 26 ? d + (r.d - d) * 0.7 : r.d + r.L; to = r.o * (r.d - d > 26 ? clamp(1.25 - (r.d - d) / 95, 0.3, 1) : 1); }
     const e = wrapPi(Math.atan2(c.x(td) + to - P.pos.x, td - d) - Math.atan2(P.vel.x, -P.vel.z)), near = r && r.d - d < 22, slow = (Math.abs(e) > 0.55 && v > 12 * skill) || v > vmax * skill;
     i.lx = clamp(e * (near ? 3.6 : 2.6), -1, 1); i.ly = slow ? -0.8 : v < 6 ? 1 : 0; if (slow) i.lx = clamp(e * 3, -1, 1);
     if (near && r.H > 0.8) { const u = d - r.d; i.crouch = u > -13 && u < r.L - 2.8 ? 1 : 0; if (u >= r.L - 3.2 - v * 0.14) { i.ry = -Math.sign(f); i.rx = Math.sign(s); if (f && s) i.rx *= 0.85; } } return i;
   };
+}
+/** Slalom: gładki tor przez środki bramek, zwalnianie pługiem przed ciasnym łukiem i skręt proporcjonalny do potrzebnej krzywizny. */
+function slalom(P, c, G, d, v, i, skill) {
+  const path = (s) => { const k = G.findIndex((q) => q.d > s), b = G[k], a = G[k - 1] || { d: 0, o: 0 }; if (!b) return G[G.length - 1].o * 0.5; return a.o + (b.o - a.o) * (0.5 - Math.cos(((s - a.d) / (b.d - a.d)) * Math.PI) / 2); }, X = (s) => c.x(s) + path(s);
+  const cur = (s, h = 5) => (X(s + h) - 2 * X(s) + X(s - h)) / (h * h) / (1 + ((X(s + h) - X(s - h)) / (2 * h)) ** 2) ** 1.5; let vm = 28; for (let s = d; s < d + v * 2.4; s += 4) vm = Math.min(vm, Math.sqrt((4 * skill) / Math.max(Math.abs(cur(s)), 0.004)) + Math.max(0, s - d - v * 0.3) * 0.1);
+  const D = clamp(v * 0.7, 6, 16), e = wrapPi(Math.atan2(X(d + D) - P.pos.x, D) - Math.atan2(P.vel.x, -P.vel.z)); i.lx = clamp((((2 * Math.sin(e)) / D) * 0.85 + cur(d + v * 0.45) * 0.35) * v * v * 0.115 + e * 0.3, -1, 1); i.vm = vm;
+  if (v > vm) { const k = clamp((v - vm) * 0.3, 0.2, 1); if (Math.abs(i.lx) < 0.15) i.ly = -k; else { i.ly = -Math.min(0.75, 0.35 + k * 0.4); i.lx = Math.sign(i.lx) * Math.min(1, Math.abs(i.lx) * 1.5); } } else if (v < 7) i.ly = 1; return i;
 }
 /** Lot: trzyma wychylenie tułowia, dopóki brakuje obrotu, a potem puszcza gałki i czeka na śnieg. */
 export function stunt(R, P, i, f, s, g) {
