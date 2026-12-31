@@ -1,53 +1,71 @@
 // Cała zawartość gry: trasy, pogoda, sklep, kariera, osiągnięcia, wyzwania.
 
+// Kurort Kleinalp: jeden teren, trzy trasy (route) i działający wyciąg.
+const ALP = { resort: true, len: 1280, width: 20, steep: 16.5, vary: 3, curves: [[15, 560], [5, 230]], valley: 0.55, open: 0, trees: 1.35, rocks: 0.9, hills: 0.75, drops: 0, seed: 23, hour: 10.6, weather: 'alpine', unlock: { level: 1, stars: 0 }, npc: 14, huts: 0, alps: [1076.68, 1003.81, 167.474, 2575] };
 export const TRAILS = [
+  { ...ALP, id: 'alp1', route: 0, name: 'Gipfelpiste', diff: 'Czerwona', color: '#d81f2a', ramps: 6, parkRamps: 12, bigness: 0.45, desc: 'Główny stok alpejskiego kurortu Kleinalp. Szeroka, równo wyratrakowana trasa spod szczytu prosto do drewnianej restauracji.', gold: { race: 51, slalom: 75, trick: 11000 } },
+  { ...ALP, id: 'alp2', route: 1, name: 'Waldweg', diff: 'Niebieska', color: '#1769d2', ramps: 5, parkRamps: 10, bigness: 0.2, desc: 'Węższa boczna trasa wijąca się między ośnieżonymi świerkami. Łagodne garby i małe hopy.', gold: { race: 56, slalom: 76, trick: 9000 } },
+  { ...ALP, id: 'alp3', route: 2, name: 'Felsentor', diff: 'Czarna', color: '#15181f', ramps: 5, parkRamps: 10, bigness: 0.6, desc: 'Boczna trasa przez skalną bramę. Progi terenowe, strome ścianki i głazy tuż przy krawędzi.', gold: { race: 57, slalom: 76, trick: 11000 } },
   {
-    id: 'dolina', name: 'Słoneczna Dolina', diff: 'Zielona', color: '#1f9d55', seed: 11, len: 1500, width: 21, steep: 13, vary: 3.5,
+    id: 'dolina', alps: [1446.4, 762.4, 233.8, 1908], name: 'Słoneczna Dolina', diff: 'Zielona', color: '#1f9d55', seed: 11, len: 1500, width: 21, steep: 13, vary: 3.5,
     curves: [[20, 520], [7, 210]], valley: 0.8, open: 0, trees: 0.8, rocks: 0.25, hills: 0.8, drops: 0, ramps: 5, parkRamps: 12, bigness: 0.25,
     huts: 3, hour: 10.5, weather: 'clear', unlock: { level: 1, stars: 0 }, npc: 12,
     desc: 'Szeroki, łagodny stok ze wspaniałą panoramą. Idealny na pierwsze skręty.',
-    gold: { race: 65, slalom: 95, trick: 9000 },
+    gold: { race: 64, slalom: 91, trick: 10000 },
   },
   {
-    id: 'las', name: 'Leśny Zjazd', diff: 'Niebieska', color: '#1769d2', seed: 47, len: 1750, width: 16, steep: 15, vary: 4.5,
+    id: 'las', alps: [1460, 634.2, 243.4, 1856], name: 'Leśny Zjazd', diff: 'Niebieska', color: '#1769d2', seed: 47, len: 1750, width: 16, steep: 15, vary: 4.5,
     curves: [[27, 430], [9, 190]], valley: 0.95, open: 0, trees: 1.5, rocks: 0.3, hills: 1, drops: 1, ramps: 6, parkRamps: 12, bigness: 0.4,
     huts: 2, hour: 9, weather: 'snow', unlock: { level: 3, stars: 3 }, npc: 9,
     desc: 'Kręta trasa w gęstym, zasypanym lesie. Drzewa stoją blisko, więc patrz daleko.',
-    gold: { race: 74, slalom: 107, trick: 10500 },
+    gold: { race: 73.5, slalom: 105, trick: 13000 },
   },
   {
-    id: 'park', name: 'Snowpark Arena', diff: 'Niebieska', color: '#1769d2', seed: 83, len: 1450, width: 25, steep: 15.5, vary: 2.5,
+    id: 'park', alps: [1370.7, 840.4, 42.4, 1747], name: 'Snowpark Arena', diff: 'Niebieska', color: '#1769d2', seed: 83, len: 1450, width: 25, steep: 15.5, vary: 2.5,
     curves: [[14, 600]], valley: 0.7, open: 0, trees: 0.6, rocks: 0.15, hills: 0.7, drops: 0, ramps: 14, parkRamps: 20, bigness: 0.7,
     huts: 2, hour: 16.1, weather: 'clear', unlock: { level: 5, stars: 7 }, npc: 8,
     desc: 'Skocznie, boxy i wielkie hopy w świetle zachodzącego słońca. Królestwo trików.',
-    gold: { race: 58.5, slalom: 86, trick: 13000 },
+    gold: { race: 58, slalom: 84, trick: 15000 },
   },
   {
-    id: 'lodowiec', name: 'Lodowiec Tytan', diff: 'Czerwona', color: '#d81f2a', seed: 129, len: 2100, width: 19, steep: 18, vary: 5.5,
+    id: 'lodowiec', alps: [1020.3, 1029.5, 171.6, 2704], fall: 950, name: 'Lodowiec Tytan', diff: 'Czerwona', color: '#d81f2a', seed: 129, len: 2100, width: 19, steep: 18, vary: 5.5,
     curves: [[34, 560], [8, 230]], valley: 1.0, open: 1, trees: 0.12, rocks: 1.5, hills: 1.5, drops: 3, ramps: 8, parkRamps: 13, bigness: 0.65,
     huts: 1, hour: 12.5, weather: 'cloudy', unlock: { level: 8, stars: 12 }, npc: 7,
     desc: 'Ponad granicą lasu. Skały, wiatr i strome ścianki, a po prawej otwarta przepaść.',
-    gold: { race: 79, slalom: 123, trick: 12500 },
+    gold: { race: 79, slalom: 123, trick: 16000 },
   },
   {
-    id: 'noc', name: 'Nocna Zorza', diff: 'Czerwona', color: '#d81f2a', seed: 211, len: 1900, width: 17, steep: 18.5, vary: 5,
+    id: 'noc', alps: [1292.4, 808.4, 215, 2827], name: 'Nocna Zorza', diff: 'Czerwona', color: '#d81f2a', seed: 211, len: 1900, width: 17, steep: 18.5, vary: 5,
     curves: [[30, 470], [9, 205]], valley: 0.9, open: -1, trees: 1.0, rocks: 0.4, hills: 1, drops: 2, ramps: 9, parkRamps: 14, bigness: 0.6,
     huts: 3, hour: 21.5, weather: 'clear', unlock: { level: 11, stars: 18 }, npc: 6,
     desc: 'Szybki zjazd w blasku reflektorów pod zieloną zorzą polarną.',
-    gold: { race: 77, slalom: 112, trick: 11000 },
+    gold: { race: 77.5, slalom: 112, trick: 11000 },
   },
   {
-    id: 'orla', name: 'Orla Grań', diff: 'Czarna', color: '#15181f', seed: 307, len: 2400, width: 15, steep: 22, vary: 7,
+    id: 'orla', alps: [1460.4, 658.3, 319.9, 1997], fall: 1250, name: 'Orla Grań', diff: 'Czarna', color: '#15181f', seed: 307, len: 2400, width: 15, steep: 22, vary: 7,
     curves: [[36, 510], [10, 200]], valley: 1.1, open: 1, trees: 0.35, rocks: 1.9, hills: 1.7, drops: 6, ramps: 9, parkRamps: 14, bigness: 0.9,
     huts: 1, hour: 15.6, weather: 'clear', unlock: { level: 14, stars: 25 }, npc: 4,
     desc: 'Najtrudniejsza trasa w kurorcie. Uskoki, wąskie gardła i prędkości ponad 130 km/h.',
-    gold: { race: 91, slalom: 140, trick: 13000 },
+    gold: { race: 94, slalom: 146, trick: 12000 },
   },
 ];
-export const trailById = (id) => TRAILS.find((t) => t.id === id);
+/** Trick Park: osobna mapa treningowa podzielona na strefy, bez zegara i bez mety. */
+export const PARK = {
+  id: 'trickpark', name: 'Trick Park', diff: 'Trening', color: '#7cc7f2', seed: 61, len: 1420, width: 30, steep: 14.5, vary: 1, curves: [[10, 700]], valley: 0.6, open: 0, trees: 0.7, rocks: 0.35, hills: 0.35, drops: 0, ramps: 0, parkRamps: 0, bigness: 0, huts: 2, hour: 15.2, weather: 'clear', unlock: { level: 1, stars: 0 }, npc: 0, training: true, alps: [1292.4, 808.4, 349.6, 2827],
+  desc: 'Osobny teren do ćwiczenia trików. Bez presji czasu.', gold: { race: 60, slalom: 90, trick: 12000 },
+};
+export const PARK_ZONES = [
+  { d: 55, name: 'Małe hopy', text: 'Niskie skocznie na pierwsze 180, 360 i chwyty.' },
+  { d: 285, name: 'Boxy i raile', text: 'Szerokie boxy, wąskie poręcze i zjazd po pniu.' },
+  { d: 520, name: 'Naturalne przeszkody', text: 'Muldy, garby, głazy i powalone świerki.' },
+  { d: 760, name: 'Wielkie hopy', text: 'Cztery największe skocznie na podwójne salta i 1080.' },
+  { d: 1130, name: 'Strefa freestyle', text: 'Hopy, raile i muldy obok siebie. Łącz triki bez końca.' },
+];
+export const trailById = (id) => (id === 'trickpark' ? PARK : TRAILS.find((t) => t.id === id));
 
 export const WEATHERS = {
   clear: { name: 'Słonecznie', cloud: 0.22, snow: 0, fog: 0.00011, wind: 0.25, sun: 1, amb: 1 },
+  alpine: { name: 'Lekki śnieg', cloud: 0.36, snow: 0.16, fog: 0.00013, wind: 0.22, sun: 0.92, amb: 1 },
   cloudy: { name: 'Pochmurno', cloud: 0.68, snow: 0, fog: 0.00026, wind: 0.45, sun: 0.55, amb: 1.05 },
   snow: { name: 'Opady śniegu', cloud: 0.86, snow: 0.45, fog: 0.0016, wind: 0.5, sun: 0.28, amb: 1.05 },
   fog: { name: 'Mgła', cloud: 0.8, snow: 0.06, fog: 0.0075, wind: 0.12, sun: 0.22, amb: 1.05 },
@@ -56,10 +74,11 @@ export const WEATHERS = {
 export const TIMES = { morning: { name: 'Poranek', hour: 7.9 }, noon: { name: 'Południe', hour: 12 }, sunset: { name: 'Zachód', hour: 16.35 }, night: { name: 'Noc', hour: 22 } };
 
 export const MODES = {
-  freeride: { name: 'FREERIDE', short: 'Swobodna jazda bez ograniczeń', long: 'Bez zegara i bez mety. Jedź gdzie chcesz, zbieraj kryształy i rób triki. Na dole wyciąg zabierze Cię z powrotem na szczyt.' },
+  freeride: { name: 'FREERIDE', short: 'Swobodna jazda bez ograniczeń', long: 'Bez zegara i bez mety. Jedź gdzie chcesz, zbieraj kryształy i rób triki. Na dole wsiądź na krzesełko, a wyciąg zabierze Cię z powrotem na szczyt.' },
   race: { name: 'RACE', short: 'Wyścig na czas', long: 'Pięciu rywali, trzy międzyczasy i duch Twojego najlepszego przejazdu. Liczy się każda setna.' },
-  trick: { name: 'TRICK CHALLENGE', short: 'Punkty za triki', long: 'Jeden przejazd, dwie minuty, dodatkowe skocznie. Łącz różne triki w serię, aby podbić mnożnik.' },
+  trick: { name: 'TRICK CHALLENGE', short: 'Punkty za triki', long: 'Jeden przejazd, dwie minuty, dodatkowe skocznie. Łącz różne triki w kombinację: upadek kasuje jej punkty.' },
   slalom: { name: 'SLALOM', short: 'Przejazd przez bramki', long: 'Przejedź między tyczkami każdej bramki. Ominięta bramka to 2 sekundy kary.' },
+  park: { name: 'TRICK PARK', short: 'Trening bez presji czasu', long: 'Osobny teren ze skoczniami, railami, boxami i naturalnymi przeszkodami. Ćwicz, cofaj się i próbuj do skutku.' },
 };
 
 export const medalOf = (mode, trail, v, target) => {
@@ -104,7 +123,7 @@ export const CAREER = [
   { name: 'Mistrz gór', events: [
     ev('c16', 'orla', 'slalom', 'Czarny slalom', 'Stromizna nie wybacza spóźnionych skrętów.', { k: 1 }),
     ev('c17', 'orla', 'trick', 'Nad przepaścią', 'Uskoki zamiast skoczni. Odważnie.', { k: 1 }),
-    ev('c18', 'orla', 'race', 'Finał Extreme Ski Cup', 'Ostatni wyścig sezonu. Zwycięzca zostaje legendą kurortu.', { k: 0.98 }),
+    ev('c18', 'orla', 'race', 'Finał Peakline Cup', 'Ostatni wyścig sezonu. Zwycięzca zostaje legendą kurortu.', { k: 0.98 }),
   ] },
 ];
 export const CAREER_EVENTS = CAREER.flatMap((c, i) => c.events.map((e) => ({ ...e, chapter: i })));
@@ -184,7 +203,7 @@ export const ACHIEVEMENTS = [
   { id: 'a15', name: 'Maraton', text: 'Przejedź łącznie 42 km', goal: 42, coins: 800, v: (s) => s.km },
   { id: 'a16', name: 'Twardy zawodnik', text: 'Zalicz 20 upadków', goal: 20, coins: 200, v: (s) => s.crashes },
   { id: 'a17', name: 'Garderoba', text: 'Kup 8 przedmiotów w sklepie', goal: 8, coins: 700, v: (s, p) => p.owned.length - 4 },
-  { id: 'a18', name: 'Odkrywca', text: 'Odblokuj wszystkie trasy', goal: 6, coins: 1500, v: (s, p) => p.trailCount },
+  { id: 'a18', name: 'Odkrywca', text: 'Odblokuj wszystkie trasy', goal: 9, coins: 1500, v: (s, p) => p.trailCount },
   { id: 'a19', name: 'Seria marzeń', text: 'Osiągnij mnożnik ×5', goal: 5, coins: 500, v: (s) => s.maxCombo },
   { id: 'a20', name: 'Legenda', text: 'Zdobądź 54 gwiazdki w karierze', goal: 54, coins: 6000, v: (s, p) => p.starCount },
 ];
@@ -201,3 +220,46 @@ export const DAILIES = [
   { id: 'd8', text: 'Wyląduj {n} salta', stat: 'flips', n: [2, 3, 4], coins: 300 },
   { id: 'd9', text: 'Spędź {n} s w powietrzu', stat: 'airTime', n: [15, 25, 40], coins: 260 },
 ];
+
+// ---------------------------------------------------------------- TRIKI
+/** Chwyty i figury: kierunek gałki w chwili wciśnięcia SKOK w powietrzu wybiera chwyt. */
+export const GRABS = {
+  mute: { name: 'Mute Grab', how: 'SKOK, gałka w środku', pts: 110 }, indy: { name: 'Indy Grab', how: 'SKOK, gałka po skosie do siebie', pts: 130 }, safety: { name: 'Safety Grab', how: 'SKOK, gałka w lewo', pts: 120 }, japan: { name: 'Japan Grab', how: 'SKOK, gałka w prawo', pts: 170 },
+  nose: { name: 'Nose Grab', how: 'SKOK, gałka od siebie', pts: 150 }, tail: { name: 'Tail Grab', how: 'SKOK, gałka do siebie', pts: 150 }, cross: { name: 'Crossed Skis', how: 'TURBO dwa razy, drugi raz przytrzymaj', pts: 140 }, spread: { name: 'Spread Eagle', how: 'przytrzymaj TURBO', pts: 90 },
+};
+/** Punkty bazowe za obroty: indeks to liczba połówek obrotu (180°). */
+export const SPIN_PTS = [0, 100, 300, 500, 780, 1120, 1550, 2050, 2700, 3400, 4200];
+export const TRICK_BOOK = [
+  ['Salta', [['Backflip', 'gałka do siebie', 500], ['Double Backflip', 'gałka do siebie, dwa obroty', 1700], ['Frontflip', 'gałka od siebie', 520], ['Double Frontflip', 'gałka od siebie, dwa obroty', 1760]]],
+  ['Obroty', [['180', 'gałka w bok, puść po pół obrotu', 100], ['360', 'gałka w bok, pełny obrót', 300], ['540', 'półtora obrotu', 500], ['720', 'dwa obroty', 780], ['900', 'dwa i pół obrotu', 1120], ['1080', 'trzy obroty', 1550]]],
+  ['Chwyty i figury', Object.values(GRABS).map((g) => [g.name, g.how, g.pts])],
+  ['Kombinacje', [['Backflip 360', 'gałka po skosie do siebie', 1060], ['Backflip 540', 'po skosie, dłużej w bok', 1260], ['Frontflip 360', 'gałka po skosie od siebie', 1080], ['720 Tail Grab', 'obrót, potem SKOK z gałką do siebie', 930], ['1080 Japan Grab', 'trzy obroty w prawo i SKOK', 1720]]],
+];
+
+/** Wyzwania trikowe: `t` to wylądowany trik, `r` przejazd, `p` profil. */
+export const MISSIONS = [
+  { id: 'm1', name: 'Pierwszy obrót', text: 'Wyląduj 360', coins: 150, trick: (t) => t.deg >= 360 },
+  { id: 'm2', name: 'Do góry nogami', text: 'Wyląduj Backflip', coins: 200, trick: (t) => t.back >= 1 },
+  { id: 'm3', name: 'Twarzą w dół', text: 'Wyląduj Frontflip', coins: 250, trick: (t) => t.front >= 1 },
+  { id: 'm4', name: 'Po poręczy', text: 'Przejedź rail, box albo pień do końca', coins: 200, trick: (t) => t.slide > 0.55 },
+  { id: 'm5', name: 'Mocny chwyt', text: 'Wyląduj 360 z chwytem Tail Grab', coins: 300, trick: (t) => t.deg >= 360 && t.grabs.includes('tail') },
+  { id: 'm6', name: 'Na krzyż', text: 'Wyląduj Crossed Skis', coins: 250, trick: (t) => t.grabs.includes('cross') },
+  { id: 'm7', name: 'Reakcja łańcuchowa', text: 'Połącz 4 triki w jednej kombinacji', coins: 350, combo: 4 },
+  { id: 'm8', name: 'Orbita', text: 'Wyląduj Backflip 360', coins: 400, trick: (t) => t.back >= 1 && t.deg >= 360 },
+  { id: 'm9', name: 'Siedemset dwadzieścia', text: 'Wyląduj 720', coins: 450, trick: (t) => t.deg >= 720 },
+  { id: 'm10', name: 'Kolekcjoner chwytów', text: 'Dwa różne chwyty w jednym skoku', coins: 450, trick: (t) => t.grabs.length >= 2 },
+  { id: 'm11', name: 'Podwójnie', text: 'Wyląduj Double Backflip lub Double Frontflip', coins: 700, trick: (t) => t.back >= 2 || t.front >= 2 },
+  { id: 'm12', name: 'Długi łańcuch', text: 'Połącz 8 trików w jednej kombinacji', coins: 900, combo: 8 },
+  { id: 'm13', name: 'Dziesięć osiemdziesiąt', text: 'Wyląduj 1080', coins: 1000, trick: (t) => t.deg >= 1080 },
+  { id: 'm14', name: 'Podpis mistrza', text: 'Wyląduj 1080 Japan Grab', coins: 1800, trick: (t) => t.deg >= 1080 && t.grabs.includes('japan') },
+];
+
+// ---------------------------------------------------------------- RANGI
+export const RANKS = [['ROOKIE', 0], ['RIDER', 1000], ['PRO', 2600], ['ELITE', 5000], ['LEGEND', 8500]];
+/** Składniki rankingu: każdy rekord daje punkty rangi do podanego limitu. */
+export const RATING = [
+  { k: 'bestScore', name: 'Najlepszy wynik', f: (v) => v / 15, max: 2200 }, { k: 'bestTrick', name: 'Najlepszy trik', f: (v) => v / 2, max: 1700 }, { k: 'bestCombo', name: 'Najdłuższe combo', f: (v) => v * 110, max: 1500 },
+  { k: 'topSpeed', name: 'Najwyższa prędkość', f: (v) => Math.max(0, v - 50) * 11, max: 1100 }, { k: 'bestJump', name: 'Największy skok', f: (v) => v * 13, max: 1000 }, { k: 'stars', name: 'Gwiazdki kariery', f: (v) => v * 40, max: 2160 }, { k: 'missions', name: 'Wyzwania trikowe', f: (v) => v * 60, max: 840 },
+];
+export const rankOf = (r) => { let i = 0; while (i < RANKS.length - 1 && r >= RANKS[i + 1][1]) i++; return { i, name: RANKS[i][0], next: RANKS[i + 1] || null, k: RANKS[i + 1] ? (r - RANKS[i][1]) / (RANKS[i + 1][1] - RANKS[i][1]) : 1 }; };
+export const GEAR_COLORS = ['#e9edf2', '#15181f', '#8fd3ff', '#1769d2', '#e4002b', '#ff7a1a', '#f4b400', '#2f8f5b', '#7a4fd0', '#ff5fa2'];

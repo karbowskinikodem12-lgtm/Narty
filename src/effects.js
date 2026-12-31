@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js';
+import { shared } from './terrain.js';
 import { ShaderPass } from '../vendor/addons/postprocessing/ShaderPass.js';
 
 const PDOT = 'float r = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.15, r);';
@@ -66,18 +67,22 @@ export class Snowfall {
 }
 const _white = new THREE.Color(1.1, 1.1, 1.15);
 
-/** Ślad nart: wstęga na śniegu z ciemnym rowkiem i jasnym rantem. */
+/** Ślad nart: wstęga na śniegu z rowkiem i rantem cieniowanymi według kierunku słońca. */
 export class Track {
   constructor(scene, max = 700) {
-    this.max = max; this.n = 0; this.head = 0; const g = (this.g = new THREE.BufferGeometry()); this.P = new Float32Array(max * 6); this.A = new Float32Array(max * 6); // u, krycie, świeżość
-    this.pa = new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage); this.aa = new THREE.BufferAttribute(this.A, 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pa); g.setAttribute('aT', this.aa);
+    this.max = max; this.n = 0; this.head = 0; const g = (this.g = new THREE.BufferGeometry()); this.P = new Float32Array(max * 6); this.A = new Float32Array(max * 8); // u, krycie, wektor w bok
+    this.pa = new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage); this.aa = new THREE.BufferAttribute(this.A, 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pa); g.setAttribute('aT', this.aa);
     const I = new Uint32Array(max * 6); for (let i = 0; i < max; i++) { const a = i * 2, b = ((i + 1) % max) * 2; I.set([a, a + 1, b, a + 1, b + 1, b], i * 6); } g.setIndex(new THREE.BufferAttribute(I, 1));
     this.mesh = new THREE.Mesh(g, Track.material()); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; scene.add(this.mesh); this.last = new THREE.Vector3(1e9, 0, 0); this.gap = true;
   }
   static material() {
-    return (Track.m ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, uniforms: (Track.u = { uSh: { value: new THREE.Color(0.3, 0.4, 0.6) }, uLi: { value: new THREE.Color(1, 1, 1) }, uFog: { value: 0 } }),
-      vertexShader: 'attribute vec3 aT; varying vec3 vT; varying float vZ; void main(){ vT = aT; vec4 mv = modelViewMatrix * vec4(position, 1.0); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: `varying vec3 vT; varying float vZ; uniform vec3 uSh, uLi; uniform float uFog; void main(){ float u = vT.x; float groove = smoothstep(0.12, 0.3, u) * (1.0 - smoothstep(0.62, 0.86, u)); float rim = smoothstep(0.68, 0.84, u) * (1.0 - smoothstep(0.9, 1.0, u)); float a = max(groove * 0.42, rim * 0.5) * vT.y * exp(-vZ * (0.012 + uFog)); vec3 c = mix(uSh, uLi, clamp(rim * 1.6 - groove * 0.4, 0.0, 1.0)); if (a < 0.005) discard; gl_FragColor = vec4(c, a);
+    return (Track.m ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, uniforms: (Track.u = { uSh: { value: new THREE.Color(0.3, 0.4, 0.6) }, uLi: { value: new THREE.Color(1, 1, 1) }, uFog: { value: 0 }, uSun: shared.uSunDir }),
+      vertexShader: 'attribute vec4 aT; varying vec4 vT; varying float vZ; varying vec2 vP; void main(){ vT = aT; vP = position.xz; vec4 mv = modelViewMatrix * vec4(position, 1.0); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `varying vec4 vT; varying float vZ; varying vec2 vP; uniform vec3 uSh, uLi, uSun; uniform float uFog; float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        void main(){ float n = (h2(floor(vP * 42.0)) - 0.5) * 0.10, u = clamp(vT.x + n * step(0.02, vT.x) * step(vT.x, 0.98), 0.0, 1.0);
+        float dn = smoothstep(0.14, 0.24, u) * (1.0 - smoothstep(0.28, 0.38, u)), upw = smoothstep(0.62, 0.72, u) * (1.0 - smoothstep(0.76, 0.86, u)), rL = smoothstep(0.0, 0.07, u) * (1.0 - smoothstep(0.09, 0.16, u)), rR = smoothstep(0.84, 0.90, u) * (1.0 - smoothstep(0.93, 1.0, u)), floorK = smoothstep(0.24, 0.38, u) * (1.0 - smoothstep(0.62, 0.74, u));
+        float sl = upw - dn + rL * 0.6 - rR * 0.6, li = -sl * dot(normalize(vT.zw + 1e-5), uSun.xz) * 1.5; float shade = clamp(0.62 + li - floorK * 0.30 + (rL + rR) * 0.24, 0.0, 1.0), cov = max(max(dn, upw), max(floorK * 0.8, max(rL, rR) * 0.75));
+        float a = cov * 0.62 * vT.y * exp(-vZ * (0.010 + uFog)); if (a < 0.005) discard; gl_FragColor = vec4(mix(uSh, uLi, shade), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }` }));
@@ -87,11 +92,11 @@ export class Track {
   add(x, y, z, sx, sy, sz, w, alpha) {
     const dx = x - this.last.x, dz = z - this.last.z; if (!this.gap && dx * dx + dz * dz < 0.2) return;
     const i = this.head, k = i * 6, a = this.gap ? 0 : alpha; this.gap = false; this.last.set(x, y, z);
-    this.P.set([x - sx * w, y - sy * w + 0.03, z - sz * w, x + sx * w, y + sy * w + 0.03, z + sz * w], k); this.A.set([0, a, 0, 1, a, 0], k);
-    const nx = (i + 1) % this.max; this.A[nx * 6 + 1] = this.A[nx * 6 + 4] = 0; // przerwa między głową a ogonem bufora
+    this.P.set([x - sx * w, y - sy * w + 0.03, z - sz * w, x + sx * w, y + sy * w + 0.03, z + sz * w], k); this.A.set([0, a, sx, sz, 1, a, sx, sz], i * 8);
+    const nx = (i + 1) % this.max; this.A[nx * 8 + 1] = this.A[nx * 8 + 5] = 0; // przerwa między głową a ogonem bufora
     this.P.copyWithin(nx * 6, k, k + 6); this.head = nx; this.pa.needsUpdate = this.aa.needsUpdate = true;
   }
-  lift() { if (this.gap) return; const i = (this.head + this.max - 1) % this.max; this.A[i * 6 + 1] = this.A[i * 6 + 4] = 0; this.aa.needsUpdate = true; this.gap = true; }
+  lift() { if (this.gap) return; const i = (this.head + this.max - 1) % this.max; this.A[i * 8 + 1] = this.A[i * 8 + 5] = 0; this.aa.needsUpdate = true; this.gap = true; }
   clear() { this.A.fill(0); this.aa.needsUpdate = true; this.gap = true; }
   dispose() { this.mesh.removeFromParent(); this.g.dispose(); }
 }

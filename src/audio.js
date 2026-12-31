@@ -46,6 +46,8 @@ export class Audio {
   gate(ok) { if (ok) this.tone(880, 0.14, { vol: 0.14, type: 'triangle', to: 1320 }); else this.tone(220, 0.35, { vol: 0.2, type: 'sawtooth', to: 130 }); }
   pole() { this.tone(420, 0.09, { type: 'square', vol: 0.08, to: 180 }); this.hiss(0.08, 2600, { vol: 0.4 }); }
   trick(m) { if (!this.ctx) return; const t = this.ctx.currentTime; [0, 4, 7, 12].slice(0, 2 + Math.min(2, m)).forEach((n, i) => this.tone(midi(69 + n + m * 2), 0.3, { at: t + i * 0.06, vol: 0.13, type: 'triangle', rev: 0.4 })); }
+  bank(n) { if (!this.ctx) return; const t = this.ctx.currentTime; for (let i = 0; i < Math.min(6, n + 1); i++) this.tone(midi(72 + [0, 4, 7, 11, 14, 16][i]), 0.5, { at: t + i * 0.05, vol: 0.1, type: 'triangle', rev: 0.6 }); }
+  swoosh() { this.hiss(0.22, 900, { to: 3200, vol: 0.12 }); }
   click() { this.tone(620, 0.06, { vol: 0.09, type: 'triangle', to: 480 }); } hover() { this.tone(900, 0.03, { vol: 0.025, type: 'triangle' }); }
   deny() { this.tone(180, 0.2, { vol: 0.14, type: 'square', to: 120 }); }
   buy() { if (this.ctx) [76, 81, 88].forEach((n, i) => this.tone(midi(n), 0.3, { at: this.ctx.currentTime + i * 0.07, vol: 0.14, type: 'triangle', rev: 0.3 })); }

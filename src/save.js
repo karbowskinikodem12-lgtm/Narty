@@ -1,19 +1,20 @@
 // Profil gracza w localStorage: postęp, zakupy, rekordy, statystyki, ustawienia.
-import { TRAILS, SHOP, CAREER, CAREER_EVENTS, CHAPTER_STARS, ACHIEVEMENTS, DAILIES, levelFromXp, levelXp } from './data.js';
+import { TRAILS, SHOP, CAREER, CAREER_EVENTS, CHAPTER_STARS, ACHIEVEMENTS, DAILIES, MISSIONS, RATING, rankOf, levelFromXp, levelXp } from './data.js';
 import { rng, hashStr } from './util.js';
 
-const KEY = 'extreme-ski-resort-v1';
+const KEY = 'peakline-v2', OLD = 'extreme-ski-resort-v1'; // stary klucz: tylko do przeniesienia zapisu
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 const fresh = () => ({
   name: 'Narciarz', xp: 0, coins: 300,
   owned: ['s0', 'h0', 'u0', 'g0'],
   equip: { skis: 's0', helmets: 'h0', suits: 'u0', goggles: 'g0' },
-  look: { skin: 1, hair: 'none', hairColor: 1, body: 'norm', jacket: null, pants: null },
+  look: { skin: 1, hair: 'none', hairColor: 1, body: 'norm', jacket: null, pants: null, gear: null, ski: null, helmet: null, lens: null },
   records: {}, ghosts: {}, splits: {}, career: {}, achieved: [],
-  stats: { runs: 0, topSpeed: 0, tricks: 0, flips: 0, maxSpin: 0, maxAir: 0, golds: 0, medals: 0, cleanSlaloms: 0, wins: 0, crystals: 0, km: 0, crashes: 0, maxCombo: 0, points: 0, airTime: 0, gates: 0 },
+  stats: { runs: 0, topSpeed: 0, tricks: 0, flips: 0, maxSpin: 0, maxAir: 0, golds: 0, medals: 0, cleanSlaloms: 0, wins: 0, crystals: 0, km: 0, crashes: 0, maxCombo: 0, points: 0, airTime: 0, gates: 0, bestScore: 0, bestTrick: 0, bestTrickName: '', bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, lifts: 0, slides: 0 },
+  top: { score: [], trick: [], combo: [] }, missions: [], mission: null,
   daily: { day: '', base: {}, claimed: [] },
-  settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', sens: 1, assist: true, touch: 'auto', speedFx: true, shake: true, dynamic: true, fps: false },
+  settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', camDist: 1, camHeight: 1, sens: 1, trickSens: 1, deadzone: 0.12, stickMode: 'float', stickSide: 'left', stickSize: 1, assist: true, slowmo: true, touch: 'auto', speedFx: true, shake: true, dynamic: true, fps: false },
   seenHelp: false,
 });
 
@@ -30,7 +31,7 @@ export const today = () => { const d = new Date(); return `${d.getFullYear()}-${
 class Profile {
   constructor() {
     this.d = fresh();
-    try { const s = localStorage.getItem(KEY); if (s) merge(this.d, JSON.parse(s)); } catch { /* brak pamięci: gramy bez zapisu */ }
+    try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD); if (s) merge(this.d, JSON.parse(s)); } catch { /* brak pamięci: gramy bez zapisu */ }
     this.rollDaily();
   }
   save() {
@@ -85,6 +86,13 @@ class Profile {
     return { better: better && old != null, first: old == null, old };
   }
 
+  // ---- ranking i wyzwania trikowe
+  /** Wpisuje wynik na lokalną listę pięciu najlepszych. */
+  top(kind, v, name) { if (!v) return; const L = this.d.top[kind]; if (kind === 'trick' && L.some((x) => x.n === name && x.v >= v)) return; if (kind === 'trick') { const i = L.findIndex((x) => x.n === name); if (i >= 0) L.splice(i, 1); } L.push({ v: Math.round(v), n: name, t: today() }); L.sort((a, b) => b.v - a.v); L.length = Math.min(5, L.length); }
+  get rating() { const s = this.d.stats, x = { ...s, stars: this.stars, missions: this.d.missions.length }; let sum = 0; const rows = RATING.map((r) => { const p = Math.round(Math.min(r.max, Math.max(0, r.f(x[r.k] || 0)))); sum += p; return { ...r, v: x[r.k] || 0, p }; }); return { rows, sum, ...rankOf(sum) }; }
+  get mission() { const M = MISSIONS.filter((m) => !this.d.missions.includes(m.id)); return M.find((m) => m.id === this.d.mission) || M[0] || null; }
+  completeMission(m) { if (this.d.missions.includes(m.id)) return null; this.d.missions.push(m.id); this.d.coins += m.coins; if (this.d.mission === m.id) this.d.mission = null; const r = this.addXp(Math.round(m.coins * 0.6)); this.save(); return r; }
+
   // ---- wyzwania dzienne: postęp to różnica liczników od początku dnia
   rollDaily() {
     const day = today();
@@ -92,7 +100,7 @@ class Profile {
   }
   get dailies() {
     this.rollDaily();
-    const r = rng(hashStr('esr' + this.d.daily.day)), pool = [...DAILIES], out = [];
+    const r = rng(hashStr('peakline' + this.d.daily.day)), pool = [...DAILIES], out = [];
     for (let i = 0; i < 3; i++) {
       const d = pool.splice(Math.floor(r() * pool.length), 1)[0], tier = Math.min(2, Math.floor(this.level / 6)), n = d.n[tier];
       const have = Math.min(n, Math.max(0, (this.d.stats[d.stat] || 0) - (this.d.daily.base[d.stat] || 0)));

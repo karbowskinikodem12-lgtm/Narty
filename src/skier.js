@@ -1,173 +1,201 @@
-// Postać narciarza: jedna siatka ze szkieletem, pozy liczone proceduralnie (IK nóg i rąk).
+// Postać narciarza: model z Blendera (skóra na szkielecie), stroje w shaderze i proceduralna animacja całego ciała.
 import * as THREE from 'three';
-import { Geo, T, col, lerp, sat, damp, clamp, smooth } from './util.js';
+import { col, lerp, sat, damp, clamp, smooth } from './util.js';
 import { itemById, SKIN_TONES, HAIR_COLORS, BODY } from './data.js';
 import { envTexture } from './sky.js';
+import { assets } from './assets.js';
 
-const B = { pelvis: 0, chest: 1, head: 2, thighL: 3, thighR: 4, shinL: 5, shinR: 6, armL: 7, armR: 8, foreL: 9, foreR: 10, skiL: 11, skiR: 12, poleL: 13, poleR: 14 };
-const BIND = [[0, 0.92, 0], [0, 1.05, 0], [0, 1.52, 0], [-0.1, 0.92, 0], [0.1, 0.92, 0], [-0.1, 0.5, 0], [0.1, 0.5, 0], [-0.2, 1.42, 0], [0.2, 1.42, 0], [-0.2, 1.14, 0], [0.2, 1.14, 0], [-0.1, 0, 0], [0.1, 0, 0], [-0.2, 0.86, 0], [0.2, 0.86, 0]].map((p) => new THREE.Vector3(...p));
-const LA = 0.42, LB = 0.4, AA = 0.28, AB = 0.28;
+const NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'skiL', 'skiR', 'poleL', 'poleR'];
+export const BONE = Object.fromEntries(NAMES.map((n, i) => [n, i]));
+const RG = { jacket: 0, pants: 1, gaiter: 2, skin: 3, glove: 4, gloveAcc: 5, boot: 6, bootAcc: 7, ski: 8, skiEdge: 9, binding: 10, pole: 11, grip: 12, basket: 13, helmet: 14, helmetAcc: 15, pad: 16, lens: 17, frame: 18, strap: 19, hair: 20, pack: 21, packAcc: 22, sole: 23, suit: 24, knit: 25, knitAcc: 26, cuff: 27 }, NR = 28;
+const COM = 0.92, LA = 0.4243, LB = 0.3925, AA = 0.3175, AB = 0.2485; // długości kości
+const KIND = { block: 0, cross: 1, retro: 2, race: 3, neon: 4 };
 
-/** Rura z pierścieni [y, rx, rz, dx, dz]; szew zszyty, więc normalne są gładkie. */
-function tube(src, cx, seg = 14) {
-  // zagęszczenie pierścieni (Catmull-Rom) daje obły kształt i ostre granice kolorów
-  const rings = [], at = (i) => src[clamp(i, 0, src.length - 1)];
-  for (let i = 0; i < src.length - 1; i++) { const n = Math.max(1, Math.round(Math.abs(src[i + 1][0] - src[i][0]) / 0.024)); for (let k = 0; k < n; k++) { const t = k / n, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2); rings.push([0, 1, 2, 3, 4].map((j) => { const A = a[j] || 0, P1 = b[j] || 0, C = c[j] || 0, D = d[j] || 0; return j === 0 || n === 1 ? P1 + (C - P1) * t : P1 + 0.5 * t * (C - A + t * (2 * A - 5 * P1 + 4 * C - D + t * (3 * (P1 - C) + D - A))); })); } }
-  rings.push([...src[src.length - 1]]);
-  const P = [], I = [];
-  for (const [y, rx, rz, dx = 0, dz = 0] of rings) for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2, w = 1 + 0.02 * Math.sin(y * 47 + i * 2.1) * Math.sin(y * 19 + i); P.push(cx + dx + Math.cos(a) * rx * w, y, dz + Math.sin(a) * rz * w); }
-  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < seg; i++) { const a = r * seg + i, b = r * seg + ((i + 1) % seg), c = a + seg, d = b + seg; rings[0][0] < rings[1][0] ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+// ---------------------------------------------------------------- CZĘŚCI MODELU
+let PARTS = null, INV = null, ENV = null;
+function parts() {
+  if (PARTS) return PARTS; const g = assets.glb.skier, J = g.parser.json; PARTS = new Map(); g.scene.updateMatrixWorld(true);
+  g.scene.traverse((o) => { if (!o.isMesh) return; const a = g.parser.associations.get(o), d = J.meshes[a.meshes]; PARTS.set(d.name, { geo: o.geometry, region: d.extras.region }); if (!INV) INV = o.skeleton.boneInverses.map((m) => m.clone()); });
+  return PARTS;
 }
-
-function skiGeometry(wide) {
-  const N = 30, L0 = -1.02, L1 = 0.82, P = [], I = [], half = (t) => { const e = Math.min(1, Math.min(t / 0.05, (1 - t) / 0.09) + 0.05); return (0.062 + 0.026 * Math.pow(Math.abs(t - 0.52) * 2, 2)) * wide * Math.sqrt(sat(e)); };
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, z = lerp(L0, L1, 1 - t), w = half(t), y = 0.012 + 0.17 * Math.pow(sat((t - 0.84) / 0.16), 1.9) + 0.045 * Math.pow(sat((0.07 - t) / 0.07), 1.6);
-    P.push(-w, y, z, w, y, z, w, y + 0.022, z, -w, y + 0.022, z);
+/** Skleja wybrane części w jedną siatkę, dzięki czemu cała postać to jedno wywołanie rysowania. */
+function merge(list) {
+  let nv = 0, ni = 0; for (const p of list) { nv += p.geo.attributes.position.count; ni += p.geo.index.count; }
+  const A = { position: new Float32Array(nv * 3), normal: new Int8Array(nv * 4), uv: new Uint16Array(nv * 2), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4), rgn: new Float32Array(nv) }, I = new Uint32Array(ni); let v = 0, k = 0;
+  for (const { geo, region } of list) {
+    const a = geo.attributes, n = a.position.count, N = a.normal; A.position.set(a.position.array, v * 3);
+    const src = N.isInterleavedBufferAttribute ? N.data.array : N.array, st = N.isInterleavedBufferAttribute ? N.data.stride : N.itemSize; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A.normal[(v + i) * 4 + c] = src[i * st + c];
+    A.uv.set(a.uv.array, v * 2); A.skinIndex.set(a.skinIndex.array, v * 4); A.skinWeight.set(a.skinWeight.array, v * 4); A.rgn.fill(region, v, v + n);
+    const ix = geo.index.array; for (let i = 0; i < ix.length; i++) I[k++] = ix[i] + v; v += n;
   }
-  for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + ((k + 1) % 4), c = a + 4, d = b + 4; I.push(a, b, c, b, d, c); }
-  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g = g.toNonIndexed(); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(), B = (n, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(A[n], s, norm)); B('position', 3); B('normal', 4, true); B('uv', 2, true); B('skinIndex', 4); B('skinWeight', 4, true); B('rgn', 1); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
 }
 
-let ENV = null;
+// ---------------------------------------------------------------- MATERIAŁ
+function skierMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1) });
+  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() } });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild;')
+      .replace('#include <begin_vertex>', `vR = rgn; vB = position; vec3 transformed = vec3(position);
+        if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying float vR; varying vec3 vB; uniform vec3 uPal[${NR}], uJ, uA, uP; uniform vec2 uMat[${NR}]; uniform float uKind; vec2 gRM; float gAO;
+        float line(float d, float w){ float f = fwidth(d); return 1.0 - smoothstep(w, w + max(f, 0.0012), abs(d)); }
+        float band(float d, float w){ float f = fwidth(d) * 0.75 + 0.0008; return 1.0 - smoothstep(w - f, w + f, abs(d)); }
+        float edge(float d){ float f = fwidth(d) * 0.75 + 0.0008; return smoothstep(-f, f, d); }
+        vec3 jacketCol(vec3 p){
+          float ax = abs(p.x), fr = step(p.z, 0.02), arm = smoothstep(0.215, 0.235, ax + (1.33 - p.y) * 0.02); vec3 c = uJ;
+          if (uKind < 0.5) c = mix(c, uA, edge(p.y - 1.285 + ax * 0.12 * (1.0 - arm)));
+          else if (uKind < 1.5) { vec2 q = vec2(ax, abs(p.y - 1.22)); float k = max(band(q.x, 0.034) * band(q.y, 0.11), band(q.x, 0.11) * band(q.y, 0.034)); c = mix(c, uA, k * (1.0 - arm)); c = mix(c, uA, band(p.y - 1.14, 0.012) * arm); }
+          else if (uKind < 2.5) { c = mix(c, uP, edge(p.y - 1.20)); c = mix(c, uA, edge(p.y - 1.29)); c = mix(c, uJ, edge(p.y - 1.375)); }
+          else if (uKind < 3.5) c = mix(c, uA, band(fract(p.y * 3.4 + ax * 1.7) - 0.5, 0.15));
+          else { c = mix(c, uA, max(band(p.y - 1.17 - ax * 0.55, 0.011), max(band(p.y - 0.885, 0.010), band(p.y - 1.06, 0.007) * arm))); }
+          float torso = fr * step(ax, 0.2);
+          float seam = max(line(p.x, 0.0035) * fr * step(0.87, p.y), max(line(p.y - 1.0 - ax * 0.55, 0.0022) * torso * step(0.07, ax) * step(ax, 0.145), line(p.y - 1.27 + p.x * 0.3, 0.0022) * fr * step(0.05, p.x) * step(p.x, 0.12)));
+          return mix(c, c * 0.22, seam);
+        }
+        vec3 pantsCol(vec3 p){
+          float ax = abs(p.x); vec3 c = uP;
+          if (uKind > 1.5 && uKind < 2.5) c = mix(uJ, c, edge(p.y - 0.42)); else if (uKind > 3.5) c = mix(c, uA, band(p.z - 0.01, 0.009) * step(0.13 + (0.9 - p.y) * 0.11, ax)); else if (uKind < 0.5) c = mix(c, uA, band(p.y - 0.60 + p.z * 0.4, 0.006) * step(0.1, ax));
+          return mix(c, c * 0.3, line(p.y - 0.80 + ax * 0.3, 0.002) * step(p.z, 0.0) * step(0.09, ax));
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        int R = int(vR + 0.5); vec3 tx = texture2D(normalMap, vNormalMapUv).rgb; gAO = tx.b; vec3 base = uPal[R]; gRM = uMat[R]; vec3 p = vB;
+        if (R == 0) { base = p.y > 1.475 ? uPal[2] : jacketCol(p); }
+        else if (R == 1) base = pantsCol(p);
+        else if (R == 24) { float ax = abs(p.x); base = mix(uP, uJ, edge(p.y - 0.93 + ax * 0.5)); base = mix(base, uA, max(band(fract(p.y * 2.6 + ax * 1.9) - 0.5, 0.11), line(p.x, 0.003) * step(p.z, 0.0))); if (p.y > 1.45) base = uPal[2]; }
+        else if (R == 8) { float z = p.z; float a = max(band(z - 0.42 + (abs(p.x) - 0.177) * 1.4, 0.07), max(band(z + 0.40, 0.03), band(z + 0.50, 0.03))); base = mix(base, uPal[9], max(a, step(z, -0.66))); }
+        else if (R == 14 && uPal[15].r + uPal[15].g + uPal[15].b > 0.0) { base = mix(base, uPal[15], band(abs(p.x) - 0.058, 0.007) * step(1.70, p.y)); }
+        diffuseColor.rgb = base * mix(1.0, gAO, 0.8);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRM.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gRM.y;')
+      .replace('#include <normal_fragment_maps>', `
+        vec3 mapN = vec3(tx.rg * 2.0 - 1.0, 0.0); mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN);`)
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAO); reflectedLight.indirectSpecular *= gAO;');
+  };
+  m.customProgramCacheKey = () => 'skier'; return m;
+}
+
 export class Skier {
   /** @param cfg {skis, helmets, suits, goggles, look} – identyfikatory z profilu lub gotowe kolory. */
-  constructor(cfg, { ghost = false } = {}) {
-    ENV ||= envTexture(); this.ghost = ghost;
-    this.root = new THREE.Group(); this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = 0.9; this.rig.position.y = -0.9;
-    this.bones = BIND.map((p) => { const b = new THREE.Bone(); b.position.copy(p); this.rig.add(b); return b; });
-    this.skeleton = new THREE.Skeleton(this.bones, BIND.map((p) => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)));
-    this.cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMap: ENV, envMapIntensity: 0.25 });
-    this.gloss = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.15, envMap: ENV, envMapIntensity: 0.8 });
-    if (ghost) for (const m of [this.cloth, this.gloss]) { m.transparent = true; m.opacity = 0.34; m.depthWrite = false; m.emissive = col('#2aa8ff'); m.emissiveIntensity = 0.5; }
-    this.meshes = []; this.s = { lean: 0, tuck: 0, brake: 0, air: 0, comp: 0, spread: 0, grab: 0, hock: 0, hs: 1, push: 0, crash: 0, tuckAir: 0, look: 0, twist: 0, cheer: 0 }; this.phase = 0; this.t = Math.random() * 10; this.grabKind = 'mute';
-    this.dress(cfg);
+  constructor(cfg, { ghost = false, lod = 0 } = {}) {
+    parts(); this.ghost = ghost; this.lod = lod; this.root = new THREE.Group(); this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = COM; this.rig.position.y = -COM;
+    this.bones = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; this.rig.add(b); return b; }); this.skeleton = new THREE.Skeleton(this.bones, INV.map((m) => m.clone())); this.mat = skierMaterial();
+    if (ghost) Object.assign(this.mat, { transparent: true, opacity: 0.32, depthWrite: false, emissive: col('#2aa8ff'), emissiveIntensity: 0.5 });
+    this.s = { lean: 0, steer: 0, tuck: 0, brake: 0, air: 0, comp: 0, pre: 0, spread: 0, grab: 0, hock: 0, hs: 1, push: 0, crash: 0, limp: 0, tuckAir: 0, look: 0, twist: 0, flipDir: 0, cheer: 0, wob: 0, wd: 1, reach: 0, getup: 0, sit: 0, take: 0, cross: 0, ball: 0 }; this.phase = Math.random() * 6; this.t = Math.random() * 10; this.grabKind = 'mute';
+    this.hand = [new Spring(), new Spring()]; this.pdir = [new THREE.Vector3(0, -1, 0.4), new THREE.Vector3(0, -1, 0.4)]; this.hip = new Spring(); this.acc = new THREE.Vector3(); this.pv = new THREE.Vector3(); this.pp = null; this.dress(cfg);
   }
   dress(cfg) {
-    for (const m of this.meshes) { m.geometry.dispose(); m.removeFromParent(); } this.meshes = [];
+    if (this.mesh) { this.mesh.geometry.dispose(); this.mesh.removeFromParent(); }
     const su = cfg.suit || itemById('suits', cfg.suits), sk = cfg.ski || itemById('skis', cfg.skis), he = cfg.helmet || itemById('helmets', cfg.helmets), go = itemById('goggles', cfg.goggles), look = cfg.look || { skin: 1, hair: 'none', hairColor: 0, body: 'norm' };
-    const k = (BODY.find((b) => b.id === look.body) || BODY[1]).k * (su.tight ? 0.9 : 1), skin = col(SKIN_TONES[look.skin] || SKIN_TONES[1]), hair = col(HAIR_COLORS[look.hairColor] || HAIR_COLORS[0]);
-    const J = col(look.jacket || su.c[0]), A = col(su.c[1]), P = col(look.pants || su.c[2]), dark = col('#14171e');
-    const g = new Geo(), s = new Geo(), b = (a, c, y, h = 0.08) => (x, Y) => [c, a, smooth(y - h, y + h, Y)];
-    const jac = (x, y, z) => {
-      const ax = Math.abs(x), front = z < 0;
-      switch (su.kind) {
-        case 'cross': return front && ax < 0.115 && y > 1.1 && y < 1.33 && (ax < 0.035 || Math.abs(y - 1.215) < 0.037) ? A : !front && ax < 0.12 && y > 1.08 && y < 1.36 && (ax < 0.04 || Math.abs(y - 1.22) < 0.04) ? A : J;
-        case 'retro': return y > 1.36 ? A : y > 1.24 ? P : J;
-        case 'race': return Math.abs(((y * 6.2 + x * 3.2) % 1 + 1) % 1 - 0.5) < 0.17 ? A : J;
-        case 'neon': return Math.abs(y - 1.2 - ax * 0.55) < 0.024 || (ax < 0.013 && front) || Math.abs(y - 0.87) < 0.017 ? A : J;
-        default: return y > 1.27 ? A : J;
-      }
+    const u = this.mat.userData.u, k = (BODY.find((b) => b.id === look.body) || BODY[1]).k, P = u.uPal.value, M = u.uMat.value, dark = col('#14171e'), J = col(look.jacket || su.c[0]), A = col(su.c[1]), T = col(look.pants || su.c[2]);
+    u.uKind.value = KIND[su.kind] ?? 0; u.uBuild.value = (k - 1) * 0.16; u.uJ.value.copy(J); u.uA.value.copy(A); u.uP.value.copy(T); const hc = col(look.helmet || he.c[0]), h2 = col(he.c[1]), s0 = col(look.ski || sk.c[0]), s1 = col(sk.c[1]), s2 = col(sk.c[2]), lens = col(look.lens || go.c), gear = look.gear ? col(look.gear) : null, light = (c) => c.r + c.g + c.b > 1.5, neck = light(J) ? dark : J.clone().multiplyScalar(0.55);
+    const set = (n, c, r = 0.78, m = 0) => { P[RG[n]].copy(c instanceof THREE.Color ? c : col(c)); M[RG[n]].set(r, m); };
+    set('jacket', J, 0.7); set('pants', T, 0.76); set('gaiter', neck, 0.9); set('skin', SKIN_TONES[look.skin] || SKIN_TONES[1], 0.55); set('glove', dark, 0.62); set('gloveAcc', gear || A, 0.6); set('boot', '#23272f', 0.32); set('bootAcc', gear || A, 0.35); set('ski', s0, 0.22, 0.05); set('skiEdge', s1, 0.22, 0.05); set('binding', '#1a1d23', 0.38, 0.2); set('pole', gear || (sk.c[2] === '#ffffff' ? '#aab1bb' : s2), 0.3, 0.55); set('grip', '#15171c', 0.7); set('basket', gear || s1, 0.45);
+    set('helmet', hc, he.metal ? 0.22 : 0.3, he.metal ? 0.85 : 0); set('helmetAcc', h2, 0.4, 0); set('pad', '#1b1e25', 0.9); set('lens', lens.clone().lerp(col('#000000'), 0.12), 0.07, 0.78); set('frame', '#15181e', 0.45); set('strap', gear || A, 0.8); set('hair', HAIR_COLORS[look.hairColor] || HAIR_COLORS[0], 0.55); set('pack', su.pack || '#333333', 0.75); set('packAcc', dark, 0.8); set('sole', '#101216', 0.8); set('suit', J, 0.42); set('knit', hc, 0.95); set('knitAcc', h2, 0.95); set('cuff', dark, 0.8);
+    const kind = he.kind || 'classic', want = (n) => {
+      if (n === 'suit') return !!su.tight; if (n === 'jacket' || n === 'pants') return !su.tight; if (n.startsWith('pack')) return !!su.pack; if (n.startsWith('hair_')) return n === `hair_${look.hair || 'none'}`;
+      if (n.startsWith('beanie')) return kind === 'beanie'; if (n.startsWith('race')) return kind === 'race'; if (n === 'helmet.shell') return kind !== 'beanie' && kind !== 'race'; if (n.startsWith('helmet')) return kind !== 'beanie' && !(kind === 'race' && n === 'helmet.shell'); if (n.startsWith('brim')) return kind === 'brim'; if (n.startsWith('mohawk')) return kind === 'mohawk'; return true;
     };
-    g.add(tube([[0.842, 0.165 * k, 0.13 * k], [0.85, 0.204 * k, 0.163 * k], [0.9, 0.203 * k, 0.16 * k], [0.98, 0.187 * k, 0.144 * k], [1.06, 0.18 * k, 0.138 * k], [1.14, 0.186 * k, 0.144 * k], [1.24, 0.2 * k, 0.152 * k], [1.33, 0.206 * k, 0.147 * k], [1.4, 0.192 * k, 0.13 * k], [1.45, 0.142 * k, 0.106], [1.485, 0.088, 0.086], [1.55, 0.082, 0.082], [1.565, 0.06, 0.06]], 0, 24), { color: (x, y, z) => (y > 1.475 ? dark : jac(x, y, z)), bone: (x, y) => [B.pelvis, B.chest, smooth(0.95, 1.13, y)] });
-    if (su.pack) { const pc = col(su.pack); g.add(new THREE.CapsuleGeometry(0.115, 0.2, 4, 10), { m: T(0, 1.22, 0.19, 0, 0, 0, 1.15, 1, 0.72), color: (x, y) => (Math.abs(y - 1.2) < 0.02 ? dark : pc), bone: B.chest }); for (const q of [-1, 1]) g.box(0.035, 0.34, 0.02, q * 0.105, 1.26, -0.153 * k, dark, { bone: B.chest, rz: q * 0.12 }); }
-    for (const q of [-1, 1]) {
-      const L = q < 0, th = L ? B.thighL : B.thighR, sh = L ? B.shinL : B.shinR, ar = L ? B.armL : B.armR, fo = L ? B.foreL : B.foreR, si = L ? B.skiL : B.skiR, po = L ? B.poleL : B.poleR;
-      const leg = (x, y) => (su.kind === 'neon' && Math.abs(x - q * 0.19 * k) < 0.024 ? A : su.kind === 'race' && Math.abs(((y * 6.2 - x * 3) % 1 + 1) % 1 - 0.5) < 0.15 ? A : su.kind === 'retro' && y < 0.32 ? J : P);
-      g.add(tube([[0.99, 0.06, 0.08, -q * 0.02], [0.94, 0.103 * k, 0.118 * k, -q * 0.008], [0.86, 0.108 * k, 0.116 * k], [0.74, 0.098 * k, 0.103 * k], [0.6, 0.083 * k, 0.088 * k], [0.53, 0.078 * k, 0.084 * k, 0, -0.008], [0.47, 0.077 * k, 0.083 * k, 0, -0.008], [0.38, 0.078 * k, 0.084 * k], [0.28, 0.081 * k, 0.09 * k], [0.2, 0.088 * k, 0.1 * k], [0.165, 0.09 * k, 0.103 * k], [0.16, 0.06, 0.07]], q * 0.1, 16), { color: leg, bone: b(th, sh, 0.5, 0.075) });
-      g.add(tube([[1.475, 0.03, 0.03, -q * 0.03], [1.455, 0.058 * k, 0.062 * k, -q * 0.012], [1.4, 0.073 * k, 0.076 * k], [1.3, 0.068 * k, 0.072 * k], [1.18, 0.063 * k, 0.068 * k], [1.12, 0.061 * k, 0.066 * k], [1.02, 0.058 * k, 0.062 * k], [0.93, 0.054 * k, 0.057 * k], [0.905, 0.056 * k, 0.059 * k], [0.9, 0.03, 0.03]], q * 0.2, 14), { color: (x, y) => (su.kind === 'block' ? (y > 1.27 ? A : J) : su.kind === 'retro' ? (y < 1.1 ? A : y < 1.2 ? P : J) : su.kind === 'neon' ? (Math.abs(y - 1.22) < 0.016 || y < 0.93 ? A : J) : su.kind === 'race' ? (Math.abs((y * 6.2) % 1 - 0.5) < 0.17 ? A : J) : J), bone: b(ar, fo, 1.14, 0.06) });
-      g.add(new THREE.SphereGeometry(0.058, 12, 9), { m: T(q * 0.2, 0.855, -0.004, 0, 0, 0, 0.92, 1.12, 1.05), color: dark, bone: fo }).add(new THREE.SphereGeometry(0.026, 8, 6), { m: T(q * 0.2 - q * 0.042, 0.862, -0.03, 0.4, 0, 0, 1, 1.7, 1), color: dark, bone: fo });
-      g.cyl(0.05, 0.057, 0.055, q * 0.2, 0.915, 0, A, { bone: fo, seg: 12 });
-      // but: skorupa na narcie, cholewka na goleni
-      s.add(new THREE.CapsuleGeometry(0.052, 0.17, 5, 12), { m: T(q * 0.1, 0.085, -0.03, Math.PI / 2, 0, 0, 1, 1, 1.05), color: dark, bone: si }).box(0.092, 0.03, 0.3, q * 0.1, 0.05, -0.015, dark, { bone: si }).box(0.075, 0.035, 0.09, q * 0.1, 0.045, -0.19, A, { bone: si }).box(0.075, 0.06, 0.08, q * 0.1, 0.058, 0.15, A, { bone: si });
-      s.add(tube([[0.07, 0.056, 0.078, 0, 0.012], [0.13, 0.062, 0.086, 0, 0.01], [0.24, 0.068, 0.082, 0, 0.004], [0.3, 0.072, 0.084], [0.305, 0.05, 0.06]], q * 0.1, 14), { color: (x, y) => (Math.abs(y - 0.19) < 0.012 || Math.abs(y - 0.26) < 0.012 ? A : dark), bone: sh });
-      const c0 = col(sk.c[0]), c1 = col(sk.c[1]), c2 = col(sk.c[2]), wide = 1.18 + (sk.st ? (sk.st[3] - 5) * 0.045 : 0);
-      s.add(skiGeometry(wide), { m: T(q * 0.1, 0, 0), bone: si, color: (x, y, z, nx, ny) => { if (ny < -0.5) return c2; const u = z + (x - q * 0.1) * 1.6; return z < -0.62 ? c1 : Math.abs(u - 0.42) < 0.07 || Math.abs(u + 0.36) < 0.035 || Math.abs(u + 0.47) < 0.035 ? c1 : z > 0.68 ? c2 : c0; } });
-      s.cyl(0.0085, 0.006, 1.12, q * 0.2, 0.36, 0, sk.c[2] === '#ffffff' ? '#c9ced6' : c0, { bone: po, seg: 6 }).cyl(0.019, 0.016, 0.13, q * 0.2, 0.885, 0, dark, { bone: po }).cyl(0.045, 0.045, 0.012, q * 0.2, -0.13, 0, c1, { bone: po, seg: 12 });
-    }
-    // głowa
-    const H = B.head, hy = 1.655; g.add(new THREE.SphereGeometry(0.103, 20, 16), { m: T(0, hy - 0.005, -0.004, 0, 0, 0, 0.93, 1.13, 1), color: skin, bone: H }).add(new THREE.SphereGeometry(0.017, 8, 6), { m: T(0, hy - 0.035, -0.108, 0, 0, 0, 0.9, 1.2, 1), color: skin, bone: H }).add(new THREE.SphereGeometry(0.02, 8, 5), { m: T(0, hy - 0.072, -0.089, 0.3, 0, 0, 1.15, 0.24, 0.5), color: '#7c3a34', bone: H });
-    s.add(new THREE.SphereGeometry(0.119, 28, 12, Math.PI * 1.13, Math.PI * 0.74, Math.PI * 0.345, Math.PI * 0.245), { m: T(0, hy + 0.004, -0.02, 0, 0, 0, 1, 1.05, 1.1), color: col(go.c), bone: H }).add(new THREE.SphereGeometry(0.1165, 28, 12, Math.PI * 1.1, Math.PI * 0.8, Math.PI * 0.315, Math.PI * 0.305), { m: T(0, hy + 0.004, -0.02, 0, 0, 0, 1, 1.05, 1.1), color: dark, bone: H });
-    g.add(new THREE.TorusGeometry(0.1, 0.012, 6, 28), { m: T(0, hy + 0.015, 0.012, Math.PI / 2, 0, 0, 1.02, 1.02, 2), color: dark, bone: H });
-    const hc = col(he.c[0]), h2 = col(he.c[1]), dome = (r, cut, fn, tgt, sy = 1.05) => tgt.add(new THREE.SphereGeometry(r, 28, 16, 0, Math.PI * 2, 0, cut), { m: T(0, hy + 0.018, 0.008, 0.16, 0, 0, 0.98, sy, 1.08), color: fn, bone: H });
-    if (he.kind === 'beanie') { dome(0.121, Math.PI * 0.43, (x, y) => (y < hy + 0.065 ? h2 : Math.floor(y * 38) % 2 ? hc : h2), g, 1.16); g.add(new THREE.IcosahedronGeometry(0.045, 2), { m: T(0, hy + 0.185, 0.025), color: h2, bone: H }); }
-    else {
-      dome(0.134, Math.PI * 0.5, (x) => (he.kind === 'race' ? (Math.abs(x) < 0.026 ? h2 : hc) : Math.abs(Math.abs(x) - 0.07) < 0.012 ? h2 : hc), s);
-      for (const q of [-1, 1]) s.add(new THREE.SphereGeometry(0.05, 12, 10), { m: T(q * 0.096, hy - 0.035, 0.018, 0, 0, 0, 0.6, 1.25, 1.1), color: he.kind === 'race' ? hc : dark, bone: H });
-      if (he.kind === 'brim') s.add(new THREE.CylinderGeometry(0.125, 0.125, 0.012, 20, 1, false, Math.PI * 0.72, Math.PI * 0.56), { m: T(0, hy + 0.082, -0.03, -0.12, 0, 0, 1, 1, 1.25), color: h2, bone: H });
-      if (he.kind === 'race') s.add(new THREE.TorusGeometry(0.098, 0.011, 6, 18, Math.PI * 0.95), { m: T(0, hy - 0.088, -0.02, -Math.PI / 2, 0, Math.PI * 0.025, 1, 1.15, 1), color: h2, bone: H });
-      if (he.kind === 'mohawk') for (let i = 0; i < 8; i++) { const a = lerp(-0.75, 1.75, i / 7); s.add(new THREE.ConeGeometry(0.028, 0.12, 6), { m: T(0, hy + 0.02 + Math.cos(a) * 0.18, 0.008 + Math.sin(a) * 0.185, a, 0, 0, 0.5, 1, 1.25), color: h2, bone: H }); }
-      if (he.metal) s.add(new THREE.ConeGeometry(0.03, 0.1, 4), { m: T(0, hy + 0.17, -0.02, -0.3), color: h2, bone: H });
-    }
-    if (look.hair === 'pony') g.add(tube([[1.66, 0.02, 0.02, 0, 0.13], [1.62, 0.034, 0.034, 0, 0.165], [1.52, 0.038, 0.034, 0, 0.18], [1.42, 0.028, 0.026, 0, 0.175], [1.35, 0.006, 0.006, 0, 0.17]], 0, 10), { color: hair, bone: H });
-    if (look.hair === 'long') g.add(tube([[1.66, 0.098, 0.07, 0, 0.045], [1.58, 0.11, 0.072, 0, 0.062], [1.48, 0.12, 0.062, 0, 0.09], [1.38, 0.105, 0.045, 0, 0.115], [1.33, 0.04, 0.02, 0, 0.12]], 0, 14), { color: hair, bone: H });
-    else if (look.hair === 'none') g.add(new THREE.SphereGeometry(0.104, 14, 8, 0, Math.PI, Math.PI * 0.4, Math.PI * 0.28), { m: T(0, hy - 0.004, 0.012, 0, 0, 0, 0.97, 1.1, 1), color: hair, bone: H });
-    this.gloss.metalness = he.metal ? 0.65 : 0.15;
-    for (const [geo, mat] of [[g, this.cloth], [s, this.gloss]]) { const m = new THREE.SkinnedMesh(geo.build(), mat); m.bind(this.skeleton, _I); m.castShadow = !this.ghost; m.receiveShadow = !this.ghost; m.frustumCulled = false; this.rig.add(m); this.meshes.push(m); }
+    const L = []; for (const [n, p] of parts()) { const l = n.endsWith('@1'), b = l ? n.slice(0, -2) : n; if (l === !!this.lod && want(b)) L.push(p); }
+    const m = (this.mesh = new THREE.SkinnedMesh(merge(L), this.mat)); m.bind(this.skeleton, _I); m.castShadow = !this.ghost; m.receiveShadow = !this.ghost; m.frustumCulled = false; this.rig.add(m); this.meshes = [m];
   }
-  setLight(l) { this.cloth.envMapIntensity = 0.25 * l; if (!this.ghost) this.gloss.envMapIntensity = 0.85 * l; }
+  setLight(l) { this.mat.envMapIntensity = 0.62 * l; }
 
   /**
-   * Oblicza pozę. `i` to stan docelowy: lean, tuck, brake, air, comp, spread, grab, grabKind, push, crash, look, tuckAir, hock.
+   * Oblicza pozę całego ciała. `i` to stan docelowy: lean, tuck, brake, air, comp, pre, spread, grab, grabKind, push, crash, limp,
+   * look, tuckAir, twist, flipDir, hock, wob, reach, getup, sit, cheer.
    */
   pose(dt, i, speed = 0) {
-    const s = this.s, D = (k, v, r) => { s[k] = damp(s[k], v || 0, r, dt); };
-    this.t += dt; D('lean', i.lean, 9); D('tuck', i.tuck, 5); D('brake', i.brake, 8); D('air', i.air, 9); D('comp', i.comp, i.comp > s.comp ? 30 : 7); D('spread', i.spread, 10); D('grab', i.grab, 11); D('push', i.push, 6); D('crash', i.crash, 14); D('look', i.look, 5); D('tuckAir', i.tuckAir, 9); D('hock', i.hock, 8); D('twist', i.twist, 8); D('cheer', i.cheer, 5);
-    if (i.hockSide) s.hs = damp(s.hs, i.hockSide, 12, dt); if (i.grabKind) this.grabKind = i.grabKind;
-    const { tuck, air, grab, comp, spread, push, crash, brake } = s, t = this.t; this.phase += dt * 4.6 * (push > 0.05 ? 1 : 0); const ph = Math.sin(this.phase), idle = sat(1 - speed / 3) * (1 - air);
-    const lean = s.lean + s.hock * s.hs * 0.42, sh = Math.min(1, speed / 22) * (1 - air), jit = sh * 0.008;
-    let hipH = 0.845 - tuck * 0.26 - comp * 0.33 - brake * 0.1 - air * 0.03 - push * (0.05 + 0.06 * ph) - sh * 0.05 + Math.sin(t * 31) * jit + idle * (0.045 + 0.006 * Math.sin(t * 2)); hipH = clamp(hipH, 0.4, 0.9);
-    const hz = 0.07 + tuck * 0.13 + comp * 0.12 - push * 0.05; const cl = Math.cos(lean), sl = Math.sin(lean);
-    _hip.set(-sl * hipH, cl * hipH, hz);
-    const wob = crash;
-    q(_pq, -0.18 - tuck * 0.55 - comp * 0.3 - push * (0.12 - 0.2 * ph) + air * s.tuckAir * -0.3, -lean * 0.12, lean * 0.62);
-    const pitch = 0.42 + tuck * 0.78 + comp * 0.35 + push * (0.25 - 0.3 * ph) - air * 0.12 * (1 - s.tuckAir) + s.tuckAir * 0.55 - idle * 0.26 - brake * 0.1 + spread * -0.2 + grab * 0.28 - s.cheer * 0.35;
-    q(_cq, -pitch + wob * 0.5 * Math.sin(t * 9), -lean * 0.28 - s.hock * s.hs * 0.75 + s.twist * 0.5, lean * 0.3 + wob * 0.4 * Math.sin(t * 8) + push * 0.02);
-    _chest.set(0, 0.13, 0).applyQuaternion(_pq).add(_hip);
-    set(this.bones[B.pelvis], _hip, _pq); set(this.bones[B.chest], _chest, _cq);
-    _v.set(0, 0.47, 0).applyQuaternion(_cq).add(_chest); q(_q, -0.06 - tuck * 0.12 + Math.sin(t * 1.3) * 0.03 * idle - wob * 0.4, s.look * 0.6 - lean * 0.1 + Math.sin(t * 0.7) * 0.25 * idle, lean * 0.12); set(this.bones[B.head], _v, _q);
-    // nogi
+    const s = this.s, D = (k, r, v = i[k]) => { s[k] = damp(s[k], v || 0, r, dt); }; this.t += dt; const t = this.t;
+    D('lean', 11); D('steer', 14); D('tuck', 7); D('brake', 9); D('air', 11); D('comp', i.comp > s.comp ? 32 : 6.5); D('pre', 16); D('spread', 10); D('grab', 11); D('push', 6); D('crash', 14); D('limp', 5); D('tuckAir', 9); D('look', 8); D('twist', 9); D('flipDir', 8); D('hock', 9); D('cheer', 5); D('wob', 12); D('reach', 10); D('getup', 9); D('sit', 5); D('cross', 11); D('ball', 7); D('take', 12, i.air && (i.airT ?? 1) < 0.28 ? 1 : 0);
+    if (i.hockSide) s.hs = damp(s.hs, i.hockSide, 12, dt); if (i.wobDir) s.wd = damp(s.wd, i.wobDir, 10, dt); if (i.grabKind) this.grabKind = i.grabKind;
+    // bezwładność: przyspieszenie postaci odchyla ręce i ugina nogi
+    if (this.pp && dt > 0.001 && !i.sit) { _v.copy(this.root.position).sub(this.pp).divideScalar(dt); if (_v.lengthSq() < 4000) { _t1.copy(_v).sub(this.pv).divideScalar(dt); _t1.applyQuaternion(_q.copy(this.root.quaternion).invert()).clampLength(0, 30); this.acc.lerp(_t1, 1 - Math.exp(-9 * dt)); } this.pv.copy(_v); } (this.pp ||= new THREE.Vector3()).copy(this.root.position); const ac = this.acc, gr = (1 - s.air) * (1 - s.crash);
+    const { tuck, air, grab, comp, spread, push, crash, brake, pre, reach, getup, sit, wob, take, cross } = s, ta = s.tuckAir * air * (1 + s.ball * 0.22), limp = s.limp * crash, fl = crash * (1 - s.limp); this.phase += dt * 4.6 * (push > 0.05 ? 1 : 0); const ph = Math.sin(this.phase), idle = sat(1 - speed / 3) * (1 - air) * (1 - crash) * (1 - sit), breathe = Math.sin(t * 1.9);
+    const lean = s.lean + s.hock * s.hs * 0.46 + wob * s.wd * 0.34 * Math.sin(t * 7.3), al = Math.abs(lean), run = Math.min(1, speed / 22) * (1 - air) * (1 - sit), ws = wob * Math.sin(t * 9.1);
+    // ------------------------------------------------ biodra
+    let H = 0.835 - tuck * 0.27 - comp * 0.33 - pre * 0.25 - brake * 0.1 - push * (0.05 + 0.06 * ph) - run * 0.055 - getup * 0.32 - wob * 0.12 + idle * (0.055 + 0.004 * breathe) + take * 0.07 + reach * 0.04 + al * 0.035;
+    H += clamp(-ac.y * 0.0045, -0.09, 0.05) * gr + Math.sin(t * 27) * run * 0.004; H = clamp(H, 0.4, 0.915); H = lerp(H, 0.56, sit);
+    let hz = 0.05 + tuck * 0.15 + (comp + pre + getup) * 0.13 - push * 0.05 - take * 0.05 + clamp(ac.z * 0.004, -0.05, 0.05) * gr; hz = lerp(hz, 0.22, sit); const cl = Math.cos(lean), sl = Math.sin(lean);
+    this.hip.to(_v.set(-sl * H + ws * 0.05, cl * H, hz), dt, 420, 36); const hip = this.hip.p;
+    // ------------------------------------------------ tułów: miednica → lędźwie → klatka → szyja → głowa
+    const arch = s.flipDir * ta; // >0 salto w tył
+    q(_pq, -0.16 - tuck * 0.5 - (comp + pre) * 0.3 - getup * 0.4 - push * (0.12 - 0.2 * ph) - ta * 0.28 + take * 0.16 + sit * 0.22 + limp * 0.1, -lean * 0.16 + s.steer * 0.1 * gr + ws * 0.15, lean * 0.6);
+    let pitch = 0.46 + tuck * 0.8 + comp * 0.42 + pre * 0.4 + push * (0.25 - 0.3 * ph) - air * 0.16 * (1 - ta) + ta * lerp(0.75, 0.5, sat(arch)) - idle * 0.3 - brake * 0.08 - spread * 0.25 - cross * 0.2 + s.ball * 0.25 + grab * (this.grabKind === 'japan' ? 0.05 : this.grabKind === 'tail' ? 0.18 : 0.38) - s.cheer * 0.35 - take * 0.34 + reach * 0.16 * (1 - ta) + getup * 0.5 - sit * 0.42 - limp * 0.3 + clamp(-ac.z * 0.012, -0.15, 0.2) * gr;
+    q(_cq, -pitch + fl * 0.35 * Math.sin(t * 9), -lean * 0.32 - s.hock * s.hs * 0.85 + s.twist * 0.55 + ws * 0.35, lean * 0.2 + fl * 0.4 * Math.sin(t * 8) - ws * 0.4 + limp * 0.2); _sq.slerpQuaternions(_pq, _cq, 0.5);
+    this.put(0, hip, _pq); _p.set(0, 0.125, 0).applyQuaternion(_pq).add(hip); this.put(1, _p, _sq); _chest.set(0, 0.156, 0.01).applyQuaternion(_sq).add(_p); this.put(2, _chest, _cq); _p.set(0, 0.239, 0.021).applyQuaternion(_cq).add(_chest);
+    q(_hq, -0.05 - tuck * 0.1 + Math.sin(t * 1.3) * 0.03 * idle - fl * 0.4 - ta * 0.5 * sat(-arch) + sat(arch) * 0.62 - reach * 0.32 - comp * 0.1 - grab * 0.25 - limp * 0.3, s.look * 0.62 - lean * 0.06 + s.twist * 0.35 + Math.sin(t * 0.7) * 0.28 * idle * (1 - s.cheer), lean * 0.1 - ws * 0.2); _q.slerpQuaternions(_cq, _hq, 0.5); this.put(3, _p, _q); _v.set(0, 0.104, -0.041).applyQuaternion(_q).add(_p); this.put(4, _v, _hq);
+    // ------------------------------------------------ nogi (IK do butów na nartach)
     for (const e of [-1, 1]) {
-      const L = e < 0, w = 0.135 + brake * 0.1 + spread * 0.42 + sh * 0.025 + air * 0.01, inner = clamp(-e * lean, -1, 1);
-      _foot.set(e * w - sl * 0.02, 0, -inner * 0.1); let roll = lean * 0.92, yaw = -e * brake * -0.34 * (1 - s.hock), pit = 0;
-      if (air > 0.01) { _foot.y += air * (0.05 + s.tuckAir * 0.27 + grab * 0.22) + air * 0.02 * Math.sin(t * 6 + e); _foot.z += air * (e * 0.05 + spread * e * 0.1); pit = air * (0.12 + 0.06 * Math.sin(t * 3.1 + e) + spread * 0.1); roll += spread * e * 0.25 * -1; if (this.grabKind === 'tail') pit -= grab * 0.32; if (this.grabKind === 'nose' || this.grabKind === 'japan') pit += grab * 0.3; if (this.grabKind === 'japan' || this.grabKind === 'mute') yaw += grab * e * 0.22; }
-      if (wob > 0.02) { _foot.y += wob * (0.2 + 0.25 * Math.sin(t * 8 + e * 2)); _foot.z += wob * 0.25 * Math.sin(t * 7 + e); yaw += wob * 0.7 * Math.sin(t * 5 + e * 1.3); pit += wob * 0.6 * Math.sin(t * 6.4 + e); }
-      if (push > 0.02) _foot.z += e * push * 0.09 * Math.cos(this.phase * 0.5);
-      q(_q, pit, yaw, roll); set(this.bones[L ? B.skiL : B.skiR], _foot, _q);
-      _ank.set(0, 0.1, 0.02).applyQuaternion(_q).add(_foot); _v.set(e * 0.1, 0, 0).applyQuaternion(_pq).add(_hip); _pole.set(e * 0.14 - sl * 0.25, 0.1, -1);
-      this.limb(this.bones[L ? B.thighL : B.thighR], this.bones[L ? B.shinL : B.shinR], _v, _ank, LA, LB, _pole);
-      if (L) _footL.copy(_foot); else _footR.copy(_foot);
-    }
-    // ręce
-    for (const e of [-1, 1]) {
-      const L = e < 0; _sh.set(e * 0.2, 0.36, 0).applyQuaternion(_cq).add(_chest);
-      _h.set(e * (0.36 + sh * 0.04), 0.17 + 0.03 * Math.sin(t * 2.6 + e), -0.42).lerp(_v.set(e * 0.30, -0.02, -0.12), idle * (1 - push) * 0.75).add(_hip); _h.x += -sl * 0.1 + lean * e * 0.02; _h.y += clamp(lean * e, -0.5, 0.5) * 0.16;
-      _d.set(e * 0.16, -0.72, 0.68 - idle * 0.55); // kierunek kijka
-      if (tuck > 0.01) { _h.lerp(_v.set(e * 0.085, 0.27, -0.66).add(_hip), tuck); _d.lerp(_v.set(e * 0.17, -0.1, 1), tuck); }
-      if (push > 0.02) { _h.lerp(_v.set(e * 0.32, 0.16 + 0.24 * ph, -0.18 - 0.36 * ph).add(_hip), push); _d.lerp(_v.set(e * 0.05, -0.85, 0.35 + 0.35 * (1 - ph)), push); }
-      if (brake > 0.02) _h.lerp(_v.set(e * 0.52, 0.2, -0.26).add(_hip), brake * 0.8);
-      if (s.hock > 0.02) _h.lerp(_v.set(e * 0.5, 0.3 + e * s.hs * 0.12, -0.2).add(_hip), s.hock * 0.8);
-      if (air > 0.02) { const f = 1 - s.tuckAir * 0.75; _h.lerp(_v.set(e * (0.28 + 0.34 * f), 0.18 + 0.32 * f + 0.05 * Math.sin(t * 5 + e), -0.22 - 0.1 * (1 - f)).add(_hip), air); _d.lerp(_v.set(e * 0.5, -0.65, 0.55), air); }
-      if (spread > 0.02) { _h.lerp(_v.set(e * 0.68, 0.5, 0).add(_hip), spread); _d.lerp(_v.set(e * 0.9, 0.1, 0.4), spread); }
-      if (grab > 0.02) {
-        const K = this.grabKind, use = K === 'mute' ? !L : K === 'japan' ? L : K === 'nose' ? !L : K === 'tail' ? L : !L;
-        if (use) { const F = K === 'mute' || K === 'japan' ? (K === 'mute' ? _footL : _footR) : L ? _footL : _footR; _v.copy(F); _v.y += 0.09; _v.z += K === 'nose' ? -0.42 : K === 'tail' ? 0.38 : K === 'japan' ? 0.12 : -0.12; _h.lerp(_v, grab); } else _h.lerp(_v.set(e * 0.55, 0.66, 0.12).add(_hip), grab);
+      const L = e < 0, w = 0.15 + brake * 0.12 + spread * 0.42 + run * 0.03 + al * 0.045 + wob * 0.07 + pre * 0.02 - tuck * 0.02, inner = clamp(-e * lean, -1, 1); let roll = lean * 0.95, yaw = e * brake * 0.36 * (1 - s.hock), pit = 0;
+      _foot.set(e * w - sl * 0.03, 0, -inner * 0.13 + ws * e * 0.09);
+      if (wob > 0.02) { _foot.y += wob * 0.10 * sat(Math.sin(t * 7 + e * 1.6)); roll += wob * e * 0.16 * Math.sin(t * 8.3); yaw += wob * e * 0.1 * Math.sin(t * 6.1); }
+      if (air > 0.01) {
+        _foot.y += air * (0.03 + ta * 0.31 + grab * 0.25 - reach * 0.03) + air * 0.018 * Math.sin(t * 5 + e); _foot.z += air * (e * 0.03 * (1 - ta) + spread * e * 0.12 - ta * 0.05); pit = air * (0.14 * (1 - reach) + 0.05 * Math.sin(t * 3.1 + e) + spread * 0.12 - ta * 0.16 - take * 0.2); roll -= spread * e * 0.28; _foot.x += (e * 0.03 - ta * e * 0.04) * air;
+        if (this.grabKind === 'indy') { roll += grab * 0.34; _foot.x += grab * 0.1; _foot.z += grab * 0.12; } if (this.grabKind === 'safety') { roll -= grab * 0.3; _foot.x -= grab * 0.08; } if (this.grabKind === 'japan') { _foot.z += grab * 0.2; _foot.y += grab * 0.05; }
+        if (cross > 0.01) { _foot.x -= e * cross * 0.27; _foot.y += cross * (L ? 0.17 : 0.03); _foot.z += cross * (L ? -0.05 : 0.06); yaw += e * cross * 0.62; pit += cross * 0.12; }
+        if (this.grabKind === 'tail') pit -= grab * 0.36; if (this.grabKind === 'nose' || this.grabKind === 'japan') pit += grab * 0.34; if (this.grabKind === 'japan' || this.grabKind === 'mute') yaw += grab * e * -0.24;
       }
-      if (s.cheer > 0.02) { _h.lerp(_v.set(e * 0.34, 0.95 + 0.06 * Math.sin(t * 9 + e), -0.1).add(_hip), s.cheer); _d.lerp(_v.set(e * 0.25, 0.9, 0.2), s.cheer); }
-      if (wob > 0.02) _h.lerp(_v.set(e * 0.5 + 0.2 * Math.sin(t * 9), 0.4 + 0.4 * Math.sin(t * 10 + e * 2), 0.3 * Math.cos(t * 8 + e)).add(_hip), wob);
-      _pole.set(e * 0.55, -0.55, 0.65); const fo = this.bones[L ? B.foreL : B.foreR]; this.limb(this.bones[L ? B.armL : B.armR], fo, _sh, _h, AA, AB, _pole);
-      _v.set(0, -0.28, 0).applyQuaternion(fo.quaternion).add(fo.position); _q.setFromUnitVectors(_down, _d.normalize()); set(this.bones[L ? B.poleL : B.poleR], _v, _q);
+      if (fl > 0.02) { _foot.y += fl * (0.2 + 0.25 * Math.sin(t * 8 + e * 2)); _foot.z += fl * 0.25 * Math.sin(t * 7 + e); _foot.x += fl * e * 0.12; yaw += fl * 0.7 * Math.sin(t * 5 + e * 1.3); pit += fl * 0.6 * Math.sin(t * 6.4 + e); }
+      if (limp > 0.02) { _foot.lerp(_v.set(e * 0.34, L ? 0.12 : 0.26, L ? -0.16 : 0.2), limp); yaw += limp * (L ? 0.5 : -0.65); pit += limp * (L ? 0.18 : -0.24); roll += limp * e * -0.35; }
+      if (push > 0.02) _foot.z += e * push * 0.1 * Math.cos(this.phase * 0.5); if (getup > 0.02) { yaw -= e * getup * 0.2; _foot.x += e * getup * 0.05; }
+      if (sit > 0.01) { _foot.lerp(_v.set(e * 0.17, 0.0 + 0.012 * Math.sin(t * 1.3 + e), -0.2), sit); pit = lerp(pit, 0.05 + 0.03 * Math.sin(t * 1.1 + e * 2), sit); roll *= 1 - sit; yaw *= 1 - sit; }
+      q(_q, pit, yaw, roll); this.put(L ? 15 : 16, _foot, _q); _ank.set(0, 0.135, 0.03).applyQuaternion(_q).add(_foot); _v.set(e * 0.096, -0.036, 0).applyQuaternion(_pq).add(hip); _pole.set(e * (0.16 + spread * 0.4) - sl * 0.3 - inner * e * 0.15, 0.08 + sit * 0.8, -1).applyQuaternion(_q2.slerpQuaternions(_I4, _q, 0.4));
+      this.limb(this.bones[L ? 11 : 12], this.bones[L ? 13 : 14], _v, _ank, LA, LB, _pole); (L ? _footL : _footR).copy(_foot);
+    }
+    // ------------------------------------------------ ręce i kijki
+    for (const e of [-1, 1]) {
+      const L = e < 0, n = L ? 0 : 1, turnIn = -e * lean; // >0 ręka po wewnętrznej stronie skrętu
+      _sh.set(e * 0.179, 0.182, 0.021).applyQuaternion(_cq).add(_chest);
+      _h.set(e * (0.37 + run * 0.05 + al * 0.05), 0.21 + 0.012 * Math.sin(t * 2.6 + e), -0.43).lerp(_v.set(e * 0.31, 0.02 + 0.008 * breathe, -0.14), idle * (1 - push) * 0.85).add(hip); _h.x += -sl * 0.1; _h.y += clamp(-turnIn, -0.7, 0.7) * 0.13; _h.z += turnIn * 0.05;
+      _d.set(e * 0.2, -0.72, 0.62 - idle * 0.5); _d.x -= sl * 0.2;
+      // wbicie kijka po wewnętrznej przy zmianie krawędzi
+      const plant = sat(turnIn * s.steer * -e * 3) * run * sat(1 - al * 2.2); if (plant > 0.02) { _h.y -= plant * 0.1; _h.z -= plant * 0.12; _d.lerp(_v.set(e * 0.2, -1, -0.15), plant); }
+      if (tuck > 0.01) { _h.lerp(_v.set(e * 0.1, 0.3, -0.56).add(hip), tuck); _d.lerp(_v.set(e * 0.2, -0.16, 1), tuck); }
+      if (push > 0.02) { _h.lerp(_v.set(e * 0.33, 0.18 + 0.24 * ph, -0.18 - 0.34 * ph).add(hip), push); _d.lerp(_v.set(e * 0.05, -0.85, 0.35 + 0.35 * (1 - ph)), push); }
+      if (brake > 0.02) _h.lerp(_v.set(e * 0.5, 0.2, -0.3).add(hip), brake * 0.8); if (s.hock > 0.02) _h.lerp(_v.set(e * 0.5, 0.3 + e * s.hs * 0.14, -0.22).add(hip), s.hock * 0.8); if (pre > 0.02) { _h.lerp(_v.set(e * 0.42, 0.05, 0.12).add(hip), pre * 0.9); _d.lerp(_v.set(e * 0.3, -0.5, 0.9), pre); }
+      if (air > 0.02) {
+        const tw = Math.abs(s.twist), f = 1 - Math.max(ta * 0.8, tw * 0.6); _h.lerp(_v.set(e * (0.24 + 0.36 * f), 0.12 + 0.36 * f + 0.03 * Math.sin(t * 5 + e) + take * 0.28, -0.3 - 0.06 * f - take * 0.12 + e * s.twist * 0.14).add(hip), air); _d.lerp(_v.set(e * 0.45, -0.7, 0.5 + ta * 0.3), air);
+        if (reach > 0.02) { _h.lerp(_v.set(e * 0.55, 0.3, -0.42).add(hip), reach * 0.9); _d.lerp(_v.set(e * 0.4, -0.7, 0.6), reach); }
+      }
+      if (spread > 0.02) { _h.lerp(_v.set(e * 0.68, 0.52, 0.0).add(hip), spread); _d.lerp(_v.set(e * 0.9, 0.1, 0.4), spread); }
+      if (grab > 0.02) {
+        const K = this.grabKind, use = K === 'mute' || K === 'nose' || K === 'indy' ? !L : L;
+        if (use) { const F = K === 'mute' || K === 'japan' ? (K === 'mute' ? _footL : _footR) : L ? _footL : _footR; _v.copy(F); _v.y += 0.1; _v.z += K === 'nose' ? -0.42 : K === 'tail' ? 0.38 : K === 'japan' ? 0.14 : K === 'indy' ? 0.16 : K === 'safety' ? 0.02 : -0.12; if (K === 'indy' || K === 'safety') _v.x += e * 0.06; _h.lerp(_v, grab); } else { _h.lerp(_v.set(e * 0.62, 0.52, -0.1).add(hip), grab); _d.lerp(_v.set(e * 0.7, 0.3, 0.6), grab); }
+      }
+      if (cross > 0.02) { _h.lerp(_v.set(e * 0.62, 0.36 + e * 0.12, 0.06).add(hip), cross); _d.lerp(_v.set(e * 0.9, -0.15, 0.5), cross); }
+      if (wob > 0.02) { _h.lerp(_v.set(e * (0.58 + 0.1 * Math.sin(t * 8)), 0.42 + 0.3 * Math.sin(t * 9.1 + e * 1.9), -0.12 + 0.22 * Math.cos(t * 7.4 + e)).add(hip), wob * 0.95); _d.lerp(_v.set(e * 0.8, -0.3 + 0.4 * Math.sin(t * 8 + e), 0.4), wob); }
+      if (s.cheer > 0.02) { _h.lerp(_v.set(e * 0.36, 0.98 + 0.06 * Math.sin(t * 9 + e), -0.1).add(hip), s.cheer); _d.lerp(_v.set(e * 0.25, 0.9, 0.2), s.cheer); }
+      if (fl > 0.02) _h.lerp(_v.set(e * 0.5 + 0.2 * Math.sin(t * 9), 0.4 + 0.4 * Math.sin(t * 10 + e * 2), 0.3 * Math.cos(t * 8 + e)).add(hip), fl); if (limp > 0.02) { _h.lerp(_v.set(e * 0.55, L ? 0.55 : 0.2, L ? -0.2 : -0.05).add(hip), limp); _d.lerp(_v.set(e * 0.8, 0.1, 0.6), limp); }
+      if (getup > 0.02) { _h.lerp(_v.set(e * 0.36, -0.1 + 0.14 * (1 - getup), -0.34).add(hip), getup * 0.9); _d.lerp(_v.set(e * 0.12, -1, 0.1), getup); }
+      if (sit > 0.01) { _h.lerp(_v.set(e * 0.24, 0.13, -0.42).add(hip), sit); _d.lerp(_v.set(e * 0.12, -0.35, -0.95), sit); }
+      const lag = (1 - tuck * 0.6) * (1 - sit) * gr; _h.x += clamp(-ac.x * 0.006, -0.08, 0.08) * lag; _h.y += clamp(-ac.y * 0.006, -0.1, 0.12) * lag; _h.z += clamp(-ac.z * 0.006, -0.08, 0.08) * lag;
+      const sp = this.hand[n]; sp.to(_h, dt, 340, 27); const pd = this.pdir[n].lerp(_d.normalize(), 1 - Math.exp(-13 * dt)).normalize(); _pole.set(e * 0.7, -0.55 + air * 0.2, 0.62); const fo = this.bones[L ? 7 : 8]; this.limb(this.bones[L ? 5 : 6], fo, _sh, sp.p, AA, AB, _pole);
+      // dłoń: oś kijka = −Y dłoni, a przegub zgina się tylko w granicach anatomii
+      _z.set(0, 1, 0).applyQuaternion(fo.quaternion); _t1.copy(pd).negate(); const dot = clamp(_t1.dot(_z), -1, 1); _t2.copy(_t1).addScaledVector(_z, -dot); if (_t2.lengthSq() < 1e-4) _t2.set(0, 0, 1).applyQuaternion(fo.quaternion); _t2.normalize(); const c = clamp(dot, -0.62, 0.62); _y.copy(_t2).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(_z, c); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); _q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+      _v.set(0, -AB, 0).applyQuaternion(fo.quaternion).add(fo.position); this.put(L ? 9 : 10, _v, _q); _p.set(-e * 0.022, 0, -0.082).applyQuaternion(_q).add(_v); this.put(L ? 17 : 18, _p, _q);
     }
   }
+  put(k, p, r) { const b = this.bones[k]; b.position.copy(p); b.quaternion.copy(r); }
   /** IK dwóch kości; cel poza zasięgiem jest przycinany. */
   limb(a, b, A, C, la, lb, pole) {
-    const d = _t1.subVectors(C, A), L = clamp(d.length(), Math.abs(la - lb) + 0.02, la + lb - 0.004); d.normalize();
-    const x = (la * la - lb * lb + L * L) / (2 * L), h = Math.sqrt(Math.max(0, la * la - x * x)), p = _t2.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
-    const M = _t3.copy(A).addScaledVector(d, x).addScaledVector(p, h), E = _t4.copy(A).addScaledVector(d, L);
-    aim(a, A, M, p); aim(b, M, E, p);
+    const d = _t1.subVectors(C, A), L = clamp(d.length(), Math.abs(la - lb) + 0.03, la + lb - 0.004); d.normalize();
+    const x = (la * la - lb * lb + L * L) / (2 * L), h = Math.sqrt(Math.max(0, la * la - x * x)), p = _t2.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(), M = _t3.copy(A).addScaledVector(d, x).addScaledVector(p, h), E = _t4.copy(A).addScaledVector(d, L); aim(a, A, M, p); aim(b, M, E, p);
   }
-  dispose() { for (const m of this.meshes) m.geometry.dispose(); this.cloth.dispose(); this.gloss.dispose(); this.skeleton.dispose(); this.root.removeFromParent(); }
+  dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); this.skeleton.dispose(); this.root.removeFromParent(); }
+}
+/** Sprężyna z tłumieniem: ruch dobiega do celu z naturalnym opóźnieniem i lekkim przeniesieniem. */
+class Spring {
+  constructor() { this.p = new THREE.Vector3(); this.v = new THREE.Vector3(); this.on = false; }
+  to(t, dt, k, c) { if (!this.on || dt > 0.06) { this.p.copy(t); this.v.set(0, 0, 0); this.on = true; return; } const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n; for (let i = 0; i < n; i++) { this.v.addScaledVector(_t1.subVectors(t, this.p), k * h).multiplyScalar(Math.exp(-c * h)); this.p.addScaledVector(this.v, h); } if (_t1.subVectors(this.p, t).lengthSq() > 0.12) this.p.copy(t).addScaledVector(_t1.normalize(), 0.34); }
 }
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
-const _I = new THREE.Matrix4(), _hip = V(), _chest = V(), _foot = V(), _footL = V(), _footR = V(), _ank = V(), _v = V(), _pole = V(), _sh = V(), _h = V(), _d = V(), _t1 = V(), _t2 = V(), _t3 = V(), _t4 = V(), _x = V(), _y = V(), _z = V(), _down = new THREE.Vector3(0, -1, 0), _pq = Q(), _cq = Q(), _q = Q(), _eu = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
+const _I = new THREE.Matrix4(), _I4 = Q(), _p = V(), _chest = V(), _foot = V(), _footL = V(), _footR = V(), _ank = V(), _v = V(), _pole = V(), _sh = V(), _h = V(), _d = V(), _t1 = V(), _t2 = V(), _t3 = V(), _t4 = V(), _x = V(), _y = V(), _z = V(), _pq = Q(), _cq = Q(), _sq = Q(), _hq = Q(), _q = Q(), _q2 = Q(), _eu = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
 const q = (o, x, y, z) => o.setFromEuler(_eu.set(x, y, z, 'YXZ'));
-const set = (b, p, r) => { b.position.copy(p); b.quaternion.copy(r); };
 /** Ustawia kość tak, by jej oś −Y wskazywała z A do M, a przód (−Z) w stronę zgięcia. */
-function aim(b, A, M, front) {
-  _y.subVectors(A, M).normalize(); _z.copy(front).negate(); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z);
-  b.position.copy(A); b.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
-}
+function aim(b, A, M, front) { _y.subVectors(A, M).normalize(); _z.copy(front).negate(); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); b.position.copy(A); b.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); }
 export function randomOutfit(r) {
   const c = ['#e4002b', '#1769d2', '#f4b400', '#2f8f5b', '#ff7a1a', '#7a4fd0', '#e9edf2', '#3cd3c5', '#22262f', '#ff5fa2'], a = r.pick(c); let b = r.pick(c); if (a === b) b = '#e9edf2';
   return { suit: { kind: r.pick(['block', 'block', 'race', 'neon', 'retro']), c: [a, b, r.pick(['#22262f', '#262c38', '#3a4252', '#1b2f57'])] }, ski: { c: [r.pick(c), r.pick(c), '#22262f'], st: [5, 5, 5, 5] }, helmet: { kind: r.pick(['classic', 'classic', 'race', 'beanie', 'brim']), c: [r.pick(c), '#e9edf2'] }, goggles: r.pick(['g0', 'g1', 'g2', 'g4']), look: { skin: r.int(0, 5), hair: r.pick(['none', 'none', 'pony', 'long']), hairColor: r.int(0, 4), body: r.pick(['slim', 'norm', 'big']) } };

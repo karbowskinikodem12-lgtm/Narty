@@ -1,46 +1,19 @@
-// Świerki (gałęzie z teksturą + impostory w oddali) i skały.
+// Świerki (gałęzie z tekstury wyrenderowanej w Blenderze + impostory w oddali) i skały.
 import * as THREE from 'three';
-import { rng, Noise, col, T, Geo, lerp } from './util.js';
+import { rng, T, Geo, lerp } from './util.js';
+import { assets, model } from './assets.js';
 import { shared } from './terrain.js';
 
-function boughTexture() {
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'), r = rng(77);
-  g.clearRect(0, 0, S, S); g.lineCap = 'round';
-  // v = 0 u nasady gałęzi (dół), v = 1 na końcu (góra)
-  const needle = (x, y, a, l, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); };
-  const greens = ['#16281f', '#1d3527', '#264430', '#2f5239', '#122019'];
-  const twig = (x, y, a, len) => {
-    const n = Math.floor(len / 3);
-    for (let i = 0; i < n; i++) {
-      const t = i / n, px = x + Math.cos(a) * len * t, py = y + Math.sin(a) * len * t, l = 15 * (1 - t * 0.55);
-      for (const s of [-1, 1]) needle(px, py, a + s * (0.75 + r() * 0.35), l * (0.7 + r() * 0.5), r.pick(greens), 2.6);
-    }
-  };
-  for (let i = 0; i < 15; i++) {
-    const t = i / 15, y = S - 6 - t * (S - 40), len = (1 - Math.pow(t, 1.4) * 0.85) * 108 * (0.4 + 0.6 * Math.min(1, t * 5 + 0.35));
-    twig(S / 2, y, -Math.PI / 2 - 0.95 + r() * 0.12, len); twig(S / 2, y, -Math.PI / 2 + 0.95 - r() * 0.12, len);
-  }
-  twig(S / 2, S - 4, -Math.PI / 2, S - 26);
-  // czapy śniegu tylko tam, gdzie są igły
-  g.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 330; i++) {
-    const t = r(), y = S - t * S, sp = (1 - t * 0.8) * 100, x = S / 2 + (r() - 0.5) * 2 * sp, R = 4 + r() * 13;
-    const q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, 'rgba(240,246,255,.95)'); q.addColorStop(0.65, 'rgba(226,236,250,.7)'); q.addColorStop(1, 'rgba(220,232,248,0)');
-    g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
-
 /** Świerk o wysokości 1: piętra zwisających gałęzi. */
-function firGeometry(seed, slim, tiers, per, segs) {
+function firGeometry(seed, slim, tiers, per, outer) {
   const r = rng(seed), P = [], N = [], U = [], C = [], I = [];
   for (let k = 0; k < tiers; k++) {
-    const t = k / (tiers - 1), y = lerp(0.13, 0.93, Math.pow(t, 0.92)), R = slim * (Math.pow(1 - t, 0.82) * 0.94 + 0.06), n = Math.max(4, Math.round(per * (1 - t * 0.45)));
+    const t = k / (tiers - 1), y = lerp(0.13, 0.955, Math.pow(t, 0.92)), R = slim * (Math.pow(1 - t, 0.82) * 0.965 + 0.035), n = Math.max(4, Math.round(per * (1 - t * 0.45)));
     const ph = r() * 6.28, sh = lerp(0.62, 1, t);
-    for (let i = 0; i < n; i++) {
-      const a = ph + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.35, l = R * (0.84 + r() * 0.3), w = Math.max(l * 0.98, 0.05), dx = Math.cos(a), dz = Math.sin(a), droop = l * (0.32 + r() * 0.26), y0 = y + 0.035 + (r() - 0.5) * 0.02;
+    // przy pniu wisi drugi, niemal pionowy wieniec gałązek: zasłania środek drzewa
+    const inner = Math.max(4, Math.round(n * 0.62)), all = n + inner;
+    for (let i = 0; i < all; i++) {
+      const inn = i >= n, a = ph + (inn ? ((i - n + 0.5) / inner) * Math.PI * 2 : (i / n) * Math.PI * 2 + (r() - 0.5) * 0.35), l = R * (inn ? 0.42 + r() * 0.12 : 0.84 + r() * 0.3), w = Math.max(inn ? R * 0.95 : l * 1.06, 0.014), va = r() < 0.5 ? 0 : 0.5, dx = Math.cos(a), dz = Math.sin(a), droop = inn ? 0.03 + 0.045 * (1 - t) + R * 0.45 : l * (0.42 + r() * 0.3), y0 = y + 0.035 + (r() - 0.5) * 0.02, segs = inn ? 1 : outer;
       const b = P.length / 3;
       for (let s = 0; s <= segs; s++) {
         const v = s / segs, rr = l * v, yy = y0 - droop * v * v - 0.012 * v;
@@ -48,7 +21,7 @@ function firGeometry(seed, slim, tiers, per, segs) {
           const ww = w * 0.5;
           P.push(dx * rr - dz * e * ww, yy - Math.abs(e) * 0.018 * (1 - v), dz * rr + dx * e * ww);
           const nx = dx * 0.75 - dz * e * 0.35, ny = 0.75, nz = dz * 0.75 + dx * e * 0.35, L = Math.hypot(nx, ny, nz); N.push(nx / L, ny / L, nz / L);
-          U.push(e * 0.5 + 0.5, v); const q = sh * lerp(0.5, 1.16, v); C.push(q, q, q);
+          U.push(va + 0.004 + (e * 0.5 + 0.5) * 0.492, 0.995 - v * 0.985); const q = sh * lerp(0.42, 1.12, v) * (inn ? 0.62 : 1); C.push(q, q, q);
         }
       }
       for (let s = 0; s < segs; s++) { const q = b + s * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
@@ -59,7 +32,7 @@ function firGeometry(seed, slim, tiers, per, segs) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
   return g;
 }
-const trunkGeometry = () => new Geo().cyl(0.006, 0.02, 0.96, 0, 0.46, 0, 0x2b211b, { seg: 6 }).add(new THREE.ConeGeometry(0.085, 0.72, 7), { m: T(0, 0.52, 0), color: 0x0e1a14 }).build();
+const trunkGeometry = () => new Geo().cyl(0.006, 0.02, 0.96, 0, 0.46, 0, 0x2b211b, { seg: 6 }).add(new THREE.ConeGeometry(0.03, 0.74, 6), { m: T(0, 0.52, 0), color: 0x14201a }).build();
 
 /** Wyłącza odwracanie normalnych na tylnych ścianach liści i dodaje kołysanie na wietrze. */
 function foliage(mat, sway) {
@@ -81,18 +54,18 @@ function foliage(mat, sway) {
 
 export class Forest {
   constructor(renderer, quality) {
-    const tex = boughTexture(), hi = quality !== 'low';
-    this.kinds = [firGeometry(3, 0.235, hi ? 12 : 9, 8, hi ? 3 : 2), firGeometry(9, 0.3, hi ? 11 : 8, 9, hi ? 3 : 2), firGeometry(21, 0.18, hi ? 13 : 9, 7, hi ? 3 : 2)];
+    const tex = assets.tex.bough, hi = quality !== 'low';
+    this.kinds = [firGeometry(3, 0.225, hi ? 17 : 11, 8, hi ? 3 : 2), firGeometry(9, 0.285, hi ? 15 : 10, 9, hi ? 3 : 2), firGeometry(21, 0.17, hi ? 18 : 11, 7, hi ? 3 : 2)];
     this.trunk = trunkGeometry();
-    this.mat = foliage(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }), true);
-    this.trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.mat = foliage(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.38, side: THREE.DoubleSide, vertexColors: true }), true);
+    this.trunkMat = foliage(new THREE.MeshLambertMaterial({ vertexColors: true }), false);
     this.makeImpostors(renderer, tex);
     this.nearDist = quality === 'low' ? 45 : quality === 'medium' ? 75 : quality === 'high' ? 110 : 160;
     this.chunks = []; this.group = new THREE.Group();
   }
   /** Renderuje świerki do tekstury, której używają drzewa w oddali. */
   makeImpostors(renderer, tex) {
-    const W = 256, H = 384, n = this.kinds.length;
+    const W = 320, H = 512, n = this.kinds.length;
     const rt = new THREE.WebGLRenderTarget(W * n, H, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, n, 1.0, 0, -5, 5);
     const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }), tm = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -143,20 +116,18 @@ export class Forest {
 }
 const _v = new THREE.Vector3();
 
-/** Trzy warianty zaśnieżonych skał. */
-export function rockGeometries() {
-  return [1, 2, 3].map((s) => {
-    const g = new THREE.IcosahedronGeometry(1, 4), N = new Noise(s * 31), p = g.attributes.position, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).normalize();
-      const f = 0.72 + 0.42 * N.ridged(v.x * 1.1 + s + v.z, v.y * 1.3 + v.z * 0.7, 4) + 0.12 * N.get(v.x * 4 + v.z * 3, v.y * 4);
-      const q = Math.round((Math.atan2(v.z, v.x) + v.y) * 2.2) / 2.2, k = 1 + 0.1 * Math.sin(q * 9);
-      v.multiplyScalar(f * k); v.y *= 0.82; p.setXYZ(i, v.x, v.y, v.z);
-    }
-    g.computeVertexNormals();
-    // Icosahedron nie ma indeksu: normalne są płaskie, co daje kanciastą skałę
-    const c1 = col('#3b3a40'), c2 = col('#6b665f'), out = new Geo();
-    out.add(g, { color: (x, y, z) => c1.clone().lerp(c2, 0.5 + 0.5 * N.get(x * 3 + z * 2, y * 5)), snow: 0.62 });
-    return out.build();
-  });
+let rockMat = null;
+/** Skały z fotogrametrii (CC0) z czapą śniegu układaną według prawdziwej normalnej. */
+export function rockMaterial() {
+  if (rockMat) return rockMat; const m = (rockMat = new THREE.MeshStandardMaterial({ map: assets.tex.boulder, normalMap: assets.tex.boulderN, roughness: 0.92 }));
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uSnowT = { value: assets.tex.snow };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP; varying vec3 vRN;').replace('#include <fog_vertex>', '#include <fog_vertex>\nmat4 rm = modelMatrix;\n#ifdef USE_INSTANCING\nrm = rm * instanceMatrix;\n#endif\nvRP = (rm * vec4(position, 1.0)).xyz; vRN = mat3(rm) * normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uSnowT; varying vec3 vRP; varying vec3 vRN;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec3 wN = inverseTransformDirection(normal, viewMatrix), sT = texture2D(uSnowT, vRP.xz * 0.5).rgb; float cap = smoothstep(0.50, 0.74, wN.y * 0.6 + normalize(vRN).y * 0.5 + (sT.b - 0.5) * 0.25);
+        diffuseColor.rgb = mix(diffuseColor.rgb * 0.85, vec3(0.88, 0.915, 0.965) * (0.86 + 0.24 * sT.b), cap); normal = normalize(mix(normal, normalize(vNormal), cap * 0.75));`);
+  };
+  m.customProgramCacheKey = () => 'rock'; return m;
 }
+export const rockGeometries = () => [0, 1, 2].map((i) => model(`rock${i}`)[0].geometry);
