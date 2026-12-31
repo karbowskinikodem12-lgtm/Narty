@@ -215,7 +215,7 @@ export class Game {
       const sp = P.speed, seat = P.seat, hs = Math.hypot(P.vel.x, P.vel.z), K = this.input.look, o = this.orb, M = CAMERAS[S.camera] || CAMERAS.chase, D = (k, v, r) => { T[k] = snap ? v : damp(T[k], v, r, dt); };
       // obrót kamery palcem, myszą (PPM) albo prawą gałką; sam wraca za narciarza
       if (K && (K.x || K.y || K.held)) { o.y -= K.x * 0.0052; o.p = clamp(o.p + K.y * 0.0035, -0.45, 0.75); o.t = 1.1; } else if ((o.t -= dt) < 0 && !seat) { o.y = damp(wrapPi(o.y), 0, 2.6, dt); o.p = damp(o.p, 0, 2.6, dt); } if (snap) o.y = o.p = 0;
-      const head = seat ? P.yaw + 2.45 : hs > 3 && !P.crashed ? Math.atan2(-P.vel.x, -P.vel.z) : P.crashed ? this.camYaw : P.yaw; this.camYaw = snap ? head : this.camYaw + wrapPi(head - this.camYaw) * (1 - Math.exp(-(P.air ? 1.8 : seat ? 1.6 : 4.8) * dt));
+      const head = seat ? P.yaw + 2.45 : hs > 3 && !P.crashed ? Math.atan2(-P.vel.x, -P.vel.z) : P.crashed ? this.camYaw : P.yaw; this.camYaw = snap ? head : this.camYaw + wrapPi(head - this.camYaw) * (1 - Math.exp(-(P.air ? 1.8 : seat ? 1.6 : 6.8) * dt));
       const sl = seat ? 0 : -this.world.course.slope(-P.pos.z) * 0.78; D('sl', sl, 2.5); D('air', P.air ? sat(P.airT * 1.6) : 0, P.air ? 5 : 2.2);
       D('d', (seat ? 4.6 : M[1]) * S.camDist + sp * 0.018 + T.air * 0.35, 4.5); D('h', (seat ? 1.9 : M[2]) * S.camHeight + T.air * 0.5, 4.5); D('fp', S.camera === 'fpp' && !P.crashed && !seat && P.getup <= 0 ? 1 : 0, 6); if (S.camera !== 'fpp' && T.fp < 0.02) T.fp = 0; if (S.camera === 'fpp' && T.fp > 0.985) T.fp = 1;
       const yaw = this.camYaw + o.y, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + sat(sp / 38) * 11 - this.punch * 5;

@@ -101,6 +101,8 @@ export class Player {
     const R = this.rider, B = R.B, air = R.lastAir || 0, vn = Math.max(0, -R.vn); if (!this.told || air < 0.18) { this.trickLive = false; return; } this.landT = 0; _a.set(R.g0.nx, R.g0.ny, R.g0.nz);
     const tilt = Math.acos(clamp(R.air3.u.dot(_a), -1, 1)), off = Math.abs(Math.atan2(R.vs, Math.abs(R.vf))), T = this.describe(false, R.dir !== this.dir0); this.cb.land?.(vn, false);
     this.pend = { T, t: 0, err: 0, air, tilt, off: R.sp > 3 ? off : 0, vn, sw: this.dir0 < 0, dist: Math.hypot(B.com.x - this.x0, B.com.z - this.z0), peak: this.peak, pop: this.popped, side: R.air3.u.dot(R.s), flip: this.flip }; this.trickLive = false;
+    // ciało niemal równolegle do śniegu: z tego nie da się już wstać na narty
+    if (tilt > 1 && air > 0.35 && !R.limp) { R.lost = Math.abs(R.air3.u.dot(R.s)) > 0.6 ? 'side' : R.air3.u.dot(R.f) > 0 ? 'front' : 'back'; R.fall(); }
   }
   settle() {
     const p = this.pend, T = p.T, k = this.rider.k; this.pend = null; const wob = Math.max(smooth(0.3, 0.8, p.tilt), smooth(0.35, 0.95, p.off), smooth(10.5, 17, p.vn / k.stab) * 0.85, smooth(0.3, 0.8, p.err)), perfect = wob < 0.08; this.cb.air?.(p.air, p.dist, p.peak);

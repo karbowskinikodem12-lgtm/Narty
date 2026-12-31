@@ -3,50 +3,50 @@
 // Kurort Kleinalp: jeden teren, trzy trasy (route) i działający wyciąg.
 const ALP = { resort: true, len: 1280, width: 20, steep: 16.5, vary: 3, curves: [[15, 560], [5, 230]], valley: 0.55, open: 0, trees: 1.35, rocks: 0.9, hills: 0.75, drops: 0, seed: 23, hour: 10.6, weather: 'alpine', unlock: { level: 1, stars: 0 }, npc: 14, huts: 0, alps: [1076.68, 1003.81, 167.474, 2575] };
 export const TRAILS = [
-  { ...ALP, id: 'alp1', route: 0, name: 'Gipfelpiste', diff: 'Czerwona', color: '#d81f2a', ramps: 6, parkRamps: 12, bigness: 0.45, desc: 'Główny stok alpejskiego kurortu Kleinalp. Szeroka, równo wyratrakowana trasa spod szczytu prosto do drewnianej restauracji.', gold: { race: 68.5, slalom: 82.5, trick: 5500 } },
-  { ...ALP, id: 'alp2', route: 1, name: 'Waldweg', diff: 'Niebieska', color: '#1769d2', ramps: 5, parkRamps: 10, bigness: 0.2, desc: 'Węższa boczna trasa wijąca się między ośnieżonymi świerkami. Łagodne garby i małe hopy.', gold: { race: 72.5, slalom: 89.5, trick: 4000 } },
-  { ...ALP, id: 'alp3', route: 2, name: 'Felsentor', diff: 'Czarna', color: '#15181f', ramps: 5, parkRamps: 10, bigness: 0.6, desc: 'Boczna trasa przez skalną bramę. Progi terenowe, strome ścianki i głazy tuż przy krawędzi.', gold: { race: 72.5, slalom: 90, trick: 4500 } },
+  { ...ALP, id: 'alp1', route: 0, name: 'Gipfelpiste', diff: 'Czerwona', color: '#d81f2a', ramps: 6, parkRamps: 12, bigness: 0.45, desc: 'Główny stok alpejskiego kurortu Kleinalp. Szeroka, równo wyratrakowana trasa spod szczytu prosto do drewnianej restauracji.', gold: { race: 68.5, slalom: 82.5, trick: 6500 } },
+  { ...ALP, id: 'alp2', route: 1, name: 'Waldweg', diff: 'Niebieska', color: '#1769d2', ramps: 5, parkRamps: 10, bigness: 0.2, desc: 'Węższa boczna trasa wijąca się między ośnieżonymi świerkami. Łagodne garby i małe hopy.', gold: { race: 72.5, slalom: 89.5, trick: 7000 } },
+  { ...ALP, id: 'alp3', route: 2, name: 'Felsentor', diff: 'Czarna', color: '#15181f', ramps: 5, parkRamps: 10, bigness: 0.6, desc: 'Boczna trasa przez skalną bramę. Progi terenowe, strome ścianki i głazy tuż przy krawędzi.', gold: { race: 72.5, slalom: 90, trick: 8500 } },
   {
     id: 'dolina', alps: [1446.4, 762.4, 233.8, 1908], name: 'Słoneczna Dolina', diff: 'Zielona', color: '#1f9d55', seed: 11, len: 1500, width: 21, steep: 13, vary: 3.5,
     curves: [[20, 520], [7, 210]], valley: 0.8, open: 0, trees: 0.8, rocks: 0.25, hills: 0.8, drops: 0, ramps: 5, parkRamps: 12, bigness: 0.25,
     huts: 3, hour: 10.5, weather: 'clear', unlock: { level: 1, stars: 0 }, npc: 12,
     desc: 'Szeroki, łagodny stok ze wspaniałą panoramą. Idealny na pierwsze skręty.',
-    gold: { race: 84.5, slalom: 115, trick: 7500 },
+    gold: { race: 84.5, slalom: 115, trick: 9000 },
   },
   {
     id: 'las', alps: [1460, 634.2, 243.4, 1856], name: 'Leśny Zjazd', diff: 'Niebieska', color: '#1769d2', seed: 47, len: 1750, width: 16, steep: 15, vary: 4.5,
     curves: [[27, 430], [9, 190]], valley: 0.95, open: 0, trees: 1.5, rocks: 0.3, hills: 1, drops: 1, ramps: 6, parkRamps: 12, bigness: 0.4,
     huts: 2, hour: 9, weather: 'snow', unlock: { level: 3, stars: 3 }, npc: 9,
     desc: 'Kręta trasa w gęstym, zasypanym lesie. Drzewa stoją blisko, więc patrz daleko.',
-    gold: { race: 98, slalom: 127.5, trick: 8000 },
+    gold: { race: 95, slalom: 127.5, trick: 9000 },
   },
   {
     id: 'park', alps: [1370.7, 840.4, 42.4, 1747], name: 'Snowpark Arena', diff: 'Niebieska', color: '#1769d2', seed: 83, len: 1450, width: 25, steep: 15.5, vary: 2.5,
     curves: [[14, 600]], valley: 0.7, open: 0, trees: 0.6, rocks: 0.15, hills: 0.7, drops: 0, ramps: 14, parkRamps: 20, bigness: 0.7,
     huts: 2, hour: 16.1, weather: 'clear', unlock: { level: 5, stars: 7 }, npc: 8,
     desc: 'Skocznie, boxy i wielkie hopy w świetle zachodzącego słońca. Królestwo trików.',
-    gold: { race: 78, slalom: 98, trick: 6500 },
+    gold: { race: 78, slalom: 98, trick: 10000 },
   },
   {
     id: 'lodowiec', alps: [1020.3, 1029.5, 171.6, 2704], fall: 950, name: 'Lodowiec Tytan', diff: 'Czerwona', color: '#d81f2a', seed: 129, len: 2100, width: 19, steep: 18, vary: 5.5,
     curves: [[34, 560], [8, 230]], valley: 1.0, open: 1, trees: 0.12, rocks: 1.5, hills: 1.5, drops: 3, ramps: 8, parkRamps: 13, bigness: 0.65,
     huts: 1, hour: 12.5, weather: 'cloudy', unlock: { level: 8, stars: 12 }, npc: 7,
     desc: 'Ponad granicą lasu. Skały, wiatr i strome ścianki, a po prawej otwarta przepaść.',
-    gold: { race: 101.5, slalom: 120, trick: 7000 },
+    gold: { race: 101.5, slalom: 120, trick: 9500 },
   },
   {
     id: 'noc', alps: [1292.4, 808.4, 215, 2827], name: 'Nocna Zorza', diff: 'Czerwona', color: '#d81f2a', seed: 211, len: 1900, width: 17, steep: 18.5, vary: 5,
     curves: [[30, 470], [9, 205]], valley: 0.9, open: -1, trees: 1.0, rocks: 0.4, hills: 1, drops: 2, ramps: 9, parkRamps: 14, bigness: 0.6,
     huts: 3, hour: 21.5, weather: 'clear', unlock: { level: 11, stars: 18 }, npc: 6,
     desc: 'Szybki zjazd w blasku reflektorów pod zieloną zorzą polarną.',
-    gold: { race: 105, slalom: 121.5, trick: 8000 },
+    gold: { race: 104, slalom: 121, trick: 9000 },
   },
   {
     id: 'orla', alps: [1460.4, 658.3, 319.9, 1997], fall: 1250, name: 'Orla Grań', diff: 'Czarna', color: '#15181f', seed: 307, len: 2400, width: 15, steep: 22, vary: 7,
     curves: [[36, 510], [10, 200]], valley: 1.1, open: 1, trees: 0.35, rocks: 1.9, hills: 1.7, drops: 6, ramps: 9, parkRamps: 14, bigness: 0.9,
     huts: 1, hour: 15.6, weather: 'clear', unlock: { level: 14, stars: 25 }, npc: 4,
     desc: 'Najtrudniejsza trasa w kurorcie. Uskoki, wąskie gardła i prędkości ponad 130 km/h.',
-    gold: { race: 121.5, slalom: 143, trick: 6000 },
+    gold: { race: 121.5, slalom: 143, trick: 7000 },
   },
 ];
 /** Trick Park: osobna mapa treningowa podzielona na strefy, bez zegara i bez mety. */

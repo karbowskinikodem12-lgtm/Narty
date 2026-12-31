@@ -26,10 +26,10 @@ function slalom(P, c, G, d, v, i, skill) {
   const D = clamp(v * 0.7, 6, 16), e = wrapPi(Math.atan2(X(d + D) - P.pos.x, D) - Math.atan2(P.vel.x, -P.vel.z)); i.lx = clamp((((2 * Math.sin(e)) / D) * 0.85 + cur(d + v * 0.45) * 0.35) * v * v * 0.115 + e * 0.3, -1, 1); i.vm = vm;
   if (v > vm) { const k = clamp((v - vm) * 0.3, 0.2, 1); if (Math.abs(i.lx) < 0.15) i.ly = -k; else { i.ly = -Math.min(0.75, 0.35 + k * 0.4); i.lx = Math.sign(i.lx) * Math.min(1, Math.abs(i.lx) * 1.5); } } else if (v < 7) i.ly = 1; return i;
 }
-/** Lot: trzyma wychylenie tułowia, dopóki brakuje obrotu, a potem puszcza gałki i czeka na śnieg. */
+/** Lot: trzyma gałkę, dopóki do celu zostaje więcej, niż ciało dokręci samo, a potem puszcza i pozwala się wyrównać do lądowania. */
 export function stunt(R, P, i, f, s, g) {
-  const t = R.land.time, nf = Math.abs(f) * TAU, ns = Math.abs(s) * Math.PI, pred = Math.abs(P.flip) + Math.abs(P.flipV) * t, ps = Math.abs(P.spin) + Math.abs(P.spinV) * t; const go = t > 0.55;
-  if (go && f && pred < nf - 0.5) { i.ry = -Math.sign(f); i.crouch = 1; } if (go && s && ps < ns - 0.4) { i.rx = Math.sign(s); i.crouch = 1; } if (g && t > 0.4 && P.airT > 0.15) Object.assign(i, g);
+  const t = R.land.time, nf = Math.abs(f) * TAU, ns = Math.abs(s) * Math.PI, c = 0.24, go = t > 0.45;
+  if (go && f && Math.abs(P.flip) + Math.abs(P.flipV) * c < nf - 2.2) i.ry = -Math.sign(f); if (go && s && Math.abs(P.spin) + Math.abs(P.spinV) * c < ns - (f ? 0.9 : 1.1)) i.rx = Math.sign(s); if ((i.ry && Math.abs(f) > 1) || (i.rx && Math.abs(s) > 3)) i.crouch = 1; if (g && t > 0.4 && P.airT > 0.15) Object.assign(i, g);
 }
 /** Symuluje cały przejazd bez rysowania i zwraca wynik. */
 export async function simulate(game, cfg, opt = {}) {
