@@ -13,7 +13,7 @@ Trójwymiarowa gra narciarska w przeglądarce, na komputer i telefon. HTML, CSS,
 
 ## Jak uruchomić
 
-**Najprościej:** pobierz plik [`dist/peakline.html`](dist/peakline.html) (ok. 21 MB) i kliknij go dwukrotnie. Cała gra jest w tym jednym pliku.
+**Najprościej:** pobierz plik [`dist/peakline.html`](dist/peakline.html) (ok. 26 MB) i kliknij go dwukrotnie. Cała gra jest w tym jednym pliku.
 
 **Wersja źródłowa** używa modułów ES, więc potrzebuje lokalnego serwera:
 
@@ -29,25 +29,35 @@ Wymagania: przeglądarka z WebGL 2 (aktualny Chrome, Edge, Firefox lub Safari). 
 
 ## Sterowanie
 
-Wszystko robi jeden analogowy joystick. Na telefonie to gałka na ekranie, na komputerze WASD, strzałki albo mysz z wciśniętym lewym przyciskiem, na padzie lewa gałka.
+Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga tułowiem. Nie ma przycisków trików. Obroty i salta biorą się z zamachu tułowia przy wybiciu, a w locie decyduje pęd ciała.
 
-| Joystick | Na śniegu | W powietrzu |
-|---|---|---|
-| od siebie | pozycja zjazdowa, szybciej | Frontflip |
-| do siebie | hamowanie | Backflip |
-| w bok | skręt | obrót 180, 360, 540… w tę stronę |
-| po skosie | skręt z przyspieszeniem lub hamowaniem | salto połączone z obrotem |
-| środek | jazda prosto | rotacja się zatrzymuje, narciarz ustawia się do lądowania |
-
-Mocniejsze wychylenie to szybszy obrót.
-
-| Przycisk | Klawisz | Na śniegu | W powietrzu |
+| | Telefon | Klawiatura i mysz | Pad |
 |---|---|---|---|
-| SKOK | Spacja | wybicie (najlepiej tuż przy krawędzi skoczni) | przytrzymany: chwyt |
+| nogi i narty | lewa gałka | `W` `A` `S` `D` | lewa gałka |
+| tułów | prawa gałka | strzałki albo przeciąganie myszą | prawa gałka |
+| przysiad, potem wybicie | dotknij prawej gałki, potem puść | `Spacja`: przytrzymaj, potem puść | `RT` lub `A` |
+| ręce (chwyty, jazda na jednej narcie) | `L` i `P` | `Q` i `E` | `LB` i `RB` |
 
-Chwyt zależy od kierunku joysticka w chwili wciśnięcia: do siebie Tail, od siebie Nose, w prawo Japan, w lewo Safety, po skosie do siebie Indy, środek Mute. Po skosie od siebie: w lewo Spread Eagle, w prawo Crossed Skis.
+| Ruch | Na śniegu | W powietrzu |
+|---|---|---|
+| nogi w bok | skręt z pochylenia i docisku krawędzi | wybiera miejsce chwytu, bez rąk Spread Eagle i Crossed Skis |
+| nogi do siebie | pług, a razem z wychyleniem w bok hamowanie w poprzek | chwyt Tail |
+| nogi od siebie | odpychanie kijkami | chwyt Nose |
+| tułów w tył lub w przód | odciążenie dziobów lub piętek | Backflip lub Frontflip |
+| tułów w bok | skręt tułowia przed obrotem | 180, 360, 540, 720, 1080 |
 
-`C` zmienia kamerę (5 widoków), `R` to restart, `T` cofa przed strefę w Trick Parku, `Esc` to pauza. Kamerę obraca drugi palec, prawy przycisk myszy albo prawa gałka pada. Martwą strefę, czułość, rozmiar i stronę joysticka ustawisz w **SETTINGS**.
+Skulone ciało kręci się szybciej, a wyprostowane wolniej. Około pół sekundy przed śniegiem puść gałki i ustaw narty wzdłuż jazdy.
+
+`C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `Esc` to pauza. Martwą strefę, czułość, rozmiar i stronę gałek oraz asystę równowagi ustawisz w **SETTINGS**.
+
+## Fizyka
+
+- **Ciało:** 13 brył z masą i bezwładnością (tułów, głowa, ręce, nogi, buty z nartami) połączonych stawami z ograniczeniami w silniku [Rapier](https://rapier.rs). Mięśnie to momenty sił w stawach, więc postać ugina się, traci równowagę i upada zależnie od sytuacji.
+- **Narty:** każda osobno liczy docisk, ugięcie, zagłębienie w śniegu, krawędź i poślizg w wielu punktach na długości. Z tego wynikają carving, ześlizg, pług i jazda na jednej narcie.
+- **Lot i lądowanie:** po wybiciu działa zachowanie momentu pędu. Lądowanie ocenia położenie ciała, kierunek nart i siłę uderzenia.
+- **Asysta równowagi:** ograniczone siły pomagają ustać i domknąć obrót. Można ją wyłączyć, wtedy jazda jest dużo trudniejsza.
+- **Ubranie:** kurtka i spodnie to siatka cząstek z bezwładnością, grawitacją i wiatrem. Osobno kołyszą się pompon i włosy.
+- **Krok:** stały, niezależny od liczby klatek, z interpolacją obrazu.
 
 ## Co jest w grze
 
@@ -67,9 +77,13 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 |---|---|
 | `src/main.js`, `src/assets.js` | start, pętla, wczytywanie modeli i tekstur |
 | `src/game.js` | przebieg przejazdu, zasady trybów, kamera, wyciąg, nagrody |
-| `src/player.js` | fizyka, skoki, triki, lądowanie, upadki |
-| `src/input.js` | joystick, klawiatura, mysz, pad |
-| `src/skier.js` | animacje narciarza (szkielet, IK) |
+| `src/phys/body.js` | ciało: bryły, stawy, mięśnie, ręce na narcie |
+| `src/phys/snow.js` | kontakt nart i ciała ze śniegiem |
+| `src/phys/rider.js` | sterowanie ciałem: równowaga, skręt, wybicie, lot |
+| `src/player.js` | rozpoznawanie trików, ocena lądowania, upadki |
+| `src/cloth.js` | fizyka ubrania, włosów i pompona |
+| `src/input.js` | dwie gałki, klawiatura, mysz, pad |
+| `src/skier.js` | model narciarza nałożony na ciało z fizyki |
 | `src/terrain.js`, `src/world.js` | trasy, teren, śnieg, góry, układ kurortu |
 | `src/props.js`, `src/flora.js` | wyciąg, budynki, skocznie, tablice, drzewa, skały |
 | `src/sky.js`, `src/effects.js` | niebo, pogoda, cząsteczki, ślady, obróbka obrazu |
@@ -86,7 +100,7 @@ Skrypty w `tools/blender/` (Python z modułem `bpy`) uruchamia się w ich folder
 
 ## Źródła i licencje
 
-- [Three.js](https://threejs.org): MIT, czcionka Barlow Condensed: OFL. Licencje są w `vendor/` i `fonts/`.
+- [Three.js](https://threejs.org): MIT, [Rapier](https://rapier.rs): Apache 2.0, czcionka Barlow Condensed: OFL. Licencje są w `vendor/` i `fonts/`.
 - Baza sylwetki narciarza: Human Base Meshes, Blender Studio (CC0). Strój, sprzęt, szkielet i budynki powstały na potrzeby gry.
 - Tekstury śniegu, skał i drewna oraz model świerka, z którego wypalono gałęzie: [Poly Haven](https://polyhaven.com) i [ambientCG](https://ambientcg.com) (CC0).
 - Kształt gór w tle: dane wysokościowe [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, AWS Open Data) dla okolic Zermatt. Zawierają między innymi dane EU-DEM, wyprodukowane z użyciem danych i informacji Copernicus finansowanych przez Unię Europejską, oraz SRTM i GMTED2010 dzięki uprzejmości U.S. Geological Survey.
