@@ -8,12 +8,12 @@ const BASE = -0.047; // ślizg narty poniżej początku układu buta
 // [z (− przód), połowa szerokości, podgięcie dziobu/piętki, sztywność zginania N/m]
 const ST = [[-0.88, 0.05, 0.03, 5200], [-0.64, 0.052, 0, 12000], [-0.38, 0.045, 0, 40000], [-0.12, 0.042, 0, 1e6], [0.14, 0.042, 0, 1e6], [0.4, 0.045, 0, 36000], [0.64, 0.051, 0.002, 11000]], NS = ST.length;
 /** Zerwanie krawędzi: im szybciej jedzie narta, tym większy poślizg boczny wytrzymuje rowek w śniegu. */
-export const SNOW = { b0: 0, b1: 0 };
+export const SNOW = { v0: 1.2, v1: 3.8, a0: 0.13, a1: 0.32, kin: 0.66, r0: 2.4, r1: 0.08, r2: 0.028 };
 export const TIP = ST[0][0], TAIL = ST[NS - 1][0];
 const V = () => new THREE.Vector3(), X = V(), Y = V(), Z = V(), c = V(), r = V(), v = V(), n = V(), t = V(), l = V(), F = V(), T = V(), f = V(), f0 = V(), _t = V();
 
 /** Promień łuku (m) narty postawionej pionowo na krawędzi: im szybciej, tym słabiej zdąży się wygiąć. */
-export const turnRadius = (sp) => 2.4 + sp * 0.08 + sp * sp * 0.036;
+export const turnRadius = (sp) => SNOW.r0 + sp * SNOW.r1 + sp * sp * SNOW.r2;
 
 export class Ski {
   constructor(i) { this.i = i; this.slipS = new Float64Array(NS); this.bend = new Float64Array(NS); this.g = Array.from({ length: NS }, () => ({})); this.load = 0; this.loadS = 0; this.edge = 0; this.lat = 0; this.vLat = 0; this.vLong = 0; this.cop = 0; this.n = V(); this.F = V(); this.wall = 0; this.sink = 0; this.alt = 0; this.box = null; this.front = 0; this.rear = 0; }
@@ -37,7 +37,7 @@ export class Ski {
       const edge = Math.min(1, Math.abs(tilt)), psi = clamp((tilt / R) * -z, -0.35, 0.35); f0.copy(Z).negate().addScaledVector(n, Z.dot(n)).normalize(); _t.crossVectors(n, f0); t.copy(f0).multiplyScalar(Math.cos(psi)).addScaledVector(_t, Math.sin(psi)); l.crossVectors(t, n);
       const vl = v.dot(t), vs = v.dot(l), al = Math.abs(vl), as = Math.abs(vs);
       // przyczepność boczna: płaska narta się ześlizguje, postawiona na krawędzi trzyma, a zerwana hamuje
-      const box1 = g.ramp?.box, bite = smooth(0.02, 0.3, edge), peak = box1 ? 0.05 : (lerp(0.16, 2.8, bite) * k.grip * (1 - 0.35 * pow) + 0.35 * pow), kin = box1 ? 0.05 : lerp(0.12, 0.66, smooth(0.02, 0.5, edge)) + 0.3 * pow, mu = lerp(peak, kin, Math.max(smooth(1.2 + SNOW.b0 * al, 3.8 + SNOW.b1 * al, as), smooth(0.13, 0.32, as / (al + 0.8))));
+      const box1 = g.ramp?.box, bite = smooth(0.02, 0.3, edge), peak = box1 ? 0.05 : (lerp(0.16, 2.8, bite) * k.grip * (1 - 0.35 * pow) + 0.35 * pow), kin = box1 ? 0.05 : lerp(0.12, SNOW.kin, smooth(0.02, 0.5, edge)) + 0.3 * pow, mu = lerp(peak, kin, Math.max(smooth(SNOW.v0, SNOW.v1, as), smooth(SNOW.a0, SNOW.a1, as / (al + 0.8))));
       const gr = 1 + 0.28 * clamp((z / 0.6) * clamp(vl, -1, 1), -1, 1); let y = this.slipS[s]; y += (vs - (al * y) / 0.9) * DT; let S = -gr * (9000 * y + 70 * vs); const lim = mu * N * gr; if (Math.abs(S) > lim) { S = Math.sign(S) * lim; y = clamp(-(S / gr + 70 * vs) / 9000, -0.05, 0.05); } this.slipS[s] = y;
       // poślizg wzdłuż narty: tarcie ślizgu i opór rozgarnianego puchu
       const D = -(Math.min(1, al * 6) * Math.sign(vl) * (box1 ? 0.045 : k.glide) * N + pow * (3.2 + 18 * Math.max(0, gap)) * vl * 0.42);

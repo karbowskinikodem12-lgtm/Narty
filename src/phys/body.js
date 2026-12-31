@@ -20,7 +20,7 @@ const HULL = [[0, 0.06, 0.15, [0, 0, 0]], [1, 0.12, 0.17, [0, 0.05, 0]], [2, 0.0
 /** Siła mięśni: [sztywność Nm/rad, tłumienie Nms/rad, największy moment Nm]. */
 export const MUSCLE = { waist: [1500, 95, 520], neck: [70, 5, 45], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 1100], ankle: [1300, 40, 520] };
 
-const X3 = (a) => ({ x: a[0], y: a[1], z: a[2] }), I4 = { x: 0, y: 0, z: 0, w: 1 }, AX = [3, 4, 5];
+const X3 = (a) => ({ x: a[0], y: a[1], z: a[2] }), I4 = { x: 0, y: 0, z: 0, w: 1 }, AX = [3, 4, 5], ALL = [1, 1, 1];
 let ready = null;
 export const initPhysics = () => (ready ||= RAPIER.init());
 
@@ -42,11 +42,11 @@ export class Body {
   /** Napięcie mięśni: 1 to pełna kontrola, blisko 0 to bezwładne ciało. */
   setTone(k, legs = k) { this.tone = k; for (const J of this.all) { const t = J.m === MUSCLE.hip || J.m === MUSCLE.knee ? legs : k, [s, d, f] = J.m; J.s = s * t; J.d = d * Math.max(0.06, Math.sqrt(t)) * (t < 0.3 ? 0.5 : 1); J.f = f * Math.max(0.05, t); if (J.ball) for (const x of AX) { J.j.setMotorMaxForce(x, J.f); J.j.configureMotor(x, 0, 0, J.s, J.d); } else J.j.setMotorMaxForce(J.f); J.wv = null; } }
   /** Cel mięśnia kulistego: obrót względem bryły nadrzędnej. */
-  aim(J, q, ff = true) {
-    J.j.setFrameX1(q); if (!ff) return;
+  aim(J, q, ff = true, soft = 1) {
+    J.j.setFrameX1(q); const K = J.kx || ALL; if (Math.abs(soft - (J.k ?? 1)) > 0.03 || (soft === 1 && J.k < 1)) { J.k = soft; for (let i = 0; i < 3; i++) { const u = 1 - (1 - soft) * K[i]; J.j.configureMotor(AX[i], 0, J.wv?.[i] ?? 0, J.s * u, J.d * u); } } if (!ff) return;
     // mięsień nadąża za ruchem: zna też prędkość, z jaką zmienia się cel, więc tłumienie go nie hamuje
     const p = J.pq || (J.pq = new THREE.Quaternion().copy(q)), w = J.w || (J.w = [0, 0, 0]); _q.copy(p).invert().multiply(q); p.copy(q); const s = (_q.w < 0 ? -2 : 2) * HZ; const d = [_q.x * s, _q.y * s, _q.z * s];
-    for (let i = 0; i < 3; i++) { const v = w[i] + (clamp(d[i], -14, 14) - w[i]) * 0.35; if (Math.abs(v - (J.wv?.[i] ?? 0)) > 0.04) { (J.wv ||= [0, 0, 0])[i] = v; J.j.configureMotor(AX[i], 0, v, J.s, J.d); } w[i] = v; }
+    for (let i = 0; i < 3; i++) { const v = w[i] + (clamp(d[i], -14, 14) - w[i]) * 0.35; if (Math.abs(v - (J.wv?.[i] ?? 0)) > 0.04) { (J.wv ||= [0, 0, 0])[i] = v; const u = 1 - (1 - (J.k ?? 1)) * K[i]; J.j.configureMotor(AX[i], 0, v, J.s * u, J.d * u); } w[i] = v; }
   }
   /** Cel zawiasu (kolano, łokieć) w radianach. */
   bend(J, a) { const v = (J.w = (J.w || 0) + (clamp((a - (J.pa ?? a)) * HZ, -14, 14) - (J.w || 0)) * 0.35); J.pa = a; J.j.configureMotor(a, v, J.s, J.d); }
