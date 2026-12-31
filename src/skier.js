@@ -5,7 +5,7 @@ import { shared } from './terrain.js';
 import { itemById, SKIN_TONES, HAIR_COLORS, BODY } from './data.js';
 import { envTexture } from './sky.js';
 import { assets } from './assets.js';
-import { Cloth, CLOTH_GLSL, buildCage, clothAttribute, clothUniforms } from './cloth.js';
+import { Cloth, Cords, hemAt, CLOTH_GLSL, buildCage, clothAttribute, clothUniforms } from './cloth.js';
 
 const NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'skiL', 'skiR', 'poleL', 'poleR'];
 export const BONE = Object.fromEntries(NAMES.map((n, i) => [n, i]));
@@ -18,7 +18,7 @@ let PARTS = null, INV = null, ENV = null;
 function parts() {
   if (PARTS) return PARTS; const g = assets.glb.skier, J = g.parser.json; PARTS = new Map(); g.scene.updateMatrixWorld(true);
   g.scene.traverse((o) => { if (!o.isMesh) return; const a = g.parser.associations.get(o), d = J.meshes[a.meshes]; PARTS.set(d.name, { geo: o.geometry, region: d.extras.region }); if (!INV) INV = o.skeleton.boneInverses.map((m) => m.clone()); });
-  for (const l of ['', '@1']) wear(l); return PARTS;
+  for (const l of ['', '@1']) { wear(l); hinge(l); } return PARTS;
 }
 /** Plecak i szelki leżą na kurtce: przejmują jej wagi kości, więc idą za plecami, a nie za jedną kością. */
 function wear(l) {
@@ -31,6 +31,17 @@ function wear(l) {
       const q = [...W].map((w, k) => [w, k]).sort((u, v) => v[0] - u[0]).slice(0, 4), s = q.reduce((u, v) => u + v[0], 0); if (!s) { si[i * 4] = 2; sw[i * 4] = 255; continue; } let left = 255; for (let c = 3; c >= 0; c--) { const w = c ? Math.round((q[c][0] / s) * 255) : left; si[i * 4 + c] = q[c][1]; sw[i * 4 + c] = w; left -= w; }
     }
     PARTS.set(n + l, { ...part, si, sw, near });
+  }
+}
+/**
+ * But narciarski ma zawias w kostce: dolna skorupa jest wpięta w wiązanie i idzie z nartą, a cholewka obejmuje łydkę i pochyla się razem z nią.
+ * Pomiędzy nimi skorupa ugina się płynnie, więc noga nigdy nie wychodzi z buta.
+ */
+function hinge(l) {
+  for (const n of ['boot.shell', 'boot.cuff', 'boot.strap', 'boot.buckle']) for (const e of [0, 1]) {
+    const k = n + 'LR'[e] + l, part = PARTS.get(k); if (!part) continue; const p = part.geo.attributes.position, m = p.count, si = new Uint8Array(m * 4), sw = new Uint8Array(m * 4);
+    for (let i = 0; i < m; i++) { const w = Math.round(smooth(0.085, 0.2, p.getY(i)) * 255); si[i * 4] = 13 + e; si[i * 4 + 1] = 15 + e; sw[i * 4] = w; sw[i * 4 + 1] = 255 - w; }
+    PARTS.set(k, { ...part, si, sw });
   }
 }
 /** Skleja wybrane części w jedną siatkę, dzięki czemu cała postać to jedno wywołanie rysowania. */
@@ -53,7 +64,7 @@ function merge(list, cloth) {
 // ---------------------------------------------------------------- MATERIAŁ
 function skierMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1) });
-  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4() }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() }, ...clothUniforms() });
+  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() }, ...clothUniforms() });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild; uniform vec4 uBend;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
@@ -100,8 +111,8 @@ function skierMaterial() {
 
 export class Skier {
   /** @param cfg {skis, helmets, suits, goggles, look} – identyfikatory z profilu lub gotowe kolory. */
-  constructor(cfg, { ghost = false, lod = 0, cloth = false } = {}) {
-    parts(); this.soft = cloth; this.ghost = ghost; this.lod = lod; this.root = new THREE.Group(); this.root.updateMatrixWorld = function (f) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = COM; this.rig.position.y = -COM;
+  constructor(cfg, { ghost = false, lod = 0, cloth = false, cords = true } = {}) {
+    parts(); this.soft = cloth; this.trim = cords; this.view = { dist: 0, floor: null, lo: false }; this.ghost = ghost; this.lod = lod; this.root = new THREE.Group(); this.root.updateMatrixWorld = function (f) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = COM; this.rig.position.y = -COM;
     this.bones = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; this.rig.add(b); return b; }); this.skeleton = new THREE.Skeleton(this.bones, INV.map((m) => m.clone())); this.mat = skierMaterial();
     if (ghost) Object.assign(this.mat, { transparent: true, opacity: 0.32, depthWrite: false, emissive: col('#2aa8ff'), emissiveIntensity: 0.5 });
     this.s = { lean: 0, steer: 0, tuck: 0, brake: 0, air: 0, comp: 0, pre: 0, spread: 0, grab: 0, hock: 0, hs: 1, push: 0, crash: 0, limp: 0, tuckAir: 0, look: 0, twist: 0, flipDir: 0, cheer: 0, wob: 0, wd: 1, reach: 0, getup: 0, sit: 0, take: 0, cross: 0, ball: 0 }; this.phase = Math.random() * 6; this.t = Math.random() * 10; this.grabKind = 'mute';
@@ -120,12 +131,18 @@ export class Skier {
       if (n.startsWith('beanie')) return kind === 'beanie'; if (n.startsWith('race')) return kind === 'race'; if (n === 'helmet.shell') return kind !== 'beanie' && kind !== 'race'; if (n.startsWith('helmet')) return kind !== 'beanie' && !(kind === 'race' && n === 'helmet.shell'); if (n.startsWith('brim')) return kind === 'brim'; if (n.startsWith('mohawk')) return kind === 'mohawk'; return true;
     };
     const L = []; for (const [n, p] of parts()) { const l = n.endsWith('@1'), b = l ? n.slice(0, -2) : n; if (l === !!this.lod && want(b)) L.push(p); }
-    const soft = this.soft && !su.tight; this.cloth?.dispose(); this.cloth = soft ? new Cloth(buildCage(PARTS.get('jacket').geo, PARTS.get('pants').geo), u, INV) : null; if (!soft) u.uCl.value = 0;
+    const soft = this.soft && !su.tight; this.cloth?.dispose(); this.cloth = soft ? new Cloth(buildCage(PARTS.get('jacket').geo, PARTS.get('pants').geo, ['L', 'R'].flatMap((e) => ['boot.shell', 'boot.cuff', 'boot.strap', 'boot.buckle'].map((n) => PARTS.get(n + e).geo))), u, INV, this.trim ? this.cords(su, gear || A) : null) : null; if (this.cloth?.cords) this.root.add(this.cloth.cords.mesh); if (!soft) u.uCl.value = 0;
     const m = (this.mesh = new THREE.SkinnedMesh(merge(L, soft), this.mat)); m.bind(this.skeleton, _I); m.castShadow = !this.ghost; m.receiveShadow = !this.ghost; m.frustumCulled = false; this.rig.add(m); this.meshes = [m];
   }
-  /** Ubranie goni ciało: krok symulacji tkaniny po ustawieniu kości. */
+  /** Luźne elementy stroju: ściągacze kurtki, końcówki pasków plecaka i karnet przy kieszeni. */
+  cords(su, c) {
+    const dark = col('#14171e'), L = []; for (const s of [-1, 1]) L.push({ at: [s * 0.2, 0.835, 0], bone: 0, hem: hemAt(s * 0.19), out: [s, 0, -0.2], len: 0.115, w: [0.011, 0.011, 0.011, 0.011, 0.022], c, drag: 0.4 });
+    if (su.pack) for (const s of [-1, 1]) L.push({ at: [s * 0.137, 1.13, 0.2], bone: 2, out: [s, 0, 0.1], len: 0.21, w: [0.02, 0.02, 0.02, 0.02, 0.02, 0.02], c, drag: 0.5, pad: 0.02 });
+    L.push({ at: [-0.19, 0.89, -0.08], bone: 0, hem: hemAt(-0.19) - 16, out: [-1, 0, -0.35], len: 0.125, w: [0.008, 0.008, 0.052, 0.052, 0.052], c: dark, c2: col('#f4f6fa'), drag: 0.3 }); return new Cords(L, INV);
+  }
+  /** Ubranie goni ciało: krok symulacji tkaniny po ustawieniu kości. `dist`: odległość kamery, `floor`: śnieg pod leżącym narciarzem. */
   drape(dt) {
-    const C = this.cloth; if (!C) return; const r = this.root, p = this.pivot; _q.multiplyQuaternions(r.quaternion, p.quaternion); _v.copy(this.rig.position).applyQuaternion(p.quaternion).add(p.position).applyQuaternion(r.quaternion).add(r.position); C.step(dt, this.bones, _q, _v, _t1.set(shared.uWind.value * 5, 0, shared.uWind.value * 2));
+    const C = this.cloth; if (!C) return; const r = this.root, p = this.pivot; _q.multiplyQuaternions(r.quaternion, p.quaternion); _v.copy(this.rig.position).applyQuaternion(p.quaternion).add(p.position).applyQuaternion(r.quaternion).add(r.position); C.step(dt, this.bones, _q, _v, _t1.set(shared.uWind.value * 5, 0, shared.uWind.value * 2), this.view);
   }
   setLight(l) { this.mat.envMapIntensity = 0.62 * l; }
 

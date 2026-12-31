@@ -122,6 +122,7 @@ export class Game {
       if (this.count <= 0) { this.state = 'ride'; this.input.enabled = true; if (FREE(m)) this.ui.count(''); }
     }
     const go = this.state !== 'countdown' || FREE(m); P.update(dt, go ? inp : { hold: 1, rx: inp.rx, ry: inp.ry, crouch: inp.crouch });
+    this.skier.view.dist = this.camera.position.distanceTo(P.pos) * (this.camera.fov / 60); this.skier.view.lo = this.quality === 'low';
     this.crowd.update(dt, this.state === 'countdown' ? -1 : r.t + (r.over ? r.endT : 0), -P.pos.z, this.camera.position, this.spray, go); this.bump();
     const d = -P.pos.z; if (this.state === 'countdown') { this.ui.hud(this); return; }
     if (!r.over) {

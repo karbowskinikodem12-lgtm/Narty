@@ -168,7 +168,7 @@ export class Player {
     }
     const R = this.rider, B = R.B, k = clamp(this.acc / DT, 0, 1), { P, Q } = this; for (let i = 0; i < NP; i++) { P[i].lerpVectors(B.pp[i], B.p[i], k); Q[i].slerpQuaternions(B.pq[i], B.q[i], k); }
     if (this.getup > 0 && this.blend) { const t = smooth(0, 1, 1 - this.getup / GETUP); for (let i = 0; i < NP; i++) Q[i].copy(_q.copy(this.from.q[i]).slerp(Q[i], smooth(0, 1, clamp(t * 1.25 - (i > 6 ? 0 : 0.2), 0, 1)))); P[0].lerpVectors(this.from.p, P[0], t); placeParts(P, Q); }
-    const [L, D] = R.ski; sk.phys(dt, P, Q, { at: this.pos, s: R.s, n: R.n, f: R.f, air: R.air, limp: this.crashed || !!R.rise, crouch: R.crouch * (1 - R.ext), push: R.push, ph: Math.sin(R.pushP), bend: [L.front, L.rear, D.front, D.rear] });
+    const [L, D] = R.ski, F = sk.view; if (F) { F.floor = this.crashed || R.rise ? (this.floor ||= { p: new THREE.Vector3(), n: new THREE.Vector3() }) : null; if (F.floor) { const g = this.world.ground(P[0].x, P[0].z, this.gF ||= {}); F.floor.p.set(P[0].x, g.h, P[0].z); F.floor.n.set(g.nx, g.ny, g.nz); } } sk.phys(dt, P, Q, { at: this.pos, s: R.s, n: R.n, f: R.f, air: R.air, limp: this.crashed || !!R.rise, crouch: R.crouch * (1 - R.ext), push: R.push, ph: Math.sin(R.pushP), bend: [L.front, L.rear, D.front, D.rear] });
   }
 }
 const UP = new THREE.Vector3(0, 1, 0), _q = Qn();
