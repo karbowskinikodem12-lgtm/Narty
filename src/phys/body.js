@@ -15,12 +15,13 @@ const MASS = [
   [5.2, [0, 0.05, 0], [0.62, 0.63, 0.034]], [5.2, [0, 0.05, 0], [0.62, 0.63, 0.034]],
 ];
 export const TOTAL = MASS.reduce((a, m) => a + m[0], 0);
-// kto z kim się zderza: przeszkody, tułów, każda noga i każda narta osobno (narta nie zderza się z własną golenią, bo trzyma ją but)
-const OBS = 2, SKI = [4, 8], LEG = [16, 32], TRUNK = 64, THIGH = [128, 256], grp = (own, hit) => ((own << 16) | hit) >>> 0, T_ = grp(1 | TRUNK, OBS | SKI[0] | SKI[1]), G_ = (e, th) => grp(1 | LEG[e] | (th ? THIGH[e] : 0), OBS | SKI[1 - e] | LEG[1 - e] | (th ? SKI[e] : 0)), A_ = grp(1, OBS), S_ = (e) => grp(SKI[e], SKI[1 - e] | LEG[1 - e] | THIGH[e] | TRUNK);
+// kto z kim się zderza: przeszkody, tułów, każda noga, ręka i narta osobno (narta nie zderza się z własną golenią, bo trzyma ją but);
+// ręce i uda opierają się o szczuplejszy rdzeń tułowia, bo tuż przy stawie część ciała zawsze dotyka sąsiedniej
+const OBS = 2, SKI = [4, 8], LEG = [16, 32], TRUNK = 64, THIGH = [128, 256], ARM = [512, 1024], CORE = 2048, PELV = 4096, ARMS = 512 | 1024, LEGS = 16 | 32, grp = (own, hit) => ((own << 16) | hit) >>> 0, T_ = grp(1 | TRUNK, OBS | SKI[0] | SKI[1]), G_ = (e, th) => grp(1 | LEG[e] | (th ? THIGH[e] : 0), OBS | SKI[1 - e] | LEG[1 - e] | (th ? SKI[e] : 0) | CORE | ARMS), A_ = (e, up) => grp(ARM[e] | (up ? 0 : 1), (up ? 0 : OBS | ARM[1 - e]) | CORE | PELV | LEGS), C_ = grp(CORE, LEGS | ARMS), P_ = grp(PELV, ARMS), S_ = (e) => grp(SKI[e], SKI[1 - e] | LEG[1 - e] | THIGH[e] | TRUNK);
 // kapsuły ciała: [część, połowa długości, promień, środek, grupy]
-const HULL = [[0, 0.06, 0.15, [0, 0, 0], T_], [1, 0.12, 0.17, [0, 0.05, 0], T_], [2, 0.02, 0.14, [0, 0.04, 0], T_], [7, 0.15, 0.075, [0, -0.21, 0], G_(0, 1)], [8, 0.15, 0.075, [0, -0.21, 0], G_(1, 1)], [9, 0.12, 0.06, [0, -0.18, 0], G_(0)], [10, 0.12, 0.06, [0, -0.18, 0], G_(1)], [5, 0.08, 0.05, [0, -0.13, 0], A_], [6, 0.08, 0.05, [0, -0.13, 0], A_]];
+const HULL = [[0, 0.06, 0.15, [0, 0, 0], T_], [1, 0.12, 0.17, [0, 0.05, 0], T_], [2, 0.02, 0.14, [0, 0.04, 0], T_], [7, 0.15, 0.075, [0, -0.21, 0], G_(0, 1)], [8, 0.15, 0.075, [0, -0.21, 0], G_(1, 1)], [9, 0.12, 0.06, [0, -0.18, 0], G_(0)], [10, 0.12, 0.06, [0, -0.18, 0], G_(1)], [5, 0.09, 0.045, [0, -0.14, 0], A_(0)], [6, 0.09, 0.045, [0, -0.14, 0], A_(1)], [3, 0.08, 0.042, [0, -0.21, 0], A_(0, 1)], [4, 0.08, 0.042, [0, -0.21, 0], A_(1, 1)], [1, 0.08, 0.125, [0, 0.035, 0], C_], [2, 0.03, 0.105, [0, 0.055, 0], C_], [0, 0.04, 0.13, [0, 0.01, 0], P_]];
 /** Siła mięśni: [sztywność Nm/rad, tłumienie Nms/rad, największy moment Nm]. */
-export const MUSCLE = { waist: [1500, 95, 520], neck: [70, 5, 45], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 2400], ankle: [1300, 40, 520] };
+export const MUSCLE = { waist: [1500, 95, 520], neck: [240, 17, 120], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 2400], ankle: [1300, 40, 520] };
 
 /**
  * Zakres ruchu w stawach (stopnie): zgięcie, skręt i odchylenie w bok [od, do]; wartości dla lewej strony, prawa jest odbiciem.
@@ -82,7 +83,22 @@ export class Body {
   keep() { for (let i = 0; i < NP; i++) { this.pp[i].copy(this.p[i]); this.pq[i].copy(this.q[i]); } }
   force(i, F, at) { const O = this.O; at ? this.b[i].applyImpulseAtPoint({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, { x: at.x - O.x, y: at.y - O.y, z: at.z - O.z }, true) : this.b[i].applyImpulse({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, true); }
   torque(i, T, k = 1) { const s = DT * k; this.b[i].applyTorqueImpulse({ x: T.x * s, y: T.y * s, z: T.z * s }, true); }
-  step() { this.w.step(); this.keep(); this.read(); if (Math.abs(this.p[0].x - this.O.x) + Math.abs(this.p[0].z - this.O.z) + Math.abs(this.p[0].y - this.O.y) > 90) this.shift(); }
+  /**
+   * Więzadła barku: ręka nie sięga dalej za plecy ani nie skręca się poza zakres, jaki ma człowiek.
+   * To moment siły między klatką a ramieniem (akcja i reakcja), działa także podczas upadku.
+   */
+  slings() {
+    for (const e of [0, 1]) {
+      const c = this.q[1], a = this.q[3 + e], s = e ? 1 : -1, r = _q.copy(c).invert().multiply(a), d = _a.set(0, -1, 0).applyQuaternion(r), T = _b.set(0, 0, 0); let on = false;
+      // w tył: przy opuszczonej ręce około 55°, przy podniesionej w bok lub w górę dużo mniej
+      const zm = 0.8 - 0.4 * clamp((d.y + 0.95) / 0.9, 0, 1), back = d.z - zm; if (back > 0) { T.set(-d.y, d.x, 0).normalize().multiplyScalar(90 * back); on = true; }
+      const over = -d.x * s - 0.82; if (over > 0) { _c.set(0, d.z * s, -d.y * s).normalize(); T.addScaledVector(_c, 90 * over); on = true; }
+      // skręt ramienia wokół własnej osi względem naturalnego ustawienia łokcia
+      if (d.y < 0.9) { _q2.setFromUnitVectors(_dn, d).invert().multiply(r); let t = 2 * Math.atan2(_q2.y, _q2.w); t -= Math.PI * 2 * Math.round((t - Math.PI) / (Math.PI * 2)) + Math.PI; const m = Math.abs(t) - 1.5; if (m > 0) { T.addScaledVector(d, Math.sign(t) * Math.min(m, 1.2) * 16 * Math.min(1, (0.9 - d.y) * 5)); on = true; } }
+      if (!on) continue; T.applyQuaternion(c); _c.subVectors(this.o[3 + e], this.o[1]); T.addScaledVector(_c, -0.9); this.torque(3 + e, T); this.torque(1, T, -1);
+    }
+  }
+  step() { this.slings(); this.w.step(); this.keep(); this.read(); if (Math.abs(this.p[0].x - this.O.x) + Math.abs(this.p[0].z - this.O.z) + Math.abs(this.p[0].y - this.O.y) > 90) this.shift(); }
   shift() { const d = { x: Math.round(this.p[0].x - this.O.x), y: Math.round(this.p[0].y - this.O.y), z: Math.round(this.p[0].z - this.O.z) }; this.O.x += d.x; this.O.y += d.y; this.O.z += d.z; for (const b of this.b) { const t = b.translation(); b.setTranslation({ x: t.x - d.x, y: t.y - d.y, z: t.z - d.z }, true); } this.clearObs(); }
 
   /** Przeszkody w zasięgu ręki stają się prawdziwymi, nieruchomymi bryłami. */
@@ -103,4 +119,4 @@ export function placeParts(p, q) {
   back(at(p[1].copy(p[0]), 0, DIM.waistP), 1, DIM.waistC); back(at(p[2].copy(p[1]), 1, DIM.neckC), 2, DIM.neckH);
   for (const e of [0, 1]) { const s = e ? 1 : -1; at(p[3 + e].copy(p[1]), 1, DIM.shoulder, s); at(p[5 + e].copy(p[3 + e]), 3 + e, [0, -DIM.arm, 0]); at(p[7 + e].copy(p[0]), 0, DIM.hip, s); at(p[9 + e].copy(p[7 + e]), 7 + e, [0, -DIM.thigh, 0]); back(at(p[11 + e].copy(p[9 + e]), 9 + e, [0, -DIM.shin, 0]), 11 + e, DIM.ankle); }
 }
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _seen = new Set();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _dn = new THREE.Vector3(0, -1, 0), _seen = new Set();

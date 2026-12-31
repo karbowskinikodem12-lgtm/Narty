@@ -15,7 +15,7 @@ const LOST = { side: 'Utrata równowagi!', front: 'Przez dzioby!', back: 'Na ple
 export class Player {
   constructor(world, skier, cb) {
     this.world = world; this.skier = skier; this.cb = cb; this.pos = V(); this.vel = V(); this.up = new THREE.Vector3(0, 1, 0); this.g = {}; this.assist = 0.67; this.sens = 1; this.trickSens = 1; this.cheer = 0;
-    this.rider = new Rider(world); this.off = V(); this.s0 = V(); this.rootQ = Qn(); this.P = Array.from({ length: NP }, V); this.Q = Array.from({ length: NP }, Qn); this.from = { p: V(), q: Array.from({ length: NP }, Qn) }; this.setSkis('s0'); this.spawn(0, 0);
+    this.rider = new Rider(world); this.off = V(); this.s0 = V(); this.rootQ = Qn(); this.P = Array.from({ length: NP }, V); this.Q = Array.from({ length: NP }, Qn); this.setSkis('s0'); this.spawn(0, 0);
   }
   /** Cechy nart ze sklepu zmieniają prawdziwe parametry: opór, poślizg, krawędź, promień łuku, siłę wybicia i stabilność. */
   setSkis(id) {
@@ -29,13 +29,13 @@ export class Player {
   }
   /** Czyści stan gry (triki, kombinacja, upadek) bez dotykania ciała. */
   clear(speed, yaw) {
-    Object.assign(this, { air: false, airT: 0, crashed: false, crashT: 0, getup: 0, safeT: 0, landT: 9, combo: 1, comboT: 0, chain: null, last: [], flip: 0, spin: 0, flipV: 0, spinV: 0, segs: [], f0: 0, sp0: 0, grabs: {}, grabbing: null, peak: 0, trickLive: false, told: false, pend: null, grind: 0, blend: false, slideR: null, u0: 0, u1: 0, seat: false, still: false, finished: false, unsteady: 0, near: new Map(), side: 1, steer: 0, edge: 0, slip: 0, brakeK: 0, push: 0, speed, yaw });
+    Object.assign(this, { air: false, airT: 0, crashed: false, crashT: 0, getup: 0, safeT: 0, landT: 9, combo: 1, comboT: 0, chain: null, last: [], flip: 0, spin: 0, flipV: 0, spinV: 0, segs: [], f0: 0, sp0: 0, grabs: {}, grabbing: null, peak: 0, trickLive: false, told: false, pend: null, grind: 0, slideR: null, u0: 0, u1: 0, seat: false, still: false, finished: false, unsteady: 0, near: new Map(), side: 1, steer: 0, edge: 0, slip: 0, brakeK: 0, push: 0, speed, yaw });
   }
   get kmh() { return this.speed * 3.6; }
 
   update(dt, inp) {
     dt = Math.min(dt, 0.06); const R = this.rider; R.assist = +this.assist || 0; R.sens = this.sens; R.trick = this.trickSens; R.cheer = this.finished && this.speed < 3 ? this.cheer || 0 : 0;
-    this.safeT -= dt; this.landT += dt; this.getup = R.rise ? GETUP : this.blend ? Math.max(0, this.getup - dt) : 0; this.unsteady = Math.max(0, this.unsteady - dt);
+    this.safeT -= dt; this.landT += dt; this.getup = R.rise ? GETUP : 0; this.unsteady = Math.max(0, this.unsteady - dt);
     if (this.chain && !this.air && !this.crashed && !this.pend && this.grind <= 0 && (this.comboT -= dt) <= 0) this.bank();
     const i = this.orders(inp); this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 18) { this.acc -= DT; R.step(i); if (!Number.isFinite(R.B.com.x + R.sp)) { this.spawn(clamp(-this.pos.z, 2, this.world.course.len), 0); break; } this.after(DT, inp); } if (n > 18) this.acc = 0;
     this.sync(dt); this.present(dt);
@@ -43,7 +43,7 @@ export class Player {
   /** Za metą narciarz sam hamuje w poprzek stoku, a tuż po podniesieniu się nie reaguje jeszcze na pełne wychylenia. */
   orders(inp) {
     if (this.finished) { const f = this.speed > 5; if (!f) return { ly: -1, hold: this.speed < 2.5 }; if (Math.abs(this.rider.hock) < 0.1) this.side = this.g.o > 0 ? -1 : 1; return { lx: this.side, ly: -1 }; }
-    if (this.rider.rise || (this.blend && this.getup > 0.35)) return { hold: inp.hold }; return inp;
+    if (this.rider.rise) return { hold: inp.hold }; return inp;
   }
 
   // ---------------------------------------------------------------- PO KAŻDYM KROKU SYMULACJI
@@ -140,14 +140,17 @@ export class Player {
     if (this.crashed) return; const R = this.rider, sp = R.B.cv.length(), air = this.pend?.air || (this.air ? this.airT : 0); if (!R.limp) { R.lost = 'hit'; R.fall(); } if (air) this.cb.air?.(air, 0, 0);
     const C = this.chain, lost = C ? Math.round((C.pot * this.combo) / 10) * 10 : 0; Object.assign(this, { crashed: true, crashT: 0, air: false, airT: 0, grind: 0, pend: null, unsteady: 0, trickLive: false, chain: null, combo: 1, comboT: 0, last: [], flipV: 0, spinV: 0 }); this.cb.crash?.(why, sp, lost);
   }
-  /** `force`: ostatnia deska ratunku, gdy narciarz jest zaklinowany i sam nie wstał. */
+  /** Narciarz wstaje tam, gdzie leży. `force`: ostatnia deska ratunku, gdy jest zaklinowany i sam nie wstał; dopiero wtedy gra odstawia go na trasę. */
   recover(force = false) {
-    const B = this.rider.B, c = this.world.course.closest(B.com.x, -B.com.z), len = this.world.course.len, d = clamp(-B.com.z, 4, len + 100), w = c.half(d), was = this.crashed || !!this.rider.rise; let x = B.com.x, z = B.com.z;
-    const off = (d < len + 10 && Math.abs(x - c.x(d)) > w * 0.75 + 4) || this.world.near(x, z).some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 2.5); if (off) { x = c.x(d) + clamp(x - c.x(d), -w * 0.75, w * 0.75); z = -d; }
-    const yaw = c.yaw(d), sp = off ? 0 : clamp(-B.cv.x * Math.sin(yaw) - B.cv.z * Math.cos(yaw), 0, 4), keep = { near: this.near, cheer: this.cheer };
-    if (was && !off && !force) { this.clear(sp, yaw); Object.assign(this, keep, { safeT: 3, getup: GETUP }); this.rider.getUp(yaw); return this.cb.recover?.(false); } // wstaje sam, w symulacji
-    const side = this.off.clone(); if (force) { this.from.p.copy(B.p[0]); for (let i = 0; i < NP; i++) this.from.q[i].copy(B.q[i]); }
-    this.place(x, z, yaw, sp); Object.assign(this, keep, { safeT: 1.8, getup: force && !off ? GETUP : 0, blend: !!force && !off }); if (!off) this.off.copy(side); if (!force) this.cb.recover?.(off);
+    const B = this.rider.B, c = this.world.course.closest(B.com.x, -B.com.z), d = clamp(-B.com.z, 4, this.world.course.len + 100), w = c.half(d), was = this.crashed || !!this.rider.rise, x = B.com.x, z = B.com.z, yaw = this.clearWay(x, z, c.yaw(d)), sp = clamp(-B.cv.x * Math.sin(yaw) - B.cv.z * Math.cos(yaw), 0, 4), keep = { near: this.near, cheer: this.cheer };
+    if (was && !force) { this.clear(sp, yaw); Object.assign(this, keep, { safeT: 3, getup: GETUP }); this.rider.getUp(yaw); return this.cb.recover?.(false); } // wstaje sam, w symulacji
+    const gx = this.world.near(x, z).some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 1.2) || Math.abs(x - c.x(d)) > w ? c.x(d) + clamp(x - c.x(d), -w * 0.75, w * 0.75) : x; this.place(gx, z, yaw, 0); Object.assign(this, keep, { safeT: 1.8 }); this.cb.recover?.(true);
+  }
+  /** Kierunek wstawania: wzdłuż trasy, a gdy tuż przed nartami stoi drzewo albo słupek, najbliższy wolny w bok. */
+  clearWay(x, z, yaw) {
+    const L = this.world.near(x, z).filter((q) => Math.hypot(q.x - x, q.z - z) < q.r + 5); if (!L.length) return yaw;
+    for (const a of [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35]) { const fx = -Math.sin(yaw + a), fz = -Math.cos(yaw + a); if (!L.some((q) => { const u = (q.x - x) * fx + (q.z - z) * fz; return u > -0.8 && Math.abs((q.x - x) * fz - (q.z - z) * fx) < q.r + 0.75; })) return yaw + a; }
+    return yaw;
   }
   /** Zderzenie z innym narciarzem: zmiana prędkości całego ciała. */
   shove(k, dx, dz) { for (const b of this.rider.B.b) { const v = b.linvel(); b.setLinvel({ x: v.x * k + dx, y: v.y * k, z: v.z * k + dz }, true); } this.rider.B.read(); }
@@ -167,7 +170,6 @@ export class Player {
       return sk.pose(dt, { sit: this.seat ? 1 : 0 }, 0);
     }
     const R = this.rider, B = R.B, k = clamp(this.acc / DT, 0, 1), { P, Q } = this; for (let i = 0; i < NP; i++) { P[i].lerpVectors(B.pp[i], B.p[i], k); Q[i].slerpQuaternions(B.pq[i], B.q[i], k); }
-    if (this.getup > 0 && this.blend) { const t = smooth(0, 1, 1 - this.getup / GETUP); for (let i = 0; i < NP; i++) Q[i].copy(_q.copy(this.from.q[i]).slerp(Q[i], smooth(0, 1, clamp(t * 1.25 - (i > 6 ? 0 : 0.2), 0, 1)))); P[0].lerpVectors(this.from.p, P[0], t); placeParts(P, Q); }
     const [L, D] = R.ski, F = sk.view; if (F) { F.floor = this.crashed || R.rise ? (this.floor ||= { p: new THREE.Vector3(), n: new THREE.Vector3() }) : null; if (F.floor) { const g = this.world.ground(P[0].x, P[0].z, this.gF ||= {}); F.floor.p.set(P[0].x, g.h, P[0].z); F.floor.n.set(g.nx, g.ny, g.nz); } } sk.phys(dt, P, Q, { at: this.pos, s: R.s, n: R.n, f: R.f, air: R.air, limp: this.crashed || !!R.rise, crouch: R.crouch * (1 - R.ext), push: R.push, ph: Math.sin(R.pushP), bend: [L.front, L.rear, D.front, D.rear] });
   }
 }

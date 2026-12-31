@@ -90,7 +90,7 @@ export class Game {
       nearMiss: () => { const r = live(); if (!r) return; r.score += 50; this.ui.pop('Tuż obok drzewa', '+50'); },
       unsteady: () => { if (!menu()) this.ui.pop('Złap równowagę', 'Nie skręcaj ostro', 'warn'); },
       crash: (why, sp, lost) => { this.spray.burst(this.player.pos, 100, 5, 0.75, this.player.g); if (menu()) return; this.audio.crash(); if (profile.d.settings.shake) this.shake = 1; this.view.hurt = 0.5; if (this.run) this.run.crashes++; this.ui.trickLive(null); this.ui.lost(why, lost); },
-      recover: () => { for (const t of this.tracks) t.lift(); },
+      recover: (moved) => { for (const t of this.tracks) t.lift(); if (moved) { this.camSnap = true; this.ui.pop('Powrót na trasę', 'narciarz utknął i nie mógł wstać'); } },
     };
   }
   /** Wyzwania trikowe zalicza dowolny przejazd. */
