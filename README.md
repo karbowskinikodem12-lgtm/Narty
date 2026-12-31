@@ -41,12 +41,12 @@ Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga 
 | Ruch | Na śniegu | W powietrzu |
 |---|---|---|
 | nogi w bok | skręt z pochylenia i docisku krawędzi | skręca narty względem tułowia, a z ręką wybiera miejsce chwytu |
-| nogi do siebie | pług, a razem z wychyleniem w bok hamowanie w poprzek | chwyt Tail |
+| nogi do siebie | pług, z lekkim wychyleniem w bok skręca, z mocnym przechodzi w hamowanie w poprzek | chwyt Tail |
 | nogi od siebie | odpychanie kijkami, a przy większej prędkości pozycja zjazdowa | chwyt Nose |
 | tułów w tył lub w przód | odciążenie dziobów lub piętek | Backflip lub Frontflip |
 | tułów w bok | skręt tułowia przed obrotem | 180, 360, 540, 720, 1080 |
 
-Wychylenie gałki zadaje tempo obrotu, a przysiad jeszcze go przyspiesza. Gdy kończysz trik, puść gałkę: narciarz wyhamuje obrót i ustawi się do lądowania.
+Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progiem, a ciało zabierze obrót ze sobą. Wychylenie i czas trzymania gałki zadają tempo i liczbę obrotów, a przysiad jeszcze je przyspiesza. Gdy kończysz trik, puść gałkę: narciarz wyhamuje obrót i ustawi się do lądowania.
 
 `C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `Esc` to pauza. Martwą strefę, czułość, rozmiar i stronę gałek oraz asystę równowagi ustawisz w **SETTINGS**.
 
@@ -57,9 +57,12 @@ Wychylenie gałki zadaje tempo obrotu, a przysiad jeszcze go przyspiesza. Gdy ko
 - **Połączenie noga, but, narta:** kostki, kolana i biodra mają anatomiczne granice ruchu, a narty zderzają się ze sobą i z ciałem, więc nie obracają się same i nie wchodzą w nogi. Nic nie jest przestawiane na siłę.
 - **Upadek i wstawanie:** po upadku mięśnie wiotczeją, a potem ciało samo się zbiera, prostuje i obraca narty na śnieg, też siłami.
 - **Zmiana krawędzi:** nogi miękną i uginają się pod ciałem, więc narty przechodzą na drugą stronę, nie odrywając się od śniegu.
-- **Lot i lądowanie:** mięśnie rozpędzają i hamują obrót z ograniczoną siłą, a bez asysty działa samo zachowanie momentu pędu. Lądowanie ocenia położenie ciała, kierunek nart i siłę uderzenia.
+- **Wybicie:** nogi prostują się tym mocniej, im głębszy był przysiad, a narty odrywają się od śniegu około 0,14 s po puszczeniu.
+- **Lot i lądowanie:** większość pędu salta powstaje z zamachu na progu, resztę dokładają mięśnie w powietrzu. Mięśnie rozpędzają i hamują obrót z ograniczoną siłą, a bez asysty działa samo zachowanie momentu pędu. Lądowanie ocenia położenie ciała, kierunek nart i siłę uderzenia.
 - **Asysta równowagi:** ograniczone siły pomagają ustać i domknąć obrót. Można ją wyłączyć, wtedy jazda jest dużo trudniejsza.
 - **Ubranie:** tułów, rękawy i nogawki to tkanina z 672 cząstek (Verlet) połączonych więzami rozciągania, ścinania i zginania. Działają na nią pęd powietrza, bezwładność i grawitacja, a zderza się z ciałem, udami, butami i śniegiem. Ściągacze, paski plecaka i karnet to osobne sznurki, kołyszą się też pompon i włosy.
+- **Chwyty:** dłoń sięga do wybranego miejsca na narcie i zaciska się na nim prawdziwym stawem. Pozy mieszczą się w zakresie ruchu buta, kolan i bioder.
+- **Kamera:** ma bezwładność w pionie, więc garby i lądowania nie szarpią obrazem, ale nie opóźnia skrętu.
 - **Szczegółowość ubrań:** im dalej kamera, tym rzadziej liczona jest tkanina, a powyżej 48 m wcale. Inni narciarze mają ją tylko z bliska.
 - **Krok:** stały, niezależny od liczby klatek, z interpolacją obrazu.
 
@@ -96,9 +99,21 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 | `src/audio.js`, `src/save.js` | dźwięk, zapis |
 | `src/data.js` | trasy, sklep, kariera, punktacja: tu zmienisz balans gry |
 | `src/dev.js` | autopilot do testów i strojenia czasów (nie wchodzi do gry) |
+| `test/` | testy fizyki, sterowania i ubrań oraz stanowisko pomiarowe `lab.mjs` |
 | `tools/blender/` | skrypty, którymi powstały modele i tekstury |
 
 Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`.
+
+## Testy
+
+`npm test` (Node 20.6 lub nowszy, bez instalowania czegokolwiek) prowadzi prawdziwego narciarza z gry po stokach testowych i trasach, bez grafiki. Trwa kilkanaście sekund i sprawdza:
+
+- **sterowanie:** strefa martwa, płynność gałki, czas reakcji nart i toru jazdy,
+- **jazdę:** carving, slalom z asystą i bez, obrót w miejscu, pług, hockey stop, garby,
+- **lot:** wybicie, obroty od 180 do 1080, backflip, frontflip, kombinacje, chwyty, ruch nóg, zachowanie momentu pędu,
+- **lądowania:** ugięcie nóg, odbicie, poprawianie małych błędów, upadki po złym ustawieniu,
+- **narty klatka po klatce:** połączenie z butem, wbijanie w śnieg, zderzenia, przeskoki, drgania,
+- **ubrania:** stabilność tkaniny, wiatr, reakcja na nogi i ręce, kontakt z ciałem.
 
 Skrypty w `tools/blender/` (Python z modułem `bpy`) uruchamia się w ich folderze. Pliki źródłowe z Blender Studio, Poly Haven i ambientCG trzeba najpierw pobrać do `dl/`, nie ma ich w repozytorium.
 
