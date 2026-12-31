@@ -163,7 +163,10 @@ export class SnowField {
   attach(T) {
     this.detach(); this.T = T; const { nc, nr } = T, tex = (D) => { const t = new THREE.DataTexture(D, nc, nr, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }, n = nc * nr, A = new Float32Array(n * 4), B = T.gData, C = T.gType;
     for (let i = 0; i < n; i++) { A[i * 4] = T.h[i]; A[i * 4 + 1] = T.nx[i]; A[i * 4 + 2] = T.nz[i]; A[i * 4 + 3] = 1; } this.tex = [tex(A), tex(B), tex(C)];
-    const U0 = { uTA: { value: this.tex[0] }, uTB: { value: this.tex[1] }, uTC: { value: this.tex[2] }, uDs: { value: T.ds }, uK: { value: this.K } }; this.lod = [this.grid(this.K, 420, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 0) } }), this.grid(this.K * 3, 24, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 1) } })]; this.mesh = this.lod[0].mesh; this.key = ''; this.c = null;
+    const U0 = { uTA: { value: this.tex[0] }, uTB: { value: this.tex[1] }, uTC: { value: this.tex[2] }, uDs: { value: T.ds }, uK: { value: this.K } }; this.lod = [this.grid(this.K, 420, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 0) } }), this.grid(this.K * 3, 24, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 1) } }), this.grid(1, 420, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 0) } })]; this.mesh = this.lod[0].mesh;
+    // gładka komórka bez śladów wygląda tak samo z dwóch trójkątów, więc zagęszczamy tylko te z grudami (2) albo odciskiem (1)
+    const M = (this.mark = new Uint8Array(n)); for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) { const i = r * nc + c; if (Math.max(T.ru[i], T.ru[i + 1], T.ru[i + nc], T.ru[i + nc + 1]) > 0.002) M[i] = 2; }
+    this.key = ''; this.c = null;
   }
   /** Siatka K × K na każdą komórkę terenu; `max`: ile komórek naraz. */
   grid(K, max, u) {
@@ -175,10 +178,16 @@ export class SnowField {
   detach() { if (!this.mesh) return; for (const l of this.lod) { l.mesh.removeFromParent(); l.g.dispose(); l.mesh.material.dispose(); } for (const t of this.tex) t.dispose(); this.mesh = null; this.T = null; }
   dispose() { this.detach(); this.rt.dispose(); this.wipe.g.dispose(); this.wipe.m.material.dispose(); this.stamp.g.dispose(); this.stamp.m.material.dispose(); fieldU.uDef.value = null; fieldU.uDefC.value.set(1e6, 1e6, 0, 0); }
   /** Czyści wszystkie ślady (nowy przejazd). */
-  clear() { this.c = null; this.n = 0; }
+  clear() { this.c = null; this.n = 0; this.smooth(); }
+  smooth() { const M = this.mark; if (M) for (let i = 0; i < M.length; i++) M[i] &= 2; }
+  /** Zaznacza komórki, w których odcisk zmienił kształt śniegu. */
+  touch(x0, x1, z0, z1) {
+    const T = this.T, { nc, nr, off, cr, ds } = T, r0 = clamp(Math.floor((-z1 - T.course.d0) / ds), 0, nr - 2), r1 = clamp(Math.floor((-z0 - T.course.d0) / ds), 0, nr - 2);
+    for (let r = r0; r <= r1; r++) { const a = x0 - Math.max(cr[r], cr[r + 1]), b = x1 - Math.min(cr[r], cr[r + 1]); let lo = 0, hi = nc - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (off[m] <= a) lo = m; else hi = m; } for (let c = lo; c < nc - 1 && off[c] <= b; c++) this.mark[r * nc + c] |= 1; }
+  }
   /** Odcisk od punktu A do B (świat x, z): `w` połowa szerokości, `d` głębokość (na końcu `d2`), `g` wysokość odsypu, `gw` jego szerokość, `side` strona, `pack` ubicie, `deb` okruchy, `soft` miękkość brzegu. */
   add(ax, az, bx, bz, w, d, { d2 = d, g = 0, gw = 0.06, side = 0, pack = 1, deb = 0, soft = 0.3 } = {}) {
-    const W = FIELD.W, m = w + gw, ox = Math.floor(((ax + bx) / 2) / W) * W, oz = Math.floor(((az + bz) / 2) / W) * W, x0 = Math.min(ax, bx) - m - ox, x1 = Math.max(ax, bx) + m - ox, z0 = Math.min(az, bz) - m - oz, z1 = Math.max(az, bz) + m - oz, [S, B, C, E] = this.stamp.A;
+    const W = FIELD.W, m = w + gw, ox = Math.floor(((ax + bx) / 2) / W) * W, oz = Math.floor(((az + bz) / 2) / W) * W, x0 = Math.min(ax, bx) - m - ox, x1 = Math.max(ax, bx) + m - ox, z0 = Math.min(az, bz) - m - oz, z1 = Math.max(az, bz) + m - oz, [S, B, C, E] = this.stamp.A, e = 2 * W / this.res; if (this.T) this.touch(x0 + ox - e, x1 + ox + e, z0 + oz - e, z1 + oz + e);
     for (let i = x0 < 0 ? -1 : 0; i <= (x1 > W ? 1 : 0); i++) for (let j = z0 < 0 ? -1 : 0; j <= (z1 > W ? 1 : 0); j++) { if (this.n >= this.max) return false; const k = this.n++, dx = -ox - i * W, dz = -oz - j * W; S.setXYZW(k, ax + dx, az + dz, bx + dx, bz + dz); B.setXYZW(k, w, Math.min(d, FIELD.D), Math.min(g, FIELD.G), pack); C.setXYZW(k, gw, side, deb, soft); E.setX(k, Math.min(d2, FIELD.D)); }
     return true;
   }
@@ -197,14 +206,14 @@ export class SnowField {
   /** Komórki terenu zastąpione gęstą siatką; w zwykłej siatce są w tym czasie wyłączone. */
   cells(x, z) {
     const T = this.T, { nc, nr, off, cr, ds } = T, d = -z, span = (R, px, pd) => { const r0 = clamp(Math.floor((pd - R - T.course.d0) / ds), 0, nr - 2), r1 = clamp(Math.floor((pd + R - T.course.d0) / ds), 0, nr - 2), o = px - cr[(r0 + r1) >> 1]; let c0 = 0, c1 = nc - 2; while (c0 < nc - 2 && off[c0 + 1] < o - R) c0++; while (c1 > c0 && off[c1] > o + R) c1--; return [r0, r1, c0, c1]; };
-    const [A, B] = this.lod, a = span(this.R + 1, x, d), b = span(this.R1, this.at.x, -this.at.z); while ((a[1] - a[0] + 1) * (a[3] - a[2] + 1) > A.max) a[3]--; while ((b[1] - b[0] + 1) * (b[3] - b[2] + 1) > B.max) b[3]--; const key = a + '|' + b; if (key !== this.key) { this.key = key; B.u.uBox.value.set(b[2], b[0], b[3] + 1, b[1] + 1); T.hide(...a); }
+    const B = this.lod[1], A = this.lod[0], a = span(this.R + 1, x, d), b = span(this.R1, this.at.x, -this.at.z); while ((a[1] - a[0] + 1) * (a[3] - a[2] + 1) > A.max) a[3]--; while ((b[1] - b[0] + 1) * (b[3] - b[2] + 1) > B.max) b[3]--; const key = a + '|' + b; if (key !== this.key) { this.key = key; B.u.uBox.value.set(b[2], b[0], b[3] + 1, b[1] + 1); T.hide(...a); }
     this.box = [a, b];
   }
   /** Rysujemy tylko komórki, które widzi kamera; wołane po jej ustawieniu, tuż przed rysowaniem, żeby przy zmianie ujęcia nie było dziury w śniegu. */
   cull(cam) {
-    if (!this.mesh || !this.box) return; const T = this.T, { nc, cr, off, ds } = T, [A, B] = this.lod, [a, b] = this.box; cam.updateMatrixWorld();
-    A.n = B.n = 0; const inB = (r, c) => r >= b[0] && r <= b[1] && c >= b[2] && c <= b[3], F = this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), S = this.sp;
-    for (let r = a[0]; r <= a[1]; r++) for (let c = a[2]; c <= a[3]; c++) { S.center.set((cr[r] + cr[r + 1] + off[c] + off[c + 1]) / 2, T.h[r * nc + c], -T.d(r) - ds / 2); S.radius = 3.6; if (!F.intersectsSphere(S)) continue; const l = inB(r, c) ? B : A, k = l.n++; l.cell.setXYZW(k, cr[r], cr[r + 1], off[c], off[c + 1]); l.row.setXYZ(k, c, r, -T.d(r)); }
+    if (!this.mesh || !this.box) return; const T = this.T, { nc, cr, off, ds } = T, [A, B, C] = this.lod, M = this.mark, [a, b] = this.box; cam.updateMatrixWorld();
+    A.n = B.n = C.n = 0; const inB = (r, c) => r >= b[0] && r <= b[1] && c >= b[2] && c <= b[3], F = this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), S = this.sp;
+    for (let r = a[0]; r <= a[1]; r++) for (let c = a[2]; c <= a[3]; c++) { S.center.set((cr[r] + cr[r + 1] + off[c] + off[c + 1]) / 2, T.h[r * nc + c], -T.d(r) - ds / 2); S.radius = 3.6; if (!F.intersectsSphere(S)) continue; const l = !M[r * nc + c] ? C : inB(r, c) ? B : A, k = l.n++; l.cell.setXYZW(k, cr[r], cr[r + 1], off[c], off[c + 1]); l.row.setXYZ(k, c, r, -T.d(r)); }
     for (const l of this.lod) { for (const t of [l.cell, l.row]) { t.clearUpdateRanges(); t.addUpdateRange(0, l.n * t.itemSize); t.needsUpdate = l.n > 0; } l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; }
   }
 }
