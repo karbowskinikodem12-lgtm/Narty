@@ -272,7 +272,8 @@ export class Terrain {
     let c = this.lut[((oc + this.max) / (this.max * 2) * this.lutN) | 0]; while (c < nc - 2 && off[c + 1] <= oc) c++;
     const u = (oc - off[c]) / (off[c + 1] - off[c]), i = r * nc + c, j = i + nc;
     const a = (1 - u) * (1 - t), b = u * (1 - t), e = (1 - u) * t, f = u * t;
-    out.h = h[i] * a + h[i + 1] * b + h[j] * e + h[j + 1] * f;
+    // wysokość liczona na tych samych trójkątach, które widać: narta styka się dokładnie z rysowanym śniegiem
+    out.h = u + t <= 1 ? h[i] + u * (h[i + 1] - h[i]) + t * (h[j] - h[i]) : h[j + 1] + (1 - u) * (h[j] - h[j + 1]) + (1 - t) * (h[i + 1] - h[j + 1]);
     const N = (A) => A[i] * a + A[i + 1] * b + A[j] * e + A[j + 1] * f;
     const X = N(this.nx), Y = N(this.ny), Z = N(this.nz), L = Math.hypot(X, Y, Z) || 1;
     out.nx = X / L; out.ny = Y / L; out.nz = Z / L; out.o = o; out.d = -z;

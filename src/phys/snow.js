@@ -8,7 +8,7 @@ const BASE = -0.047; // ślizg narty poniżej początku układu buta
 // [z (− przód), połowa szerokości, podgięcie dziobu/piętki, sztywność zginania N/m]
 const ST = [[-0.88, 0.05, 0.03, 5200], [-0.64, 0.052, 0, 12000], [-0.38, 0.045, 0, 40000], [-0.12, 0.042, 0, 1e6], [0.14, 0.042, 0, 1e6], [0.4, 0.045, 0, 36000], [0.64, 0.051, 0.002, 11000]], NS = ST.length;
 /** Zerwanie krawędzi: im szybciej jedzie narta, tym większy poślizg boczny wytrzymuje rowek w śniegu. */
-export const SNOW = { v0: 1.2, v1: 3.8, a0: 0.13, a1: 0.32, kin: 0.66, r0: 2.4, r1: 0.08, r2: 0.028 };
+export const SNOW = { v0: 1.2, v1: 3.8, a0: 0.13, a1: 0.32, kin: 0.66, r0: 2.4, r1: 0.08, r2: 0.028, hd: 0.035, hc: 1, nc: 9000 };
 export const TIP = ST[0][0], TAIL = ST[NS - 1][0];
 const V = () => new THREE.Vector3(), X = V(), Y = V(), Z = V(), c = V(), r = V(), v = V(), n = V(), t = V(), l = V(), F = V(), T = V(), f = V(), f0 = V(), _t = V();
 
@@ -22,22 +22,25 @@ export class Ski {
   /** Siły śniegu działające na nartę w jednym kroku symulacji. `k`: cechy nart, `sp`: prędkość jazdy. */
   apply(B, world, k, sp) {
     const i = this.i, q = B.q[i], p = B.p[i], V0 = B.v[i], W = B.o[i]; X.set(1, 0, 0).applyQuaternion(q); Y.set(0, 1, 0).applyQuaternion(q); Z.set(0, 0, 1).applyQuaternion(q); F.set(0, 0, 0); T.set(0, 0, 0);
-    let load = 0, latF = 0, cop = 0, sv = 0, sl = 0, sink = 0, wall = 0, box = null, e0 = 0; this.n.set(0, 0, 0);
+    let load = 0, latF = 0, cop = 0, sv = 0, sl = 0, sink = 0, wall = 0, box = null, e0 = 0, side = false; this.n.set(0, 0, 0);
     // promień skrętu: narta mocniej dociśnięta i wolniejsza wygina się w ciaśniejszy łuk
     const R = turnRadius(sp) / k.carve;
     for (let s = 0; s < NS; s++) {
       const [z, hw, rock, kb] = ST[s]; c.copy(p).addScaledVector(Z, z).addScaledVector(Y, BASE + rock + this.bend[s]); const g = world.ground(c.x, c.z, this.g[s]); n.set(g.nx, g.ny, g.nz);
-      const gap = (g.h - c.y) * g.ny; if (s === 3) this.alt = clamp(-gap, -0.1, 3); if (gap < -0.12) { this.slipS[s] = 0; this.bend[s] *= 0.93; continue; } if (gap > 0.42 && Y.dot(n) > 0.3) wall = Math.max(wall, gap);
-      r.copy(c).sub(p); v.crossVectors(W, r).add(V0); const vn = v.dot(n), tilt = X.dot(n), hard = g.ramp?.box ? 1 : 1 - 0.82 * sat((Math.abs(g.o) - g.w) / 3), pow = 1 - hard; if (g.ramp) box = g.ramp.box ? g.ramp : box;
+      let gap = (g.h - c.y) * g.ny, bx = g.ramp?.box ? g.ramp : null;
+      // bok boksu albo poręczy to ścianka: narta, która w nią wjedzie, jest odpychana w bok i dalej jedzie po śniegu obok
+      if (bx && gap > 0.13) { r.copy(c).sub(p); v.crossVectors(W, r).add(V0); _t.set(Math.cos(bx.yaw), 0, -Math.sin(bx.yaw)).multiplyScalar(g.v < 0 ? -1 : 1); const N = clamp(16000 * (bx.W / 2 - Math.abs(g.v)) - 160 * v.dot(_t), 0, 1500); f.copy(_t).multiplyScalar(N); F.add(f); T.add(_t.crossVectors(r, f)); side = true; gap -= g.add * g.ny; bx = null; }
+      if (s === 3) this.alt = clamp(-gap, -0.1, 3); if (gap < -0.12) { this.slipS[s] = 0; this.bend[s] *= 0.93; continue; } if (g.h - c.y > 0.42 && Y.y > 0.3) wall = Math.max(wall, g.h - c.y);
+      r.copy(c).sub(p); v.crossVectors(W, r).add(V0); const vn = v.dot(n), tilt = X.dot(n), hard = bx ? 1 : 1 - 0.82 * sat((Math.abs(g.o) - g.w) / 3), pow = 1 - hard; if (bx) box = bx;
       // śnieg (twardość) i narta (zginanie) pracują szeregowo; puch unosi mocniej przy większej prędkości
       const ks = (hard > 0.98 ? 9500 : lerp(150, 9500, hard * hard)) * (1 + pow * Math.min(3, sp * sp / 160)), ke = (ks * kb) / (ks + kb), cd = (hard > 0.5 ? 95 : 60) * (ke / ks) * (ke / ks); let N = 0, roll = 0;
-      for (const e of [-1, 1]) { const d = Math.min(0.3, gap - e * hw * tilt); if (d <= 0) continue; const w = Math.max(0, ke * d - cd * vn * sat(d * 60)); N += w; roll += w * e * hw; }
-      if (N <= 0) { this.slipS[s] = 0; this.bend[s] *= 0.93; continue; } N = Math.min(N, 5200); const bend = clamp((N / kb), 0, 0.16); this.bend[s] += (bend - this.bend[s]) * 0.25; sink = Math.max(sink, gap * pow);
+      for (const e of [-1, 1]) { const d = Math.min(0.3, gap - e * hw * tilt); if (d <= 0) continue; const u = Math.min(d / SNOW.hd, 5) * hard, w = Math.max(0, ke * d * (1 + u) - cd * vn * sat(d * 60) * (1 + SNOW.hc * u * 0.5)); N += w; roll += w * e * hw; }
+      if (N <= 0) { this.slipS[s] = 0; this.bend[s] *= 0.93; continue; } N = Math.min(N, SNOW.nc); const bend = clamp((N / kb), 0, 0.16); this.bend[s] += (bend - this.bend[s]) * 0.25; sink = Math.max(sink, gap * pow);
       // styczna wygiętej narty: przód i tył skręcają do środka łuku
       const edge = Math.min(1, Math.abs(tilt)), psi = clamp((tilt / R) * -z, -0.35, 0.35); f0.copy(Z).negate().addScaledVector(n, Z.dot(n)).normalize(); _t.crossVectors(n, f0); t.copy(f0).multiplyScalar(Math.cos(psi)).addScaledVector(_t, Math.sin(psi)); l.crossVectors(t, n);
       const vl = v.dot(t), vs = v.dot(l), al = Math.abs(vl), as = Math.abs(vs);
       // przyczepność boczna: płaska narta się ześlizguje, postawiona na krawędzi trzyma, a zerwana hamuje
-      const box1 = g.ramp?.box, bite = smooth(0.02, 0.3, edge), peak = box1 ? 0.05 : (lerp(0.16, 2.8, bite) * k.grip * (1 - 0.35 * pow) + 0.35 * pow), kin = box1 ? 0.05 : lerp(0.12, SNOW.kin, smooth(0.02, 0.5, edge)) + 0.3 * pow, mu = lerp(peak, kin, Math.max(smooth(SNOW.v0, SNOW.v1, as), smooth(SNOW.a0, SNOW.a1, as / (al + 0.8))));
+      const box1 = bx, bite = smooth(0.02, 0.3, edge), peak = box1 ? 0.05 : (lerp(0.16, 2.8, bite) * k.grip * (1 - 0.35 * pow) + 0.35 * pow), kin = box1 ? 0.05 : lerp(0.12, SNOW.kin, smooth(0.02, 0.5, edge)) + 0.3 * pow, mu = lerp(peak, kin, Math.max(smooth(SNOW.v0, SNOW.v1, as), smooth(SNOW.a0, SNOW.a1, as / (al + 0.8))));
       const gr = 1 + 0.28 * clamp((z / 0.6) * clamp(vl, -1, 1), -1, 1); let y = this.slipS[s]; y += (vs - (al * y) / 0.9) * DT; let S = -gr * (9000 * y + 70 * vs); const lim = mu * N * gr; if (Math.abs(S) > lim) { S = Math.sign(S) * lim; y = clamp(-(S / gr + 70 * vs) / 9000, -0.05, 0.05); } this.slipS[s] = y;
       // poślizg wzdłuż narty: tarcie ślizgu i opór rozgarnianego puchu
       const D = -(Math.min(1, al * 6) * Math.sign(vl) * (box1 ? 0.045 : k.glide) * N + pow * (3.2 + 18 * Math.max(0, gap)) * vl * 0.42);
@@ -46,7 +49,7 @@ export class Ski {
     }
     this.load = load; this.loadS += (load - this.loadS) * 0.12; this.lat = latF; this.wall = wall; this.sink = sink; this.box = box; this.F.copy(F); if (load > 1) { this.n.normalize(); this.cop = cop / load; this.vLat = sv / load; this.vLong = sl / load; this.edge = e0 / load; } else { this.n.set(0, 1, 0); this.vLat = this.vLong = 0; }
     this.front = this.bend[0]; this.rear = this.bend[NS - 1];
-    if (load > 0) { B.force(i, F); // siła w środku układu buta + moment, przeliczone na środek masy bryły
+    if (load > 0 || side) { B.force(i, F); // siła w środku układu buta + moment, przeliczone na środek masy bryły
       const m = _t.set(0, 0.05, 0).applyQuaternion(q); T.sub(f.crossVectors(m, F)); B.torque(i, T); }
     return load;
   }

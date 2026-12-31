@@ -135,9 +135,10 @@ export class World {
   ground(x, z, out) {
     this.terrain.sample(x, z, out); out.ramp = null; out.add = this.rampAt(x, z, out); const c = this.course; if (c.routes.length > 1) { const q = c.closest(x, -z); out.o = x - q.x(-z); out.w = q.half(-z); } else out.w = c.half(-z);
     if (out.add > 0) {
-      const r = out.ramp, e = 0.12; out.h += out.add; const p0 = P.rampProfile(r, Math.max(0, out.u - e), out.v), p1 = P.rampProfile(r, Math.min(r.L, out.u + e), out.v), g = (p1 - p0) / (Math.min(r.L, out.u + e) - Math.max(0, out.u - e)), s = Math.sin(r.yaw), c = Math.cos(r.yaw);
+      const r = out.ramp, e = 0.12; out.h += out.add + (r.box ? 0 : Math.min(out.add, 0.015)); const p0 = P.rampProfile(r, Math.max(0, out.u - e), out.v), p1 = P.rampProfile(r, Math.min(r.L, out.u + e), out.v), g = (p1 - p0) / (Math.min(r.L, out.u + e) - Math.max(0, out.u - e)), s = Math.sin(r.yaw), c = Math.cos(r.yaw);
       // nachylenie skoczni dodane do gradientu terenu
-      const gx = -out.nx / out.ny - s * g, gz = -out.nz / out.ny - c * g, L = Math.hypot(gx, 1, gz); out.nx = -gx / L; out.ny = 1 / L; out.nz = -gz / L;
+      // bok skoczni i garbu też ma swój spadek: narta zsuwa się po nim, zamiast być wyrzucana w górę
+      const q = r.box ? 0 : clamp((P.rampProfile(r, out.u, out.v + 0.06) - P.rampProfile(r, out.u, out.v - 0.06)) / 0.12, -0.25, 0.25), gx = -out.nx / out.ny - s * g + c * q, gz = -out.nz / out.ny - c * g - s * q, L = Math.hypot(gx, 1, gz); out.nx = -gx / L; out.ny = 1 / L; out.nz = -gz / L;
     }
     return out;
   }
