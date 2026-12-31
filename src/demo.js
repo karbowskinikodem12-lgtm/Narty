@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, wrapPi, sat, smooth, damp, lerp } from './util.js';
 
-const TAU = Math.PI * 2, NO = { x: 0, y: 0, jump: false, jumpPressed: false, boost: false, cam: { x: 0, y: 0, held: false } };
+const TAU = Math.PI * 2, NO = { x: 0, y: 0, jump: false, jumpPressed: false, cam: { x: 0, y: 0, held: false } };
 // [salta w tył(+)/przód(−), obroty w pół-obrotach, chwyt [x, y] albo null]
 const TRICKS = [[1, 0, null], [0, 2, [0, -1]], [1, 2, null], [0, 4, [1, 0]], [-1, 0, null], [0, 2, [0, 0]], [0, 3, [-1, 0]]];
 const SHOTS = ['orbit', 'valley', 'side', 'orbit', 'low'];

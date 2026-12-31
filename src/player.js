@@ -27,7 +27,7 @@ export class Player {
   place(x, z, yaw, speed = 0) {
     this.pos.set(x, 0, z); this.world.ground(x, z, this.g); this.pos.y = this.g.h; this.vel.set(0, 0, 0); this.yaw = yaw; this.up.set(this.g.nx, this.g.ny, this.g.nz);
     if (speed) this.vel.set(-Math.sin(this.yaw) * speed, 0, -Math.cos(this.yaw) * speed);
-    Object.assign(this, { air: false, airT: 0, steer: 0, boost: 1, boosting: false, crashT: 0, crashed: false, getup: 0, safeT: 0, combo: 1, comboT: 0, chain: null, last: [], spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, grabT: 0, grabbing: null, grabs: {}, spreading: false, crossing: false, seat: false, comp: 0, slip: 0, edge: 0, jumpBuf: 0, brakeK: 0, landT: 9, grind: 0, onBox: false, peak: 0, speed, tuck: 0, push: 0, finished: false, grabReady: false, preload: false, preK: 0, wob: 0, wobDir: 1, unsteady: 0, latch: { x: 0, y: 0 }, segs: [], lift: 0, hockSide: 1, hockA: 0, pop: false, trickLive: false, near: new Map(), sx: 0, sy: 0 });
+    Object.assign(this, { air: false, airT: 0, steer: 0, crashT: 0, crashed: false, getup: 0, safeT: 0, combo: 1, comboT: 0, chain: null, last: [], spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, grabT: 0, grabbing: null, grabs: {}, spreading: false, crossing: false, seat: false, comp: 0, slip: 0, edge: 0, jumpBuf: 0, brakeK: 0, landT: 9, grind: 0, onBox: false, peak: 0, speed, tuck: 0, push: 0, finished: false, grabReady: false, preload: false, preK: 0, wob: 0, wobDir: 1, unsteady: 0, latch: { x: 0, y: 0 }, segs: [], lift: 0, hockSide: 1, hockA: 0, pop: false, trickLive: false, near: new Map(), sx: 0, sy: 0 });
     this.res.identity(); this.frame();
   }
   get kmh() { return this.speed * 3.6; }
@@ -41,7 +41,6 @@ export class Player {
     if (this.chain && !this.air && !this.crashed && this.grind <= 0 && (this.comboT -= dt) <= 0) this.bank();
     for (let i = 0; i < n; i++) { if (this.crashed) this.stepCrash(h, inp); else if (this.air) this.stepAir(h, inp); else this.stepGround(h, inp); this.jumpBuf -= h; if (!this.crashed) this.collide(); }
     this.speed = this.vel.length(); this.comp = damp(this.comp, 0, 4.6, dt); this.preK = damp(this.preK, this.preload ? 1 : 0, 14, dt);
-    if (!this.air && !this.crashed && !this.boosting) this.boost = Math.min(1, this.boost + dt * (0.045 + 0.05 * sat(Math.abs(this.edge) * 1.5) * sat(this.speed / 15)));
     this.present(dt, inp);
   }
 
@@ -70,8 +69,6 @@ export class Player {
     const off = Math.abs(g.o) - g.w; if (off > 1) dec += 0.65 * sat(off / 6) / k.stab * sat(sp / 6); // głęboki śnieg poza trasą
     const L = v.length(); if (L > 0.001) v.multiplyScalar(Math.max(0, L - dec * dt) / L);
     this.push = 0; if (up > 0.1 && !fin && sp < 8.5) { v.addScaledVector(_f, 3.8 * up * (1 - sp / 11) * dt); this.push = up; } // odepchnięcia kijkami
-    this.boosting = !fin && inp.boost && this.boost > 0.01 && brake < 0.3 && (this.boosting || this.boost > 0.08);
-    if (this.boosting) { v.addScaledVector(_f, 8.2 * dt); this.boost = Math.max(0, this.boost - dt * 0.3); }
     this.edge = clamp(rate * sp / 22, -1, 1); this.brakeK = brake;
     // chwiejne lądowanie: zbyt ostry ruch w stronę przechyłu kończy się upadkiem
     if (this.unsteady > 0 && sp > 6 && (this.steer * this.wobDir > 0.8 || brake > 0.85)) { this.unsteady = 0; return this.crash('Utrata równowagi!', 'side', this.wobDir); }
@@ -96,7 +93,7 @@ export class Player {
   }
   takeoff(live, inp) {
     if (this.grind > 0) this.endGrind();
-    Object.assign(this, { air: true, airT: 0, spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, grabT: 0, grabbing: null, grabs: {}, neutral: 0, boostN: 0, boostWas: true, spreading: false, crossing: false, peak: 0, push: 0, grabReady: false, boosting: false, trickLive: false, preload: false, corkT: 0, lift: 0, unsteady: 0 });
+    Object.assign(this, { air: true, airT: 0, spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, grabT: 0, grabbing: null, grabs: {}, neutral: 0, spreading: false, crossing: false, peak: 0, push: 0, grabReady: false, trickLive: false, preload: false, corkT: 0, lift: 0, unsteady: 0 });
     // nogi i sprężystość nart tłumią bardzo mocne wybicie: lot zostaje długi, ale tor jest naturalny, a lądowanie do ustania
     const sl = this.world.course.slope(-this.pos.z), q = Math.hypot(1, sl), vp = (this.vel.y - this.vel.z * sl) / q; if (vp > SOFT) { const cut = (vp - SOFT) * 0.52; this.vel.y -= cut / q; this.vel.z += (cut * sl) / q; }
     this.segs = []; this.f0 = this.s0 = 0; this.live = live; this.x0 = this.pos.x; this.z0 = this.pos.z;
@@ -121,16 +118,16 @@ export class Player {
     if (this.latch.x) { this.yaw += this.steer * 0.5 * dt; _a.set(-v.z, 0, v.x).normalize(); v.addScaledVector(_a, -this.steer * 1.2 * dt); }
     if (!inp.jump) this.grabReady = true;
     if (inp.jump && this.grabReady && this.airT > 0.1) { if (!this.grabbing) this.grabbing = this.pickGrab(inp); this.grabT += dt; this.hold(this.grabbing, dt); } else this.grabbing = null;
-    // TURBO w powietrzu: przytrzymane to Spread Eagle, a puszczone i wciśnięte drugi raz to skrzyżowane narty
-    if (inp.boost && !this.boostWas) this.boostN++; this.boostWas = inp.boost; const fig = inp.boost && this.boostN > 0 && !this.grabbing; this.crossing = fig && this.boostN % 2 === 0; this.spreading = fig && !this.crossing; if (fig) this.hold(this.crossing ? 'cross' : 'spread', dt);
+    // figury bez chwytu: Spread Eagle i skrzyżowane narty
+    this.spreading = this.grabbing === 'spread'; this.crossing = this.grabbing === 'cross';
     this.pos.addScaledVector(v, dt); const g = this.world.ground(this.pos.x, this.pos.z, this.g); this.peak = Math.max(this.peak, this.pos.y - g.h);
     // tułów ustawia się powoli do zbocza, na którym narciarz wyląduje
     _a.set(g.nx, g.ny, g.nz); _a.y += 0.25; this.up.lerp(_a.normalize(), 1 - Math.exp(-2.4 * dt)).normalize();
-    if (Math.abs(this.spin) > 1 || Math.abs(this.flip) > 1 || this.segs.length || this.grabbing || fig || this.trickLive) { this.trickLive = true; this.cb.trickLive?.(this.describe(true)); }
+    if (Math.abs(this.spin) > 1 || Math.abs(this.flip) > 1 || this.segs.length || this.grabbing || this.trickLive) { this.trickLive = true; this.cb.trickLive?.(this.describe(true)); }
     // kontakt: stojąc dotykają narty, w przechyle bok, a głową w dół – kask
     this.frame(); _b.copy(Y).applyQuaternion(this.body); _n.set(g.nx, g.ny, g.nz); const c = _b.dot(_n), R = c > 0 ? lerp(0.38, COM, c) : lerp(0.38, 0.8, -c); if (this.pos.y + COM - R <= g.h && v.dot(_n) < 1.5) this.land(g);
   }
-  pickGrab({ x, y }) { if (Math.hypot(x, y) < 0.4) return this.neutral++ % 2 ? 'indy' : 'mute'; if (y < -0.3 && Math.abs(x) > 0.3) return 'indy'; return Math.abs(x) > Math.abs(y) ? (x < 0 ? 'safety' : 'japan') : y > 0 ? 'nose' : 'tail'; }
+  pickGrab({ x, y }) { if (Math.hypot(x, y) < 0.4) return this.neutral++ % 2 ? 'indy' : 'mute'; if (Math.abs(y) > 0.3 && Math.abs(x) > 0.3) return y < 0 ? 'indy' : x < 0 ? 'spread' : 'cross'; return Math.abs(x) > Math.abs(y) ? (x < 0 ? 'safety' : 'japan') : y > 0 ? 'nose' : 'tail'; }
   hold(k, dt) { this.grabs[k] = (this.grabs[k] || 0) + dt; }
   torque(v, target, acc, dt) { const a = acc * (v * target < 0 ? 1.6 : 1) * dt; return v + clamp(target - v, -a, a); }
   /** Gałka w środku: rotacja hamuje i ciało wraca do najbliższej pozycji do lądowania. */
@@ -189,7 +186,7 @@ export class Player {
    */
   award(title, pts, x) {
     const rep = this.last.filter((k) => k === x.key).length; this.last.push(x.key); if (this.last.length > 8) this.last.shift(); pts = Math.round((pts * Math.pow(0.6, rep)) / 10) * 10;
-    const C = (this.chain ||= { pot: 0, n: 0, list: [] }); C.pot += pts; C.list.push(title); if (!rep && x.real) C.n += x.n; this.combo = comboMult(C.n); this.comboT = CHAIN_T; this.boost = Math.min(1, this.boost + 0.12 + pts / 3500);
+    const C = (this.chain ||= { pot: 0, n: 0, list: [] }); C.pot += pts; C.list.push(title); if (!rep && x.real) C.n += x.n; this.combo = comboMult(C.n); this.comboT = CHAIN_T;
     this.cb.trick?.({ ...x, title, pts, repeat: rep > 0, mult: this.combo, chain: C });
   }
   /** Czyste zakończenie serii: punkty × mnożnik trafiają do wyniku. */
@@ -213,7 +210,7 @@ export class Player {
     // pęd: reszta obrotu z powietrza i wywrócenie zależne od rodzaju upadku
     this.crashW.copy(_s).multiplyScalar(kind === 'front' ? -(3.5 + sp * 0.17) : kind === 'back' ? 2.4 : kind === 'hard' ? 1.2 : 0); if (kind === 'side') this.crashW.addScaledVector(_f, dir * (3.2 + sp * 0.1)).addScaledVector(Y, dir * 1.5);
     if (this.air || this.spinV || this.flipV) this.crashW.addScaledVector(_s, this.flipV * 0.5).addScaledVector(Y, this.spinV * 0.4);
-    Object.assign(this, { crashed: true, crashT: 0, kind, air: false, grind: 0, boosting: false, preload: false, unsteady: 0, wob: 0, spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, jumpBuf: 0, crashH: this.pos.y + COM - this.world.ground(this.pos.x, this.pos.z, this.g).h }); const C = this.chain, lost = C ? Math.round((C.pot * this.combo) / 10) * 10 : 0; this.chain = null; this.combo = 1; this.comboT = 0; this.last = []; this.cb.crash?.(why, sp, lost);
+    Object.assign(this, { crashed: true, crashT: 0, kind, air: false, grind: 0, preload: false, unsteady: 0, wob: 0, spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, jumpBuf: 0, crashH: this.pos.y + COM - this.world.ground(this.pos.x, this.pos.z, this.g).h }); const C = this.chain, lost = C ? Math.round((C.pot * this.combo) / 10) * 10 : 0; this.chain = null; this.combo = 1; this.comboT = 0; this.last = []; this.cb.crash?.(why, sp, lost);
   }
   stepCrash(dt, inp) {
     this.crashT += dt; const v = this.vel, W = this.crashW; v.y -= G * dt; this.pos.addScaledVector(v, dt); const g = this.world.ground(this.pos.x, this.pos.z, this.g); _n.set(g.nx, g.ny, g.nz); _b.copy(Y).applyQuaternion(this.crashQ); const c = Math.abs(_b.dot(_n)), touch = this.pos.y <= g.h + 0.02;
@@ -232,7 +229,7 @@ export class Player {
   recover() {
     const c = this.world.course.closest(this.pos.x, -this.pos.z), d = clamp(-this.pos.z, 4, this.world.course.len + 100), w = c.half(d), o = clamp(this.pos.x - c.x(d), -w * 0.75, w * 0.75), was = this.crashed; if (was) { _q3.copy(this.crashQ); }
     const off = (d < this.world.course.len + 10 && Math.abs(this.pos.x - c.x(d)) > w * 0.75 + 4) || this.world.near(this.pos.x, this.pos.z).some((q) => Math.hypot(q.x - this.pos.x, q.z - this.pos.z) < q.r + 2.5);
-    if (off) { this.pos.x = c.x(d) + o; this.pos.z = -d; } this.world.ground(this.pos.x, this.pos.z, this.g); this.pos.y = this.g.h; this.vel.set(0, 0, 0); this.up.set(this.g.nx, this.g.ny, this.g.nz); this.yaw = c.yaw(d); Object.assign(this, { crashed: false, air: false, safeT: 1.8, spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, slip: 0, edge: 0, boost: Math.max(this.boost, 0.35) });
+    if (off) { this.pos.x = c.x(d) + o; this.pos.z = -d; } this.world.ground(this.pos.x, this.pos.z, this.g); this.pos.y = this.g.h; this.vel.set(0, 0, 0); this.up.set(this.g.nx, this.g.ny, this.g.nz); this.yaw = c.yaw(d); Object.assign(this, { crashed: false, air: false, safeT: 1.8, spin: 0, flip: 0, tilt: 0, spinV: 0, flipV: 0, slip: 0, edge: 0 });
     this.frame(); if (was && !off) { this.res.copy(this.rootQ).invert().multiply(_q3); this.getup = 0.9; } else this.res.identity(); this.cb.recover?.(off);
   }
 
@@ -249,6 +246,6 @@ export class Player {
     if (this.crashed) { sk.pivot.quaternion.copy(this.rootQ).invert().multiply(this.crashQ); sk.pivot.position.y = this.crashH; }
     else { sk.pivot.quaternion.copy(this.rootQ).invert().multiply(this.body); if (gnd) sk.pivot.quaternion.multiply(_q.setFromAxisAngle(Y, this.hockA + clamp(this.slip, -0.5, 0.5) * 0.3)); const lie = 1 - Math.abs(_b.copy(Y).applyQuaternion(sk.pivot.quaternion).y); sk.pivot.position.y = damp(sk.pivot.position.y, gnd ? lerp(COM, 0.3, lie * (this.getup > 0 ? 1 : 0.3)) : COM, this.getup > 0 ? 12 : 30, dt); }
     const rot = this.air ? sat(Math.abs(this.flipV) / 6) : 0, tw = this.air ? sat(Math.abs(this.spinV) / 9) : 0; let near = 0; if (this.air && this.vel.y < 0) near = sat(1 - (this.pos.y - this.g.h) / Math.max(1.2, -this.vel.y * 0.45)) * (1 - rot);
-    sk.pose(dt, { lean: gnd ? clamp(this.edge * 1.0 + this.steer * 0.14, -0.95, 0.95) : 0, steer: gnd ? this.steer : 0, tuck: gnd ? this.tuck * (1 - Math.abs(this.steer) * 0.6) + (this.boosting ? 0.35 : 0) : 0, brake: gnd ? this.brakeK * (1 - hard) : 0, air: this.air ? 1 : 0, airT: this.airT, comp: gnd ? this.comp : 0, pre: this.preK, spread: this.air && this.spreading ? 1 : 0, grab: this.air && this.grabbing ? 1 : 0, grabKind: this.grabbing, cross: this.air && this.crossing ? 1 : 0, ball: this.air ? sat((Math.abs(this.flipV) - 6.2) / 2) : 0, sit: this.seat ? 1 : 0, push: gnd ? this.push : 0, crash: this.crashed ? sat(this.speed / 6 + 0.35) : 0, limp: this.crashed ? smooth(0.5, 1.4, this.crashT) : 0, look: this.air ? clamp(-this.sx, -1, 1) : this.steer, tuckAir: Math.max(rot, this.grabbing ? 0.55 : 0), twist: tw * Math.sign(this.spinV), flipDir: Math.sign(this.flipV), hock: hard, hockSide: this.hockSide, cheer: this.finished && this.speed < 3 ? this.cheer || 0 : 0, wob: gnd ? this.wob : 0, wobDir: this.wobDir, reach: near, getup: this.getup > 0 ? sat(this.getup / 0.9) : 0 }, this.speed);
+    sk.pose(dt, { lean: gnd ? clamp(this.edge * 1.0 + this.steer * 0.14, -0.95, 0.95) : 0, steer: gnd ? this.steer : 0, tuck: gnd ? this.tuck * (1 - Math.abs(this.steer) * 0.6) : 0, brake: gnd ? this.brakeK * (1 - hard) : 0, air: this.air ? 1 : 0, airT: this.airT, comp: gnd ? this.comp : 0, pre: this.preK, spread: this.air && this.spreading ? 1 : 0, grab: this.air && this.grabbing && !this.spreading && !this.crossing ? 1 : 0, grabKind: this.grabbing, cross: this.air && this.crossing ? 1 : 0, ball: this.air ? sat((Math.abs(this.flipV) - 6.2) / 2) : 0, sit: this.seat ? 1 : 0, push: gnd ? this.push : 0, crash: this.crashed ? sat(this.speed / 6 + 0.35) : 0, limp: this.crashed ? smooth(0.5, 1.4, this.crashT) : 0, look: this.air ? clamp(-this.sx, -1, 1) : this.steer, tuckAir: Math.max(rot, this.grabbing ? 0.55 : 0), twist: tw * Math.sign(this.spinV), flipDir: Math.sign(this.flipV), hock: hard, hockSide: this.hockSide, cheer: this.finished && this.speed < 3 ? this.cheer || 0 : 0, wob: gnd ? this.wob : 0, wobDir: this.wobDir, reach: near, getup: this.getup > 0 ? sat(this.getup / 0.9) : 0 }, this.speed);
   }
 }

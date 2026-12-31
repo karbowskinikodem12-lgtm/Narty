@@ -1,7 +1,7 @@
-// Sterowanie: jeden analogowy joystick (dotyk, mysz, pad, klawiatura), skok, turbo i obrót kamery.
+// Sterowanie: jeden analogowy joystick (dotyk, mysz, pad, klawiatura), skok i obrót kamery.
 import { clamp } from './util.js';
 
-const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost' };
+const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump' };
 
 /**
  * Surowe wychylenie → wychylenie po strefie martwej i krzywej czułości.
@@ -16,7 +16,7 @@ export class Input {
   constructor(root) {
     this.opt = { deadzone: 0.12, stickMode: 'float', stickSide: 'left', stickSize: 1 };
     this.k = {}; this.kx = 0; this.ky = 0; this.jumpEdge = false; this.on = {}; this.enabled = false; this.isTouch = matchMedia('(pointer: coarse)').matches; this.gpPrev = [];
-    this.st = { id: null, x: 0, y: 0, cx: 0, cy: 0 }; this.cam = { id: null, x: 0, y: 0, dx: 0, dy: 0 }; this.btn = { jump: null, boost: null }; this.usedTouch = this.isTouch;
+    this.st = { id: null, x: 0, y: 0, cx: 0, cy: 0 }; this.cam = { id: null, x: 0, y: 0, dx: 0, dy: 0 }; this.btn = { jump: null }; this.usedTouch = this.isTouch;
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input, textarea, select')) return; if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.on.pause?.(); return; }
       if (!this.enabled) return; const a = KEYS[e.code]; if (a) { e.preventDefault(); if (a === 'jump' && !this.k.jump) this.jumpEdge = true; this.k[a] = 1; }
@@ -30,7 +30,7 @@ export class Input {
   clear() { this.k = {}; this.kx = this.ky = 0; this.jumpEdge = false; this.releaseStick(); this.cam.id = null; this.cam.dx = this.cam.dy = 0; for (const a in this.btn) { this.btn[a] = null; this.el?.[a]?.classList.remove('on'); } }
 
   bind(root) {
-    const $ = (s) => root.querySelector(s), zone = (this.zone = $('#zone')), stick = (this.stick = $('#stick')); this.knob = $('#knob'); this.el = { jump: $('[data-key=jump]'), boost: $('[data-key=boost]') };
+    const $ = (s) => root.querySelector(s), zone = (this.zone = $('#zone')), stick = (this.stick = $('#stick')); this.knob = $('#knob'); this.el = { jump: $('[data-key=jump]') };
     zone.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return; e.preventDefault(); const mouse = e.pointerType === 'mouse', left = this.opt.stickSide !== 'right', half = left ? e.clientX < innerWidth * 0.55 : e.clientX > innerWidth * 0.45; if (!mouse) this.usedTouch = true;
       if (mouse ? e.button === 0 : half) { if (this.st.id === null) this.grabStick(e); } else if (this.cam.id === null) { this.cam.id = e.pointerId; this.cam.x = e.clientX; this.cam.y = e.clientY; }
@@ -45,7 +45,7 @@ export class Input {
     // zabezpieczenie: brak palców na ekranie = nic nie jest wciśnięte
     const none = (e) => { if (!e.touches.length) { this.releaseStick(); this.cam.id = null; for (const a in this.btn) { this.btn[a] = null; this.el[a].classList.remove('on'); } } }; addEventListener('touchend', none); addEventListener('touchcancel', none);
     zone.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-    for (const a of ['jump', 'boost']) this.el[a].addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!this.enabled) return; this.usedTouch = true; this.btn[a] = e.pointerId; this.el[a].classList.add('on'); if (a === 'jump') this.jumpEdge = true; });
+    for (const a of ['jump']) this.el[a].addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!this.enabled) return; this.usedTouch = true; this.btn[a] = e.pointerId; this.el[a].classList.add('on'); if (a === 'jump') this.jumpEdge = true; });
     root.addEventListener('contextmenu', (e) => e.preventDefault()); void stick;
   }
   get radius() { return this.stick.offsetWidth * 0.36 || 50; }
@@ -68,7 +68,7 @@ export class Input {
     const g = [...(navigator.getGamepads?.() || [])].find((q) => q?.connected); if (!g) { this.gp = null; return; }
     const b = (i) => !!g.buttons[i]?.pressed, v = (i) => g.buttons[i]?.value || 0, P = this.gpPrev; let x = g.axes[0] || 0, y = -(g.axes[1] || 0);
     if (b(14)) x = -1; if (b(15)) x = 1; if (b(12) || v(7) > 0.1) y = Math.max(y, b(12) ? 1 : v(7)); if (b(13) || v(6) > 0.1) y = Math.min(y, b(13) ? -1 : -v(6));
-    this.gp = { x, y, cx: g.axes[2] || 0, cy: g.axes[3] || 0, jump: b(0), boost: b(1) || b(2) || b(5) };
+    this.gp = { x, y, cx: g.axes[2] || 0, cy: g.axes[3] || 0, jump: b(0) };
     if (this.enabled && b(0) && !P[0]) this.jumpEdge = true; if (b(9) && !P[9]) this.on.pause?.(); if (this.enabled && b(8) && !P[8]) this.on.restart?.(); if (this.enabled && (b(3) && !P[3])) this.on.camera?.(); this.gpPrev = g.buttons.map((q) => q.pressed);
   }
   /** Klawisze udają gałkę: natychmiastowa reakcja, a pełne wychylenie po ok. 0,1 s. */
@@ -84,9 +84,9 @@ export class Input {
   read(dt = 0.016) {
     this.pad(); this.keys(dt); const g = this.gp || {}, d = this.opt.deadzone, jp = this.enabled && this.jumpEdge; this.jumpEdge = false;
     const cam = { x: this.cam.dx + (g.cx && Math.abs(g.cx) > 0.15 ? g.cx * 620 * dt : 0), y: this.cam.dy + (g.cy && Math.abs(g.cy) > 0.15 ? g.cy * 420 * dt : 0), held: this.cam.id !== null || Math.hypot(g.cx || 0, g.cy || 0) > 0.2 }; this.cam.dx = this.cam.dy = 0;
-    if (!this.enabled) return { x: 0, y: 0, jump: false, jumpPressed: false, boost: false, cam: { x: 0, y: 0, held: false } };
+    if (!this.enabled) return { x: 0, y: 0, jump: false, jumpPressed: false, cam: { x: 0, y: 0, held: false } };
     // wygrywa źródło z największym wychyleniem
     const c = [shapeStick(this.st.x, this.st.y, d), shapeStick(g.x || 0, g.y || 0, Math.max(d, 0.08)), { x: this.kx, y: this.ky }]; let s = c[0]; for (const q of c) if (Math.hypot(q.x, q.y) > Math.hypot(s.x, s.y)) s = q;
-    return { x: clamp(s.x, -1, 1), y: clamp(s.y, -1, 1), jump: !!(this.k.jump || this.btn.jump !== null || g.jump), jumpPressed: jp, boost: !!(this.k.boost || this.btn.boost !== null || g.boost), cam };
+    return { x: clamp(s.x, -1, 1), y: clamp(s.y, -1, 1), jump: !!(this.k.jump || this.btn.jump !== null || g.jump), jumpPressed: jp, cam };
   }
 }

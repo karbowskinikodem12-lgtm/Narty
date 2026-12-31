@@ -30,18 +30,24 @@ export class UI {
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; this.g.audio.start(); this.act(b.dataset.act, b.dataset.v); });
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest?.('#ui button') && !e.target.closest('button').contains(e.relatedTarget)) this.g?.audio.hover(); });
     this.root.addEventListener('input', (e) => this.onInput(e)); this.root.addEventListener('change', (e) => this.onInput(e));
-    addEventListener('keydown', (e) => this.keyNav(e)); this.dragShop();
+    addEventListener('keydown', (e) => this.keyNav(e)); addEventListener('wheel', (e) => this.wheel(e), { passive: true }); this.dragShop();
   }
   attach(game) { this.g = game; this.applyControls(); }
   /** Ustawienia joysticka: rozmiar, strona i tryb trafiają do CSS oraz modułu sterowania. */
   applyControls() { const S = profile.d.settings; document.documentElement.style.setProperty('--ss', S.stickSize); document.body.classList.toggle('right', S.stickSide === 'right'); this.g.applyInput(); this.touchMode(); }
 
+  /** Kółko myszy przewija menu z każdego miejsca ekranu, a listy poziome także w bok. */
+  wheel(e) {
+    if (e.ctrlKey || e.shiftKey || !this.screen) return; const d = e.deltaMode ? e.deltaY * 32 : e.deltaY, can = (q) => /auto|scroll/.test(getComputedStyle(q).overflowY) && q.scrollHeight > q.clientHeight + 2; if (!d || Math.abs(e.deltaX) > Math.abs(d)) return;
+    for (let q = e.target; q && q !== document.body; q = q.parentElement) if (can(q)) return;
+    const L = [...this.root.querySelectorAll('[data-scroll]')], v = L.filter(can).pop(); if (v) return void (v.scrollTop += d); const h = e.target.closest?.('[data-scroll], .tabs'); if (h && h.scrollWidth > h.clientWidth + 2) h.scrollLeft += d;
+  }
   keyNav(e) {
     if (this.screen === 'title') { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); this.g.audio.start(); this.show('main'); } return; }
     if (!this.screen || !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.code) || e.target.matches?.('input, select')) return;
     const L = [...this.root.querySelectorAll('button:not(:disabled), input, select')].filter((b) => b.offsetParent); if (!L.length) return; e.preventDefault(); const a = document.activeElement, i = L.indexOf(a); if (i < 0) return L[0].focus();
     const r = a.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, D = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; let best = null, bs = 1e9;
-    for (const b of L) { if (b === a) continue; const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy, f = dx * D[0] + dy * D[1], s = Math.abs(dx * D[1]) + Math.abs(dy * D[0]); if (f < 4) continue; const k = f + s * 2.4; if (k < bs) { bs = k; best = b; } } if (best) { best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    for (const b of L) { if (b === a) continue; const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy, f = dx * D[0] + dy * D[1], s = Math.abs(dx * D[1]) + Math.abs(dy * D[0]); if (f < 4) continue; const k = f + s * 2.4; if (k < bs) { bs = k; best = b; } } if (best) { best.focus(); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else if (D[1]) this.root.scrollBy({ top: D[1] * 140, behavior: 'smooth' });
   }
   back() { if (this.modal) return this.closeModal(); if (this.g.state === 'paused') { if (this.screen !== 'pauseScreen' && this.g.introHelp !== true) return this.showPause(true); return this.g.resume(); } if (this.g.state !== 'menu') return; if (this.screen === 'trails') this.show(this.sel.from || 'play'); else if (this.screen === 'park' && this.sel.from === 'play') { this.sel.from = 'main'; this.show('play'); } else if (this.screen !== 'main' && this.screen !== 'title') this.show('main'); }
 
@@ -174,7 +180,7 @@ export class UI {
   }
   help() {
     const t = document.body.classList.contains('touch'), P = this.g.state === 'paused' && this.g.introHelp, X = (x, y, a, b) => `<text x="${x}" y="${y}">${a}</text><text class="t2" x="${x}" y="${y + 14}">${b}</text>`;
-    const K = t ? [['SKOK', 'Wybicie, a w powietrzu chwyt: przytrzymaj i wskaż kierunek'], ['TURBO', 'Przyspieszenie, w powietrzu Spread Eagle'], ['TURBO ×2', 'W powietrzu Crossed Skis'], ['Drugi palec', 'Obrót kamery po wolnej stronie ekranu']] : [['W A S D', 'Joystick na klawiaturze, działają też strzałki i pad'], ['Mysz', 'Przeciągnij lewym przyciskiem: joystick, prawym: kamera'], ['Spacja', 'Wybicie, a w powietrzu chwyt: przytrzymaj i wskaż kierunek'], ['Shift', 'Turbo, w powietrzu Spread Eagle, drugi raz Crossed Skis'], ['T', 'Trick Park: powrót przed strefę'], ['R', 'Restart trasy'], ['C', 'Zmiana kamery'], ['Esc', 'Pauza']];
+    const K = t ? [['SKOK', 'Wybicie, a w powietrzu chwyt: przytrzymaj i wskaż kierunek'], ['Drugi palec', 'Obrót kamery po wolnej stronie ekranu']] : [['W A S D', 'Joystick na klawiaturze, działają też strzałki i pad'], ['Mysz', 'Przeciągnij lewym przyciskiem: joystick, prawym: kamera'], ['Spacja', 'Wybicie, a w powietrzu chwyt: przytrzymaj i wskaż kierunek'], ['T', 'Trick Park: powrót przed strefę'], ['R', 'Restart trasy'], ['C', 'Zmiana kamery'], ['Esc', 'Pauza']];
     return `${P ? '<header><div><h1>Jak grać</h1></div></header>' : this.head('Jak grać')}<div class="panel help rise" data-scroll><div class="wheel"><svg viewBox="-22 0 294 212" role="img" aria-label="Joystick w powietrzu: od siebie frontflip, do siebie backflip, w lewo i w prawo obroty, po skosie kombinacje"><circle cx="125" cy="112" r="62" fill="#ffffff10" stroke="#fff" stroke-width="1.5"/><circle cx="125" cy="112" r="23" fill="#fff"/><path d="M125 60v20M125 144v20M73 112h20M157 112h20" stroke="#8fd8ff" stroke-width="3"/>${X(125, 24, 'FRONTFLIP', 'od siebie')}${X(125, 194, 'BACKFLIP', 'do siebie')}${X(18, 108, '360 W LEWO', 'w lewo')}${X(232, 108, '360 W PRAWO', 'w prawo')}</svg><div><h2>Jeden joystick do wszystkiego</h2><ul><li>Na śniegu: w bok skręcasz, od siebie przyspieszasz w pozycji zjazdowej, do siebie hamujesz.</li><li>W powietrzu: kierunek wybiera trik, a mocniejsze wychylenie kręci szybciej. Skosy łączą salto z obrotem.</li><li>Puść joystick, żeby zatrzymać obrót przed lądowaniem.</li></ul></div></div>
       <h2>${t ? 'Przyciski' : 'Klawisze'}</h2><div class="keys">${K.map(([k, d]) => `<div><kbd>${k}</kbd><span>${d}</span></div>`).join('')}</div><h2>Combo</h2><ul><li>Każdy kolejny inny trik podnosi mnożnik, najwyżej do ×8. Punkty czekają w puli i wpadają po kilku sekundach spokojnej jazdy.</li><li>Upadek kasuje pulę. Powtórki dają mniej punktów i nie podnoszą mnożnika.</li><li>Wybicie tuż przy krawędzi hopy daje więcej wysokości.</li></ul>${P ? '<button class="cta" data-act="resume" autofocus>Jedziemy</button>' : ''}</div>`;
   }
@@ -213,7 +219,7 @@ export class UI {
   hud(g) {
     const r = g.run, P = g.player, C = P.chain, bar = (id, k) => { const v = Math.round(k * 200); if (this.cache[id] !== v) { this.cache[id] = v; $(id).style.transform = `scaleX(${v / 200})`; } };
     this.put('kmh', String(Math.round(P.kmh))); if (this.shown !== r.score) { const d = r.score - this.shown; this.shown = Math.abs(d) < 12 ? r.score : Math.round(this.shown + d * 0.16); this.put('score', fmtInt(this.shown)); } if (!FREE(r.mode)) this.put('time', r.mode === 'trick' ? fmtTime(Math.max(0, 120 - r.t)) : fmtTime(r.t + r.pen));
-    bar('#spd', clamp(P.kmh / 150, 0, 1)); bar('#boost i', P.boost); if (this.cache.bo !== P.boosting) { this.cache.bo = P.boosting; $('#boost').classList.toggle('on', P.boosting); }
+    bar('#spd', clamp(P.kmh / 150, 0, 1));
     const mult = C ? P.combo : 1; if (this.cache.mu !== mult) { const up = mult > (this.cache.mu || 1), e = $('#combo'); this.cache.mu = mult; this.put('cm', String(mult).replace('.', ',')); e.classList.toggle('on', mult > 1); e.classList.remove('hit'); if (up) { void e.offsetWidth; e.classList.add('hit'); } }
     const key = C ? C.list.length : 0; if (this.chainKey !== key) { this.chainKey = key; $('#chain').hidden = !C; if (C) { const L = C.list.slice(-4); $('#chain p').textContent = `${C.list.length > 4 ? '… → ' : ''}${L.join(' → ')}`; } } if (C) bar('#chain .meter i', P.air ? 1 : clamp(P.comboT / 5.5, 0, 1));
     const p = Math.round(sat(-P.pos.z / g.trail.len) * 1000) / 10; if (this.cache.p !== p) { this.cache.p = p; $('#prog').style.setProperty('--p', `${p}%`); } if (this.dots.length) { g.crowd.rivals.forEach((n, i) => { this.dots[i].style.setProperty('--p', `${sat(n.d / g.trail.len) * 100}%`); }); if (this.cache.pos !== r.pos && r.t > 0) { this.cache.pos = r.pos; this.info(); } }

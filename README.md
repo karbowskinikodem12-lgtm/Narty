@@ -44,9 +44,8 @@ Mocniejsze wychylenie to szybszy obrót.
 | Przycisk | Klawisz | Na śniegu | W powietrzu |
 |---|---|---|---|
 | SKOK | Spacja | wybicie (najlepiej tuż przy krawędzi skoczni) | przytrzymany: chwyt |
-| TURBO | Shift | przyspieszenie | Spread Eagle, drugie wciśnięcie: Crossed Skis |
 
-Chwyt zależy od kierunku joysticka w chwili wciśnięcia: do siebie Tail, od siebie Nose, w prawo Japan, w lewo Safety, po skosie do siebie Indy, środek Mute.
+Chwyt zależy od kierunku joysticka w chwili wciśnięcia: do siebie Tail, od siebie Nose, w prawo Japan, w lewo Safety, po skosie do siebie Indy, środek Mute. Po skosie od siebie: w lewo Spread Eagle, w prawo Crossed Skis.
 
 `C` zmienia kamerę (5 widoków), `R` to restart, `T` cofa przed strefę w Trick Parku, `Esc` to pauza. Kamerę obraca drugi palec, prawy przycisk myszy albo prawa gałka pada. Martwą strefę, czułość, rozmiar i stronę joysticka ustawisz w **SETTINGS**.
 

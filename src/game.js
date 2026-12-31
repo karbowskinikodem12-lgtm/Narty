@@ -196,7 +196,7 @@ export class Game {
       const off = Math.abs(P.g.o) - P.g.w > 2, wn = (sp * (off ? 2.6 : 0.7)) * dt; if (Math.random() < wn) { _b.set((Math.random() - 0.5) * 0.4, 0.05, 0.8); q.root.localToWorld(_b); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * 0.25 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * (off ? 2.6 : 1), P.vel.z * 0.25, off ? 0.75 : 0.45, 0.9, off ? 0.45 : 0.22); }
     }
     if (P.crashed && sp > 2 && Math.random() < dt * 60) this.spray.burst(P.pos, 3, 3, 0.6);
-    const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (sat((sp - 14) / 26) * 0.032 + (P.boosting ? 0.045 : 0) + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 25) / 16) * 0.4 + (P.boosting ? 0.55 : 0)), 6, dt);
+    const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (sat((sp - 14) / 26) * 0.032 + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 25) / 16) * 0.4), 6, dt);
   }
   lights() {
     const n = this.env.night, P = this.player; this.head.intensity = n * 95; if (n > 0.01) { _a.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); this.head.position.copy(P.pos).addScaledVector(P.up, 1.9); this.head.target.position.copy(P.pos).addScaledVector(_a, 15); this.head.target.position.y -= this.world.course.slope(-P.pos.z) * 15 - 0.4; this.head.target.updateMatrixWorld(); }
@@ -217,7 +217,7 @@ export class Game {
       const head = seat ? P.yaw + 2.45 : hs > 3 && !P.crashed ? Math.atan2(-P.vel.x, -P.vel.z) : P.crashed ? this.camYaw : P.yaw; this.camYaw = snap ? head : this.camYaw + wrapPi(head - this.camYaw) * (1 - Math.exp(-(P.air ? 1.8 : seat ? 1.6 : 4.8) * dt));
       const sl = seat ? 0 : -this.world.course.slope(-P.pos.z) * 0.78; D('sl', sl, 2.5); D('sw', P.air ? clamp(-P.spinV * 0.02, -0.2, 0.2) : 0, 2.2); D('air', P.air ? sat(P.airT * 1.6) : 0, P.air ? 5 : 2.2);
       D('d', (seat ? 4.6 : M[1]) * S.camDist + sp * 0.018 + T.air * 0.35, 4.5); D('h', (seat ? 1.9 : M[2]) * S.camHeight + T.air * 0.5, 4.5); D('fp', S.camera === 'fpp' && !P.crashed && !seat && P.getup <= 0 ? 1 : 0, 6); if (S.camera !== 'fpp' && T.fp < 0.02) T.fp = 0; if (S.camera === 'fpp' && T.fp > 0.985) T.fp = 1;
-      const yaw = this.camYaw + o.y + T.sw, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + sat(sp / 38) * 11 + (P.boosting ? 6 : 0) - this.punch * 5;
+      const yaw = this.camYaw + o.y + T.sw, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + sat(sp / 38) * 11 - this.punch * 5;
       const dist = T.d; _a.copy(P.pos).addScaledVector(_c, -dist); _a.y += T.h; _b.copy(P.pos).addScaledVector(_c, (seat ? 0 : 4.2 + sp * 0.07) * (1 - T.air * 0.85) * Math.cos(o.y)); _b.y += lerp(1.2, 0.95, T.air);
       // teren między kamerą a narciarzem nie może go zasłonić
       let up = 0; for (const k of [1, 0.75, 0.5]) { const x = lerp(P.pos.x, _a.x, k), z = lerp(P.pos.z, _a.z, k), y = lerp(P.pos.y + 1, _a.y, k), g = this.world.height(x, z) + lerp(0.5, 1.0, k); if (g > y) up = Math.max(up, (g - y) / k); } _a.y += up;
