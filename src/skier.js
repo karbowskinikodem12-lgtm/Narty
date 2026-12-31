@@ -34,12 +34,13 @@ function merge(list) {
 // ---------------------------------------------------------------- MATERIAŁ
 function skierMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1) });
-  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() } });
+  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4() }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() } });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild; uniform vec4 uBend;')
       .replace('#include <begin_vertex>', `vR = rgn; vB = position; vec3 transformed = vec3(position);
-        if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);`);
+        if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);
+        if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; transformed.y += (position.z < 0.0 ? b.x : b.y) * pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying float vR; varying vec3 vB; uniform vec3 uPal[${NR}], uJ, uA, uP; uniform vec2 uMat[${NR}]; uniform float uKind; vec2 gRM; float gAO;
         float line(float d, float w){ float f = fwidth(d); return 1.0 - smoothstep(w, w + max(f, 0.0012), abs(d)); }
@@ -172,11 +173,29 @@ export class Skier {
       if (getup > 0.02) { _h.lerp(_v.set(e * 0.36, -0.1 + 0.14 * (1 - getup), -0.34).add(hip), getup * 0.9); _d.lerp(_v.set(e * 0.12, -1, 0.1), getup); }
       if (sit > 0.01) { _h.lerp(_v.set(e * 0.24, 0.13, -0.42).add(hip), sit); _d.lerp(_v.set(e * 0.12, -0.35, -0.95), sit); }
       const lag = (1 - tuck * 0.6) * (1 - sit) * gr; _h.x += clamp(-ac.x * 0.006, -0.08, 0.08) * lag; _h.y += clamp(-ac.y * 0.006, -0.1, 0.12) * lag; _h.z += clamp(-ac.z * 0.006, -0.08, 0.08) * lag;
-      const sp = this.hand[n]; sp.to(_h, dt, 340, 27); const pd = this.pdir[n].lerp(_d.normalize(), 1 - Math.exp(-13 * dt)).normalize(); _pole.set(e * 0.7, -0.55 + air * 0.2, 0.62); const fo = this.bones[L ? 7 : 8]; this.limb(this.bones[L ? 5 : 6], fo, _sh, sp.p, AA, AB, _pole);
-      // dłoń: oś kijka = −Y dłoni, a przegub zgina się tylko w granicach anatomii
-      _z.set(0, 1, 0).applyQuaternion(fo.quaternion); _t1.copy(pd).negate(); const dot = clamp(_t1.dot(_z), -1, 1); _t2.copy(_t1).addScaledVector(_z, -dot); if (_t2.lengthSq() < 1e-4) _t2.set(0, 0, 1).applyQuaternion(fo.quaternion); _t2.normalize(); const c = clamp(dot, -0.62, 0.62); _y.copy(_t2).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(_z, c); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); _q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
-      _v.set(0, -AB, 0).applyQuaternion(fo.quaternion).add(fo.position); this.put(L ? 9 : 10, _v, _q); _p.set(-e * 0.022, 0, -0.082).applyQuaternion(_q).add(_v); this.put(L ? 17 : 18, _p, _q);
+      const sp = this.hand[n]; sp.to(_h, dt, 340, 27); _pole.set(e * 0.7, -0.55 + air * 0.2, 0.62); this.limb(this.bones[L ? 5 : 6], this.bones[L ? 7 : 8], _sh, sp.p, AA, AB, _pole); this.wrist(n, _d, dt);
     }
+  }
+  /** Dłoń: oś kijka = −Y dłoni, a przegub zgina się tylko w granicach anatomii. `d`: kierunek, w który ma opadać kijek. */
+  wrist(n, d, dt) {
+    const e = n ? 1 : -1, fo = this.bones[7 + n], pd = this.pdir[n].lerp(d.normalize(), 1 - Math.exp(-13 * dt)).normalize();
+    _z.set(0, 1, 0).applyQuaternion(fo.quaternion); _t1.copy(pd).negate(); const dot = clamp(_t1.dot(_z), -1, 1); _t2.copy(_t1).addScaledVector(_z, -dot); if (_t2.lengthSq() < 1e-4) _t2.set(0, 0, 1).applyQuaternion(fo.quaternion); _t2.normalize(); const c = clamp(dot, -0.62, 0.62); _y.copy(_t2).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(_z, c); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); _q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+    _v.set(0, -AB, 0).applyQuaternion(fo.quaternion).add(fo.position); this.put(9 + n, _v, _q); _p.set(-e * 0.022, 0, -0.082).applyQuaternion(_q).add(_v); this.put(17 + n, _p, _q);
+  }
+  /**
+   * Poza wprost z symulacji: 13 brył (położenia `p` i obroty `q` w świecie) prowadzi kości, a kręgosłup i szyja leżą pośrodku.
+   * `i`: at – punkt odniesienia, s/n/f – układ jazdy, air, crouch, push, ph, limp, bend – wygięcie nart.
+   */
+  phys(dt, p, q, i) {
+    this.root.position.copy(i.at); this.root.quaternion.identity(); this.pivot.quaternion.identity(); this.pivot.position.set(0, COM, 0); const L = (k, j) => this.put(k, _v.copy(p[j]).sub(i.at), q[j]);
+    L(0, 0); L(2, 1); L(4, 2); for (const e of [0, 1]) { L(5 + e, 3 + e); L(7 + e, 5 + e); L(11 + e, 7 + e); L(13 + e, 9 + e); L(15 + e, 11 + e); }
+    this.put(1, _v.set(0, 0.125, 0).applyQuaternion(q[0]).add(p[0]).sub(i.at), _q.slerpQuaternions(q[0], q[1], 0.5)); this.put(3, _v.set(0, 0.239, 0.021).applyQuaternion(q[1]).add(p[1]).sub(i.at), _q.slerpQuaternions(q[1], q[2], 0.5));
+    for (const e of [0, 1]) {
+      const s = e ? 1 : -1, c = i.crouch; if (i.air || i.limp) _d.set(s * (i.limp ? 0.8 : 0.45), i.limp ? 0.1 : -0.7, 0.55).applyQuaternion(q[1]);
+      else { const x = lerp(0.2, 0.28, c) * s, y = lerp(-0.72, -0.4, c), z = lerp(0.62, 0.95, c), P = i.push; _d.copy(i.s).multiplyScalar(lerp(x, s * 0.05, P)).addScaledVector(i.n, lerp(y, -0.85, P)).addScaledVector(i.f, -lerp(z, 0.35 + 0.35 * (1 - i.ph), P)); }
+      this.wrist(e, _d, dt);
+    }
+    this.mat.userData.u.uBend.value.set(...i.bend);
   }
   put(k, p, r) { const b = this.bones[k]; b.position.copy(p); b.quaternion.copy(r); }
   /** IK dwóch kości; cel poza zasięgiem jest przycinany. */

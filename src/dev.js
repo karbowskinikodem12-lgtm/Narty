@@ -1,23 +1,28 @@
 // Autopilot do testów i strojenia czasów: import('/src/dev.js') w konsoli.
 import { clamp, wrapPi } from './util.js';
-const cam = { x: 0, y: 0, held: false };
-/** Jedzie środkiem trasy albo na skocznie. `plan`: lista trików [salta (+tył/−przód), półobroty, chwyt [x, y] | null], robionych po kolei. */
-export function autopilot(game, { trick = false, skill = 1, plan = [[0, 2, null], [1, 0, null], [0, 2, [0, -1]], [0, 1, [1, 0]]] } = {}) {
-  let n = -1, was = false;
+import { idle } from './input.js';
+const TAU = Math.PI * 2;
+/**
+ * Jedzie wychyleniami gałek, tak jak gracz: patrzy na punkt trasy przed sobą, hamuje przed ciasnym łukiem, a na skoczni kuca i wybija się przy krawędzi.
+ * `plan`: lista trików [salta (+tył/−przód), półobroty (+prawo/−lewo), wejście lotu, np. { grabR: 1, ly: -1 }], robionych po kolei.
+ */
+export function autopilot(game, { trick = false, skill = 1, vmax = 27, plan = [[0, 2, null], [1, 0, null], [0, 2, { grabR: 1, ly: -1 }], [0, 1, { grabL: 1 }]] } = {}) {
+  let n = 0, was = false;
   return () => {
-    const P = game.player, c = game.world.course, d = -P.pos.z, sp = P.speed, m = game.run?.mode, G = m === 'slalom' ? game.world.gates.list : null; let td = d + 9 + sp * 0.62, to = 0;
-    if (P.air && !was) n++; was = P.air;
-    if (P.air) {
-      const i = { x: 0, y: 0, jump: false, jumpPressed: false, cam }, h = P.pos.y - P.g.h; if (!trick || P.airT < 0.06) return i; const [f, s, g] = plan[n % plan.length], T = Math.PI, left = (P.vel.y + Math.sqrt(Math.max(0, P.vel.y ** 2 + 2 * 9.81 * Math.max(0, h)))) / 9.81;
-      if (left < 0.28) return i; const need = (left > 0.5 || P.flip || P.spin);
-      if (need && f && Math.abs(P.flip) < (Math.abs(f) * 2 - 0.55) * T && (P.flip || left > 0.8 * Math.abs(f))) i.y = -Math.sign(f); if (need && s && Math.abs(P.spin) < (s - 0.5) * T && (P.spin || left > 0.28 * s)) i.x = 1;
-      if (g && left > 0.45 && P.airT > 0.15) { i.jump = true; if (!P.grabbing) { i.x = g[0]; i.y = g[1]; } } return i;
-    }
-    if (G) { const g = G.find((q) => q.d > d + 1), k = g && G[G.indexOf(g) + 1]; if (g) { td = g.d; to = g.o; if (k && g.d - d < 5) { td = k.d; to = k.o; } } }
-    else if (trick) { const r = game.world.ramps.find((q) => q.d + q.L > d + 1 && q.d < d + 90 && !q.mound); if (r) { td = Math.max(d + 6, Math.min(r.d + r.L, d + 9 + sp * 0.6)); to = r.o * clamp(1 - (r.d - d) / 120, 0.5, 1); if (r.d - d < 45) to = r.o; } }
-    const x = c.x(td) + to, e = wrapPi(Math.atan2(-(x - P.pos.x), td - d) - P.yaw), bend = Math.abs(c.dx(d + 40) - c.dx(d)), slow = (G && sp > 21 * skill) || bend * sp > 17 * skill, u = P.g.ramp, lip = u && !u.box && !u.mound && P.g.u > u.L - 2.4;
-    return { x: clamp(-e * 3.2, -1, 1), y: slow ? -1 : 1, jump: false, jumpPressed: !!(trick && lip), cam };
+    const P = game.player, R = P.rider, W = game.world, c = W.course, d = -P.pos.z, v = P.speed, i = idle(), G = game.run?.mode === 'slalom' ? W.gates.list : null, [f, s, g] = plan[n % plan.length];
+    if (R.air) { was = true; if (trick) stunt(R, P, i, f, s, g); return i; } if (was) { was = false; if (R.lastAir > 0.6) n++; }
+    if (P.crashed) { i.ly = 1; return i; } let td = d + clamp(v * 1.3, 9, 40), to = 0;
+    if (G) { const k = G.findIndex((q) => q.d > d + 2.5), q = G[k], m = G[k + 1]; if (q) { td = Math.max(q.d, d + 5); to = q.o; if (m && q.d - d < v * 0.55) { const w = 1 - (q.d - d) / (v * 0.55); td = q.d + (m.d - q.d) * w; to = q.o + (m.o - q.o) * w; } } }
+    const r = trick && W.ramps.find((q) => q.d + q.L > d + 1 && q.d < d + 95 && !q.mound && !q.box); if (r) { td = r.d - d > 26 ? d + (r.d - d) * 0.7 : r.d + r.L; to = r.o * (r.d - d > 26 ? clamp(1.25 - (r.d - d) / 95, 0.3, 1) : 1); }
+    const e = wrapPi(Math.atan2(c.x(td) + to - P.pos.x, td - d) - Math.atan2(P.vel.x, -P.vel.z)), near = r && r.d - d < 22, slow = (Math.abs(e) > 0.55 && v > 12 * skill) || v > vmax * skill;
+    i.lx = clamp(e * (near ? 3.6 : 2.6), -1, 1); i.ly = slow ? -0.8 : v < 6 ? 1 : 0; if (slow) i.lx = clamp(e * 3, -1, 1);
+    if (near && r.H > 0.8) { const u = d - r.d; i.crouch = u > -13 && u < r.L - 2.8 ? 1 : 0; if (u >= r.L - 3.2 - v * 0.14) { i.ry = -Math.sign(f); i.rx = Math.sign(s); if (f && s) i.rx *= 0.85; } } return i;
   };
+}
+/** Lot: trzyma wychylenie tułowia, dopóki brakuje obrotu, a potem puszcza gałki i czeka na śnieg. */
+export function stunt(R, P, i, f, s, g) {
+  const t = R.land.time, nf = Math.abs(f) * TAU, ns = Math.abs(s) * Math.PI, pred = Math.abs(P.flip) + Math.abs(P.flipV) * t, ps = Math.abs(P.spin) + Math.abs(P.spinV) * t; const go = t > 0.55;
+  if (go && f && pred < nf - 0.5) { i.ry = -Math.sign(f); i.crouch = 1; } if (go && s && ps < ns - 0.4) { i.rx = Math.sign(s); i.crouch = 1; } if (g && t > 0.4 && P.airT > 0.15) Object.assign(i, g);
 }
 /** Symuluje cały przejazd bez rysowania i zwraca wynik. */
 export async function simulate(game, cfg, opt = {}) {

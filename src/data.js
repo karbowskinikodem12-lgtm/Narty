@@ -222,18 +222,18 @@ export const DAILIES = [
 ];
 
 // ---------------------------------------------------------------- TRIKI
-/** Chwyty i figury: kierunek gałki w chwili wciśnięcia SKOK w powietrzu wybiera chwyt. */
+/** Chwyty i figury. O rodzaju chwytu decyduje, w którym miejscu narty zacisnęła się dłoń; `how` mówi, jak tam sięgnąć. */
 export const GRABS = {
-  mute: { name: 'Mute Grab', how: 'SKOK, gałka w środku', pts: 110 }, indy: { name: 'Indy Grab', how: 'SKOK, gałka po skosie do siebie', pts: 130 }, safety: { name: 'Safety Grab', how: 'SKOK, gałka w lewo', pts: 120 }, japan: { name: 'Japan Grab', how: 'SKOK, gałka w prawo', pts: 170 },
-  nose: { name: 'Nose Grab', how: 'SKOK, gałka od siebie', pts: 150 }, tail: { name: 'Tail Grab', how: 'SKOK, gałka do siebie', pts: 150 }, cross: { name: 'Crossed Skis', how: 'SKOK, gałka po skosie od siebie w prawo', pts: 140 }, spread: { name: 'Spread Eagle', how: 'SKOK, gałka po skosie od siebie w lewo', pts: 90 },
+  mute: { name: 'Mute Grab', how: 'ręka i nogi w stronę drugiej narty', pts: 110 }, indy: { name: 'Indy Grab', how: 'prawa ręka, nogi w środku', pts: 130 }, safety: { name: 'Safety Grab', how: 'lewa ręka, nogi w środku', pts: 120 }, japan: { name: 'Japan Grab', how: 'jak Mute, ale nogi po skosie do siebie', pts: 170 },
+  nose: { name: 'Nose Grab', how: 'ręka, nogi od siebie', pts: 150 }, tail: { name: 'Tail Grab', how: 'ręka, nogi do siebie', pts: 150 }, cross: { name: 'Crossed Skis', how: 'bez rąk, nogi mocno w prawo', pts: 140 }, spread: { name: 'Spread Eagle', how: 'bez rąk, nogi mocno w lewo', pts: 90 },
 };
 /** Punkty bazowe za obroty: indeks to liczba połówek obrotu (180°). */
 export const SPIN_PTS = [0, 100, 300, 500, 780, 1120, 1550, 2050, 2700, 3400, 4200];
 export const TRICK_BOOK = [
-  ['Salta', [['Backflip', 'gałka do siebie', 500], ['Double Backflip', 'gałka do siebie, dwa obroty', 1700], ['Frontflip', 'gałka od siebie', 520], ['Double Frontflip', 'gałka od siebie, dwa obroty', 1760]]],
-  ['Obroty', [['180', 'gałka w bok, puść po pół obrotu', 100], ['360', 'gałka w bok, pełny obrót', 300], ['540', 'półtora obrotu', 500], ['720', 'dwa obroty', 780], ['900', 'dwa i pół obrotu', 1120], ['1080', 'trzy obroty', 1550]]],
+  ['Salta', [['Backflip', 'wybicie z tułowiem w tył', 500], ['Double Backflip', 'tułów w tył i skulenie do końca drugiego obrotu', 1700], ['Frontflip', 'wybicie z tułowiem w przód', 520], ['Double Frontflip', 'tułów w przód i skulenie do końca drugiego obrotu', 1760]]],
+  ['Obroty', [['180', 'krótki zamach tułowiem w bok', 100], ['360', 'zamach w bok przy wybiciu', 300], ['540', 'zamach i chwila skulenia', 500], ['720', 'mocny zamach z dużej skoczni', 780], ['900', 'dwa i pół obrotu', 1120], ['1080', 'trzy obroty', 1550]]],
   ['Chwyty i figury', Object.values(GRABS).map((g) => [g.name, g.how, g.pts])],
-  ['Kombinacje', [['Backflip 360', 'gałka po skosie do siebie', 1060], ['Backflip 540', 'po skosie, dłużej w bok', 1260], ['Frontflip 360', 'gałka po skosie od siebie', 1080], ['720 Tail Grab', 'obrót, potem SKOK z gałką do siebie', 930], ['1080 Japan Grab', 'trzy obroty w prawo i SKOK', 1720]]],
+  ['Kombinacje', [['Backflip 360', 'zamach po skosie w tył', 1060], ['Backflip 540', 'po skosie, mocniej w bok', 1260], ['Frontflip 360', 'zamach po skosie w przód', 1080], ['720 Tail Grab', 'obrót, potem ręka i nogi do siebie', 930], ['1080 Japan Grab', 'trzy obroty i chwyt Japan', 1720]]],
 ];
 
 /** Wyzwania trikowe: `t` to wylądowany trik, `r` przejazd, `p` profil. */

@@ -31,7 +31,7 @@ export class Game {
     this.demo = new Demo(this); this.applyInput(); this.head = new THREE.SpotLight(0xfff1d8, 0, 75, 0.52, 0.65, 1.3); this.scene.add(this.head, this.head.target); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
   }
   outfit() { const e = profile.d.equip; return { ...e, look: profile.d.look }; }
-  /** Przenosi ustawienia sterowania z profilu do joysticka i gracza. */
+  /** Przenosi ustawienia sterowania z profilu do gałek i gracza. */
   applyInput() { const S = profile.d.settings; Object.assign(this.input.opt, { deadzone: S.deadzone, stickMode: S.stickMode, stickSide: S.stickSide, stickSize: S.stickSize }); if (this.player && this.state !== 'menu') { this.player.assist = S.assist; this.player.sens = S.sens; this.player.trickSens = S.trickSens; } }
   redress(cfg) { this.skier.dress(cfg || this.outfit()); }
 
@@ -45,7 +45,7 @@ export class Game {
 
   showMenu(view = 'main') {
     const still = view === 'shop'; if (this.state !== 'menu') { this.run = null; this.state = 'menu'; this.input.enabled = false; this.ts = 1; this.leaveLift(); this.crowd.clear(); this.crowd.addLeisure(Math.min(8, this.trail.npc), 10); this.env.speed = 0; this.env.dynamic = false; this.env.set(this.trail.hour, this.trail.weather); if (this.modeSet !== 'freeride') { this.world.setMode('freeride'); this.modeSet = 'freeride'; } for (const t of this.tracks) t.clear(); this.audio.playSong('menu'); this.redress(); this.view.blur = this.view.streak = 0; this.menuView = null; }
-    if (still !== (this.menuView === 'shop') || !this.menuView) { this.camSnap = true; if (still) { this.player.spawn(this.trail.resort ? 4 : 58, 0); this.player.yaw += 1.95; this.player.present(0.016, { x: 0, y: 0 }); this.spin = 0; } else this.demo.start(); }
+    if (still !== (this.menuView === 'shop') || !this.menuView) { this.camSnap = true; if (still) { this.player.spawn(this.trail.resort ? 4 : 58, 0); this.player.yaw += 1.95; this.player.park('still'); this.player.present(0.016); this.spin = 0; } else this.demo.start(); }
     this.menuView = view;
   }
 
@@ -69,7 +69,7 @@ export class Game {
   pause() { if (this.state === 'ride' || this.state === 'countdown') { this.prev = this.state; this.state = 'paused'; this.input.enabled = false; this.ui.showPause(true); } else if (this.state === 'paused') this.resume(); }
   resume() { if (this.state !== 'paused') return; this.state = this.prev; this.input.clear(); this.input.enabled = this.prev === 'ride' || FREE(this.cfg.mode); this.ui.showPause(false); }
   /** Zakończenie z menu pauzy. Swobodna jazda zapisuje dorobek, pozostałe tryby przepadają. */
-  quit() { this.player.bank(); if (FREE(this.cfg.mode) && this.run.dist > 60) { this.leaveLift(); this.state = 'finish'; this.finish(true); } else { this.commitStats(false); profile.save(); this.ui.toMenu(); } }
+  quit() { this.player.bank(); if (FREE(this.cfg.mode) && this.run.dist > 60) { if (this.run.onLift) { this.leaveLift(); this.player.spawn(1, 0); } this.player.finished = true; this.state = 'finish'; this.finish(true); } else { this.commitStats(false); profile.save(); this.ui.toMenu(); } }
 
   callbacks() {
     const menu = () => this.state === 'menu', st = profile.d.stats, live = () => (this.run && !this.run.over ? this.run : null);
@@ -99,7 +99,7 @@ export class Game {
     const dt = Math.min(raw, 0.05); this.perf(raw); if (!this.trail || this.loadingTrail || this.state === 'loading') return; this.time += dt;
     const P = this.player, inp = this.input.read(raw), cam = this.camera; let g = dt;
     if (this.state !== 'paused') {
-      if (this.state === 'menu') { if (this.menuView === 'shop') { P.vel.set(0, 0, 0); P.present(dt, { x: 0, y: 0 }); } else { g = dt * this.ts; this.ts = damp(this.ts, this.demo.step(g), 7, dt); P.update(g, this.demo.input()); } this.crowd.update(g, 0, -P.pos.z, cam.position, this.spray, false); }
+      if (this.state === 'menu') { if (this.menuView === 'shop') { P.present(dt); } else { g = dt * this.ts; this.ts = damp(this.ts, this.demo.step(g), 7, dt); P.update(g, this.demo.input()); } this.crowd.update(g, 0, -P.pos.z, cam.position, this.spray, false); }
       else { this.ts = damp(this.ts, this.slowmo(dt) ? 0.4 : 1, 9, dt); if (this.ts > 0.985) this.ts = 1; g = dt * this.ts; this.ride(g, inp); }
       if (this.env.dynamic && this.state === 'ride') { const w = this.env.autoWeather(dt); if (w) this.ui.toast('Zmiana pogody', w); }
       this.world.update(g, P.pos, this.spray); this.effects(g); this.env.update(g, P.pos, cam); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
@@ -121,7 +121,7 @@ export class Game {
       this.count -= dt; if (!FREE(m)) { const n = Math.ceil(this.count - 0.8); if (n !== this.lastBeep && n >= 0 && n <= 3) { this.lastBeep = n; this.ui.count(n ? String(n) : 'START!'); this.audio.beep(!n); if (!n) this.count = 0; } }
       if (this.count <= 0) { this.state = 'ride'; this.input.enabled = true; if (FREE(m)) this.ui.count(''); }
     }
-    const go = this.state !== 'countdown' || FREE(m); if (go) P.update(dt, inp); else { P.present(dt, inp); }
+    const go = this.state !== 'countdown' || FREE(m); P.update(dt, go ? inp : { hold: 1, rx: inp.rx, ry: inp.ry, crouch: inp.crouch });
     this.crowd.update(dt, this.state === 'countdown' ? -1 : r.t + (r.over ? r.endT : 0), -P.pos.z, this.camera.position, this.spray, go); this.bump();
     const d = -P.pos.z; if (this.state === 'countdown') { this.ui.hud(this); return; }
     if (!r.over) {
@@ -145,7 +145,7 @@ export class Game {
   /** Zderzenia z innymi narciarzami. */
   bump() {
     const P = this.player; if (P.crashed || P.safeT > 0 || this.state === 'countdown') return;
-    for (const n of [...this.crowd.list, ...this.crowd.rivals]) { const dx = P.pos.x - n.x, dz = P.pos.z - n.z, q = Math.hypot(dx, dz); if (q > 0.85 || Math.abs(P.pos.y - n.y) > 1.3) continue; const rel = P.speed - n.sp; P.pos.x += (dx / (q || 1)) * (0.9 - q); P.vel.x += (dx / (q || 1)) * 2.5; if (this.crowd.rivals.includes(n)) { P.vel.multiplyScalar(0.985); continue; } n.fall = 2.2; if (Math.abs(rel) > 9) P.crash('Zderzenie z narciarzem!'); else P.vel.multiplyScalar(0.8); }
+    for (const n of [...this.crowd.list, ...this.crowd.rivals]) { const dx = P.pos.x - n.x, dz = P.pos.z - n.z, q = Math.hypot(dx, dz); if (q > 0.85 || Math.abs(P.pos.y - n.y) > 1.3) continue; const rel = P.speed - n.sp; const ux = dx / (q || 1), uz = dz / (q || 1), rival = this.crowd.rivals.includes(n); P.shove(rival ? 0.985 : 0.85, ux * 1.6, uz * 0.6); P.safeT = 0.25; if (rival) continue; n.fall = 2.2; if (Math.abs(rel) > 9) P.crash('Zderzenie z narciarzem!'); }
   }
   /** Wsiadanie: wjazd w krąg przy stacji albo dłuższy postój w dolinie. */
   liftCheck(dt, d, c) {
@@ -153,13 +153,13 @@ export class Game {
     if (near && P.speed < 16) return this.board(false); r.stopT = d > c.len + 20 && P.speed < 1.5 ? r.stopT + dt : 0; if (r.stopT > 5 || (!this.trail.resort && d > c.len + 135)) { r.stopT = 0; this.board(true); }
   }
   board(fade) {
-    const r = this.run, P = this.player; P.bank(); r.lifting = true; const go = () => { const L = this.world.lift, i = L.board(); P.air = P.crashed = false; P.vel.set(0, 0, 0); P.speed = P.edge = P.steer = P.brakeK = P.push = P.slip = 0; P.res.identity(); P.seat = true; r.onLift = { i, t: fade ? 9 : 0, x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw }; r.lifts++; for (const t of this.tracks) t.lift(); if (fade) this.camSnap = true; this.ui.lift(true); };
+    const r = this.run, P = this.player; P.bank(); r.lifting = true; const go = () => { const L = this.world.lift, i = L.board(); P.park('seat'); r.onLift = { i, t: fade ? 9 : 0, x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw }; r.lifts++; for (const t of this.tracks) t.lift(); if (fade) this.camSnap = true; this.ui.lift(true); };
     if (fade) this.ui.fade(go); else go();
   }
   leaveLift() { const L = this.world.lift; if (L) { L.hide = -1; L.boost = 0; L.held = false; } if (this.player) this.player.seat = false; if (this.run) this.run.onLift = null; this.ui.lift?.(false); }
   liftRide(dt, inp) {
     const r = this.run, P = this.player, L = this.world.lift, o = r.onLift; o.t += dt; L.boost = damp(L.boost, o.leaving ? 0 : 16, 0.8, dt); L.held = true; L.update(dt, this.player.pos); const s = L.chair(o.i, _a, _b), k = smooth(0, 0.9, o.t), yaw = Math.atan2(-_b.x, -_b.z);
-    P.pos.set(lerp(o.x, _a.x, k), lerp(o.y, _a.y, k) + Math.sin(k * Math.PI) * 0.2, lerp(o.z, _a.z, k)); P.yaw = o.yaw + wrapPi(yaw - o.yaw) * k; P.up.set(Math.sin(this.time * 0.9) * 0.02, 1, Math.sin(this.time * 1.3) * 0.025).normalize(); P.speed = 0; P.present(dt, { x: 0, y: 0 }); this.crowd.update(dt, r.t, -P.pos.z, this.camera.position, this.spray, true); this.ui.hud(this);
+    P.pos.set(lerp(o.x, _a.x, k), lerp(o.y, _a.y, k) + Math.sin(k * Math.PI) * 0.2, lerp(o.z, _a.z, k)); P.yaw = o.yaw + wrapPi(yaw - o.yaw) * k; P.up.set(Math.sin(this.time * 0.9) * 0.02, 1, Math.sin(this.time * 1.3) * 0.025).normalize(); P.speed = 0; P.present(dt); this.crowd.update(dt, r.t, -P.pos.z, this.camera.position, this.spray, true); this.ui.hud(this);
     if (!o.leaving && (inp.jumpPressed || (s > L.up - 7 && s < L.total - 60))) { o.leaving = true; this.ui.fade(() => { if (this.run !== r) return; this.leaveLift(); this.topOfLift(); }); }
   }
   topOfLift() {
@@ -187,14 +187,15 @@ export class Game {
   // ---------------------------------------------------------------- EFEKTY I KAMERA
   effects(dt) {
     const P = this.player, sp = P.speed, q = this.skier; q.root.updateMatrixWorld(true);
-    const seat = P.seat, fine = !seat && !P.air && !P.crashed, bones = [q.bones[BONE.skiL], q.bones[BONE.skiR]]; _a.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw)); // w prawo
-    const slip = Math.min(1, Math.abs(P.slip) * 1.4), skid = sat(slip + P.brakeK * 0.8) * sat(sp / 4);
-    bones.forEach((b, i) => { const T = this.tracks[i]; b.getWorldPosition(_b); if (!fine || sp < 0.4) { T.lift(); return; } const y = this.world.height(_b.x, _b.z); T.add(_b.x, y, _b.z, _a.x, (this.world.height(_b.x + _a.x * 0.3, _b.z + _a.z * 0.3) - y) / 0.3, _a.z, 0.085 + skid * 0.42 + Math.abs(P.edge) * 0.03, 0.95); });
-    if (fine && sp > 3) {
-      const e = P.edge, amt = (Math.abs(e) * 1.1 + slip * 1.5 + P.brakeK * 1.7) * sat((sp - 3) / 12), n = amt * 240 * dt * (this.quality === 'low' ? 0.4 : 1), side = Math.abs(P.slip) > 0.05 ? Math.sign(P.slip) : e > 0 ? 1 : -1; let k = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
-      while (k-- > 0) { const b = bones[Math.random() < 0.5 ? 0 : 1]; _b.set((Math.random() - 0.5) * 0.15, 0.03, (Math.random() - 0.35) * 1.3).applyMatrix4(b.matrixWorld); const f = 0.35 + Math.random() * 0.4, u = side * (1.5 + Math.random() * 3.6) * (0.5 + amt * 0.5); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * f + _a.x * u, P.vel.y * f + 1.2 + Math.random() * 3.2 * Math.min(1.4, amt), P.vel.z * f + _a.z * u, 0.26 + Math.random() * 0.5 * Math.min(1.5, amt), 0.5 + Math.random() * 0.7, 0.42); }
-      const off = Math.abs(P.g.o) - P.g.w > 2, wn = (sp * (off ? 2.6 : 0.7)) * dt; if (Math.random() < wn) { _b.set((Math.random() - 0.5) * 0.4, 0.05, 0.8); q.root.localToWorld(_b); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * 0.25 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * (off ? 2.6 : 1), P.vel.z * 0.25, off ? 0.75 : 0.45, 0.9, off ? 0.45 : 0.22); }
-    }
+    // ślady i śnieg spod nart wynikają z rzeczywistego docisku, krawędzi i poślizgu każdej narty osobno
+    const fine = !P.seat && !P.still && !P.crashed, bones = [q.bones[BONE.skiL], q.bones[BONE.skiR]], h = sp > 1 ? Math.atan2(-P.vel.x, -P.vel.z) : P.yaw, low = this.quality === 'low' ? 0.4 : 1; _a.set(Math.cos(h), 0, -Math.sin(h));
+    bones.forEach((b, i) => {
+      const T = this.tracks[i], S = P.rider.ski[i], w = sat(S.load / 350); b.getWorldPosition(_b); if (!fine || sp < 0.4 || w < 0.05 || S.box) { T.lift(); return; }
+      _c.set(0, 0, -1).applyQuaternion(b.quaternion); const across = Math.abs(_c.x * _a.x + _c.z * _a.z), y = this.world.height(_b.x, _b.z); T.add(_b.x, y, _b.z, _a.x, (this.world.height(_b.x + _a.x * 0.3, _b.z + _a.z * 0.3) - y) / 0.3, _a.z, 0.085 + across * 0.85 + Math.abs(S.edge) * 0.03, 0.95); if (sp < 3) return;
+      const slip = Math.abs(S.vLat), amt = (slip * 0.13 + Math.abs(S.edge) * 0.75 * sat((sp - 4) / 14) + across * 1.1) * Math.min(1.8, S.load / 600) * sat((sp - 3) / 8), n = amt * 130 * dt * low, side = slip > 0.6 ? Math.sign(S.vLat) : S.edge > 0 ? 1 : -1; let k = Math.min(24, Math.floor(n) + (Math.random() < n % 1 ? 1 : 0));
+      while (k-- > 0) { _b.set((Math.random() - 0.5) * 0.12, 0.02, (Math.random() - 0.35) * 1.4).applyMatrix4(b.matrixWorld); const f = 0.35 + Math.random() * 0.4, u = side * (1.2 + Math.random() * 3.4) * (0.5 + amt * 0.5); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * f + _a.x * u, P.vel.y * f + 1 + Math.random() * 3.2 * Math.min(1.4, amt), P.vel.z * f + _a.z * u, 0.24 + Math.random() * 0.5 * Math.min(1.5, amt), 0.5 + Math.random() * 0.7, 0.42); }
+    });
+    if (fine && !P.air && sp > 3) { const off = Math.abs(P.g.o) - P.g.w > 2, wn = sp * (off ? 2.8 : 0.6) * dt * low; if (Math.random() < wn) { _b.set((Math.random() - 0.5) * 0.4, 0.05, 0.8).applyQuaternion(bones[0].quaternion).add(P.pos); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * 0.25 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * (off ? 2.6 : 1), P.vel.z * 0.25, off ? 0.75 : 0.45, 0.9, off ? 0.45 : 0.22); } }
     if (P.crashed && sp > 2 && Math.random() < dt * 60) this.spray.burst(P.pos, 3, 3, 0.6);
     const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (sat((sp - 14) / 26) * 0.032 + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 25) / 16) * 0.4), 6, dt);
   }
@@ -215,9 +216,9 @@ export class Game {
       // obrót kamery palcem, myszą (PPM) albo prawą gałką; sam wraca za narciarza
       if (K && (K.x || K.y || K.held)) { o.y -= K.x * 0.0052; o.p = clamp(o.p + K.y * 0.0035, -0.45, 0.75); o.t = 1.1; } else if ((o.t -= dt) < 0 && !seat) { o.y = damp(wrapPi(o.y), 0, 2.6, dt); o.p = damp(o.p, 0, 2.6, dt); } if (snap) o.y = o.p = 0;
       const head = seat ? P.yaw + 2.45 : hs > 3 && !P.crashed ? Math.atan2(-P.vel.x, -P.vel.z) : P.crashed ? this.camYaw : P.yaw; this.camYaw = snap ? head : this.camYaw + wrapPi(head - this.camYaw) * (1 - Math.exp(-(P.air ? 1.8 : seat ? 1.6 : 4.8) * dt));
-      const sl = seat ? 0 : -this.world.course.slope(-P.pos.z) * 0.78; D('sl', sl, 2.5); D('sw', P.air ? clamp(-P.spinV * 0.02, -0.2, 0.2) : 0, 2.2); D('air', P.air ? sat(P.airT * 1.6) : 0, P.air ? 5 : 2.2);
+      const sl = seat ? 0 : -this.world.course.slope(-P.pos.z) * 0.78; D('sl', sl, 2.5); D('air', P.air ? sat(P.airT * 1.6) : 0, P.air ? 5 : 2.2);
       D('d', (seat ? 4.6 : M[1]) * S.camDist + sp * 0.018 + T.air * 0.35, 4.5); D('h', (seat ? 1.9 : M[2]) * S.camHeight + T.air * 0.5, 4.5); D('fp', S.camera === 'fpp' && !P.crashed && !seat && P.getup <= 0 ? 1 : 0, 6); if (S.camera !== 'fpp' && T.fp < 0.02) T.fp = 0; if (S.camera === 'fpp' && T.fp > 0.985) T.fp = 1;
-      const yaw = this.camYaw + o.y + T.sw, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + sat(sp / 38) * 11 - this.punch * 5;
+      const yaw = this.camYaw + o.y, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + sat(sp / 38) * 11 - this.punch * 5;
       const dist = T.d; _a.copy(P.pos).addScaledVector(_c, -dist); _a.y += T.h; _b.copy(P.pos).addScaledVector(_c, (seat ? 0 : 4.2 + sp * 0.07) * (1 - T.air * 0.85) * Math.cos(o.y)); _b.y += lerp(1.2, 0.95, T.air);
       // teren między kamerą a narciarzem nie może go zasłonić
       let up = 0; for (const k of [1, 0.75, 0.5]) { const x = lerp(P.pos.x, _a.x, k), z = lerp(P.pos.z, _a.z, k), y = lerp(P.pos.y + 1, _a.y, k), g = this.world.height(x, z) + lerp(0.5, 1.0, k); if (g > y) up = Math.max(up, (g - y) / k); } _a.y += up;
@@ -229,7 +230,7 @@ export class Game {
     if (asp < 1 && !demo) fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.pow(asp, 0.55))) * 180) / Math.PI; else if (demo && asp < 1) fov *= 1.12;
     const V = this.vo, kv = snap ? 1 : 1 - Math.exp(-5 * dt); V.x += (vx - V.x) * kv; V.y += (vy - V.y) * kv; if (Math.abs(V.x) + Math.abs(V.y) > 0.002) c.setViewOffset(W, H, V.x * W, V.y * H, W, H); else if (c.view?.enabled) c.clearViewOffset();
     c.fov = snap || demo ? fov : damp(c.fov, fov, 4, dt); c.updateProjectionMatrix();
-    c.position.copy(this.camPos); this.shake = damp(this.shake, 0, 4.5, dt); const rumble = this.state === 'ride' && S.shake && !P.air && !P.seat ? sat((P.speed - 20) / 24) * 0.02 : 0, k = this.shake * 0.28 + rumble, t = this.time * 38; if (k > 0.0005) { c.position.x += Math.sin(t * 1.1) * k; c.position.y += Math.sin(t * 1.7 + 2) * k; } c.up.set(0, 1, 0); c.lookAt(this.camLook); if (this.state === 'ride') { this.roll = damp(this.roll || 0, P.air || P.crashed || P.seat ? 0 : P.edge * 0.06, 4, dt); c.rotateZ(this.roll); }
+    c.position.copy(this.camPos); this.shake = damp(this.shake, 0, 4.5, dt); const rumble = this.state === 'ride' && S.shake && !P.air && !P.seat ? sat((P.speed - 20) / 24) * 0.02 : 0, k = this.shake * 0.28 + rumble, t = this.time * 38; if (k > 0.0005) { c.position.x += Math.sin(t * 1.1) * k; c.position.y += Math.sin(t * 1.7 + 2) * k; } c.up.set(0, 1, 0); c.lookAt(this.camLook);
     this.skier.bones[BONE.head].scale.setScalar(T.fp > 0.6 && (this.state === 'ride' || this.state === 'countdown') ? 0.001 : 1); c.updateMatrixWorld();
   }
   /** Dopasowuje rozdzielczość do wydajności urządzenia. */

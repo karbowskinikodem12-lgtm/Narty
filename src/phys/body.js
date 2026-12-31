@@ -82,4 +82,10 @@ export class Body {
   release(e) { const h = this.hands[e]; if (h) { this.w.removeImpulseJoint(h.j, true); this.hands[e] = null; } }
   hand(e, out) { return out.set(0, -DIM.fore - 0.04, 0).applyQuaternion(this.q[5 + e]).add(this.p[5 + e]); }
 }
+/** Położenia brył wynikające z samych obrotów i miejsca miednicy (przejścia między pozami bez rozciągania kończyn). */
+export function placeParts(p, q) {
+  const at = (o, a, v, s = 1) => o.addScaledVector(_c.set(s * v[0], v[1], v[2]).applyQuaternion(q[a]), 1), back = (o, a, v) => o.sub(_c.fromArray(v).applyQuaternion(q[a]));
+  back(at(p[1].copy(p[0]), 0, DIM.waistP), 1, DIM.waistC); back(at(p[2].copy(p[1]), 1, DIM.neckC), 2, DIM.neckH);
+  for (const e of [0, 1]) { const s = e ? 1 : -1; at(p[3 + e].copy(p[1]), 1, DIM.shoulder, s); at(p[5 + e].copy(p[3 + e]), 3 + e, [0, -DIM.arm, 0]); at(p[7 + e].copy(p[0]), 0, DIM.hip, s); at(p[9 + e].copy(p[7 + e]), 7 + e, [0, -DIM.thigh, 0]); back(at(p[11 + e].copy(p[9 + e]), 9 + e, [0, -DIM.shin, 0]), 11 + e, DIM.ankle); }
+}
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _seen = new Set();

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>PEAKLINE</title>
-<meta name="claude:search" content="PEAKLINE: a 3D freestyle skiing game in the browser, in Polish. Ride a small Swiss alpine resort with a working chairlift, steer and do flips and spins with one analog joystick, chain tricks into combos, train in the Trick Park, race rivals and build a career. Find your line, own the mountain. An SSX or Steep style winter sports game.">
-<meta name="description" content="PEAKLINE: trójwymiarowa gra narciarska z alpejskim kurortem, trikami na joysticku, kombinacjami, Trick Parkiem i karierą. Działa w przeglądarce na komputerze i telefonie.">
+<meta name="claude:search" content="PEAKLINE: a 3D freestyle skiing game in the browser, in Polish. Ride a small Swiss alpine resort with a working chairlift, control a physically simulated skier with two analog sticks (legs and upper body), let flips and spins come from real momentum, chain tricks into combos, train in the Trick Park, race rivals and build a career. Find your line, own the mountain. An SSX or Steep style winter sports game.">
+<meta name="description" content="PEAKLINE: trójwymiarowa gra narciarska z alpejskim kurortem, fizycznym narciarzem sterowanym dwiema gałkami, kombinacjami, Trick Parkiem i karierą. Działa w przeglądarce na komputerze i telefonie.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#07090d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2307090d'/%3E%3Cpath d='M6 50 26 14l10 18-6 8-4-8-10 18z' fill='%23fff'/%3E%3Cpath d='M29 18c5 18 12 30 20 30 5 0 8-4 10-10' fill='none' stroke='%238fd8ff' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "rapier": "./vendor/rapier.js" } }</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -46,8 +46,9 @@
 </div>
 
 <div id="touch" hidden>
-  <div id="stick"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="m44 12 6-6 6 6M44 88l6 6 6-6M12 44l-6 6 6 6M88 44l6 6-6 6"/></svg><i id="knob"></i></div>
-  <div id="pads"><button data-key="jump">SKOK</button></div>
+  <div id="stick" class="stick"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="m44 12 6-6 6 6M44 88l6 6 6-6M12 44l-6 6 6 6M88 44l6 6-6 6"/></svg><i></i><small>NOGI</small></div>
+  <div id="stick2" class="stick"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="m44 12 6-6 6 6M44 88l6 6 6-6M12 44l-6 6 6 6M88 44l6 6-6 6"/></svg><i></i><small>TUŁÓW</small></div>
+  <div id="pads"><button data-key="handL" aria-label="Lewa ręka">L</button><button data-key="handR" aria-label="Prawa ręka">P</button></div>
 </div>
 
 <div id="ui"></div>

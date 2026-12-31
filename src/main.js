@@ -4,6 +4,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { profile } from './save.js';
 import { loadAssets } from './assets.js';
+import { initPhysics } from './phys/body.js';
 
 const $ = (s) => document.querySelector(s);
 const fail = (t, p) => { const l = $('#loader'); l.hidden = false; l.classList.remove('off'); $('.bar', l)?.remove(); const b = $('.load-in'); b.querySelectorAll('h2, p').forEach((e) => e.remove()); b.insertAdjacentHTML('beforeend', '<h2></h2><p></p>'); l.querySelector('h2').textContent = t; l.querySelector('p').textContent = p; };
@@ -14,7 +15,7 @@ async function boot() {
   probe.getExtension('WEBGL_lose_context')?.loseContext();
   const ui = new UI(), input = new Input(document.body), audio = new Audio(); audio.setVolume({ master: profile.d.settings.master, music: profile.d.settings.music, sfx: profile.d.settings.sfx });
   const fonts = document.fonts ? Promise.race([Promise.all(['700 40px', 'italic 800 40px', 'italic 700 40px', '600 40px', '500 40px'].map((f) => document.fonts.load(`${f} "Barlow Condensed"`, 'Aąęśżź'))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}) : null; await fonts;
-  ui.progress(0.02, 'Wczytywanie modeli i tekstur'); await loadAssets((k) => ui.progress(0.02 + k * 0.4)); ui.progress(0.43, 'Budzenie gór'); await new Promise((r) => setTimeout(r, 30));
+  ui.progress(0.02, 'Wczytywanie modeli i tekstur'); await Promise.all([loadAssets((k) => ui.progress(0.02 + k * 0.4)), initPhysics()]); ui.progress(0.43, 'Budzenie gór'); await new Promise((r) => setTimeout(r, 30));
   const game = new Game($('#view'), input, audio, ui); ui.attach(game); window.__pk = game;
   input.on = { pause: () => { const s = game.state; if (s === 'ride' || s === 'countdown') game.pause(); else if (s === 'results') ui.toMenu(game.cfg.event ? 'career' : 'main'); else ui.back(); }, restart: () => game.restart(), rewind: () => game.rewind(), camera: () => game.cycleCamera() };
   await game.loadTrail('alp1', (k, s) => ui.progress(0.43 + k * 0.57, s)); game.showMenu(); ui.show('title'); ui.loader(false); $('#fps').hidden = !profile.d.settings.fps;
