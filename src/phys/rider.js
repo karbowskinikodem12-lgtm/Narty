@@ -22,8 +22,8 @@ export const TUNE = { pvR: 1.8, pv0: 4, pv1: 9, pvT: 0.8, pvK: 0.8, pvE: 0.8, pv
 
 // pozy chwytów prawą ręką, w których dłoń rzeczywiście dosięga narty (lewa to odbicie lustrzane)
 export const GRIP = {
-  own: { z: 0, leg: 0.34, pit: 1.5, pel: 0.41, tw: -0.02, rl: 0, fz: -0.05, pp: 0.3, up: 0.04 }, mute: { z: -0.22, leg: 0.34, pit: 1.5, pel: 0.52, tw: 0.42, rl: 0.08, fz: -0.14, pp: 0.63, up: 0.04, opp: 1 }, japan: { z: 0.24, leg: 0.42, pit: 1.5, pel: 0, tw: 0.59, rl: 0.22, fz: -0.1, pp: -0.72, up: 0, opp: 1 },
-  nose: { z: -0.42, leg: 0.34, pit: 1.42, pel: 0.31, tw: 0, rl: -0.01, fz: -0.17, pp: 0.8, up: 0 }, tail: { z: 0.48, leg: 0.4, pit: 1.11, pel: 0.25, tw: -0.26, rl: -0.06, fz: -0.14, pp: -0.83, up: 0 },
+  own: { z: 0, leg: 0.34, pit: 1.5, pel: 0.41, tw: -0.02, rl: 0, fz: -0.05, pp: 0.3, up: 0.04 }, mute: { z: -0.22, leg: 0.36, pit: 1.5, pel: 0.21, tw: 0.67, rl: -0.02, fz: -0.1, pp: 0.25, up: 0.06, opp: 1 }, japan: { z: 0.24, leg: 0.35, pit: 1.5, pel: 0.07, tw: 0.82, rl: 0, fz: 0, pp: -0.71, up: 0.02, opp: 1 },
+  nose: { z: -0.42, leg: 0.35, pit: 1.31, pel: 0.1, tw: 0.16, rl: 0, fz: -0.23, pp: 0.65, up: 0.01 }, tail: { z: 0.48, leg: 0.4, pit: 1.24, pel: 0.15, tw: -0.39, rl: -0.02, fz: 0.05, pp: -0.79, up: 0 },
 };
 
 export class Rider {
@@ -141,7 +141,7 @@ export class Rider {
     // gałki: krótka reakcja mięśni (ok. 20 ms), bez dodatkowego opóźnienia
     if (this.air || this.popT < 0.3) { if (Math.abs(this.ry) > 0.12) this.did.p += DT; if (Math.abs(this.rx) > 0.12) this.did.y += DT; } else if (this.gndT > 0.2) this.did.p = this.did.y = 0;
     const m = (a, b, r) => a + (b - a) * (1 - Math.exp(-r * DT)); const lx0 = this.lx; this.lx = m(this.lx, clamp((inp.lx || 0) * this.sens, -1, 1), TUNE.inR); this.lxV += ((this.lx - lx0) / DT - this.lxV) * 0.2; this.ly = m(this.ly, inp.ly || 0, 36); const rx0 = this.rx, ry0 = this.ry; this.rx = m(this.rx, inp.rx || 0, 40); this.ry = m(this.ry, inp.ry || 0, 40); this.snap = Math.max(this.snap * (1 - DT / 0.3), sat(Math.hypot(this.rx - rx0, this.ry - ry0) / DT / 9)); /* jak szybko poszła gałka tułowia: gwałtowny zamach daje więcej pędu niż powolny */
-    const c = inp.crouch || 0, c0 = this.crouch; this.crouch = m(c0, c, c > c0 ? 14 : 45); if (c < c0 - 0.15 && c < 0.2 && c0 > 0.2 && this.popT > 0.3 && !this.air) { this.popT = 0; this.popK = c0; } else this.popT += DT; for (const e of [0, 1]) { const on = e ? inp.grabR : inp.grabL; this.reach[e] = m(this.reach[e], on ? 1 : 0, 17); }
+    const c = inp.crouch || 0, c0 = this.crouch; this.crouch = m(c0, c, c > c0 ? 14 : 45); if (c < c0 - 0.15 && c < 0.2 && c0 > 0.2 && this.popT > 0.3 && !this.air) { this.popT = 0; this.popK = c0; } else this.popT += DT; for (const e of [0, 1]) { const on = e ? inp.grabR : inp.grabL; this.reach[e] = m(this.reach[e], on ? 1 : 0, on || !this.air ? 17 : 11); /* po puszczeniu narty ciało otwiera się łagodnie */ }
   }
 
   groundPose(inp) {

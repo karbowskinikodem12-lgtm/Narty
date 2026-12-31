@@ -105,7 +105,7 @@ class Tail {
 }
 
 /** Kapsuły ciała, z którymi zderza się materiał: [kość początku, kość końca, promień początku i końca]. */
-const CAPS = [[11, 13, 0.134, 0.102], [12, 14, 0.134, 0.102], [13, 15, 0.082, 0.078], [14, 16, 0.082, 0.078]], TORSO = [[2, 0.185, 0.128, -0.018, -0.3, 0.16], [0, 0.185, 0.145, -0.015, -0.12, 0.14]];
+export const CAPS = [[11, 13, 0.134, 0.102], [12, 14, 0.134, 0.102], [13, 15, 0.082, 0.078], [14, 16, 0.082, 0.078]], TORSO = [[2, 0.185, 0.128, -0.018, -0.3, 0.16], [0, 0.185, 0.145, -0.015, -0.12, 0.14]];
 /** Które rzędy z czym się zderzają: dół kurtki z udami, a nogawka z drugą nogą. */
 const HITS = [[0, 4, [0, 1]], [3, 2, [1, 3]], [4, 2, [0, 2]]];
 /** Strojenie: napór (q, najwyżej qm), część stała i wirowa, sztywność ocieplenia, tłumienie. */

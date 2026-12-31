@@ -29,6 +29,10 @@ test('skręty: wolno jadący narciarz obraca się w miejscu w pół sekundy', ()
 test('hamowanie: pług zwalnia, a hockey stop zatrzymuje', () => {
   const stop = (i, T) => ride(slope(10), { v: 12, T, input: (t) => (t > 0.3 ? i : {}) }), plow = stop({ ly: -1 }, 5), hockey = stop({ ly: -0.8, lx: 1 }, 3.5); assert.ok(plow.P.speed < 5, `pług ${plow.P.speed.toFixed(1)} m/s`); assert.ok(hockey.P.speed < 2.5, `hockey stop ${hockey.P.speed.toFixed(1)} m/s`); assert.deepEqual([...plow.falls, ...hockey.falls], []);
 });
+test('hamowanie: pług prowadzi prosto i skręca w stronę gałki, a narty nie podskakują', () => {
+  const plow = (lx) => { let off = 0, n = 0; const r = ride(slope(10), { v: 10, T: 3.5, input: (t) => (t > 0.3 ? { ly: -1, lx } : {}), each: (t, P) => { if (t > 1) { n++; if (P.rider.ski[0].load + P.rider.ski[1].load < 60) off++; } } }); assert.deepEqual(r.falls, []); return { way: Math.atan2(r.P.vel.x, -r.P.vel.z) * DEG, off: off / n }; };
+  const [L, C, R] = [plow(-0.5), plow(0), plow(0.5)]; assert.ok(Math.abs(C.way) < 5, `na wprost ${C.way.toFixed(0)}°`); assert.ok(R.way > 6 && L.way < -6, `w prawo ${R.way.toFixed(0)}°, w lewo ${L.way.toFixed(0)}°`); for (const x of [L, C, R]) assert.ok(x.off < 0.1, `${(x.off * 100).toFixed(0)}% czasu nad śniegiem`);
+});
 test('teren: garby, drobne nierówności i trawers bez upadku i bez szarpania ciałem', () => {
   for (const [name, W, v] of [['garby', slope(12, { bump: 0.12, wave: 7 }), 14], ['drobne', slope(12, { bump: 0.04, wave: 2.5 }), 12], ['trawers', slope(12, { cross: 0.25 }), 10]]) {
     let shake = 0, n = 0, p = null, q = null; const r = ride(W, { v, T: 8, input: (t) => ({ lx: Math.sin(t * 2) * 0.5 }), each: (t, P) => { const y = P.rider.B.v[1].y; if (p !== null && q !== null && t > 1) { shake += Math.abs(y - 2 * p + q) / FRAME; n++; } q = p; p = y; } }); assert.deepEqual(r.falls, [], name); assert.ok(shake / n < 14, `${name}: szarpanie tułowia ${(shake / n).toFixed(1)}`);

@@ -25,7 +25,7 @@ test('frontflip: pojedynczy i podwójny', () => {
 test('salto trzymane do samej ziemi kończy się upadkiem, a nie cudem', () => { const r = jump(park, { ry: -1 }, 9); assert.ok(r.fall, r.title); });
 test('kombinacja: salto razem z obrotem', () => { const r = jump(park, { ry: -1, rx: 1 }, 1.4); assert.equal(r.fall, null); assert.ok(r.trick.back >= 1 && r.trick.deg >= 180, r.title); });
 test('graby: chwyt zależy od ręki i ustawienia nóg', () => {
-  const G = { indy: { grabR: 1 }, safety: { grabL: 1 }, mute: { grabR: 1, lx: -1 }, tail: { grabR: 1, ly: -1 }, nose: { grabR: 1, ly: 1 }, spread: { grabL: 1, grabR: 1 }, cross: { grabL: 1, grabR: 1, lx: 1 } };
+  const G = { indy: { grabR: 1 }, safety: { grabL: 1 }, mute: { grabR: 1, lx: -1 }, japan: { grabR: 1, lx: -1, ly: -1 }, tail: { grabR: 1, ly: -1 }, nose: { grabR: 1, ly: 1 }, spread: { grabL: 1, grabR: 1 }, cross: { grabL: 1, grabR: 1, lx: 1 } };
   for (const [id, stick] of Object.entries(G)) { const r = jump(park, (t) => (t > 0.15 ? stick : {}), 1.2); assert.equal(r.fall, null, `${id}: ${r.fall}`); assert.ok(r.trick?.grabs.includes(id), `${id}: ${r.title}`); }
   const r = jump(park, (t) => (t < 0.35 ? { rx: 1 } : t > 0.45 ? { grabR: 1, ly: -1 } : {}), 1.3); assert.equal(r.fall, null); assert.ok(r.trick.deg >= 180 && r.trick.grabs.includes('tail'), `obrót z chwytem: ${r.title}`);
 });
