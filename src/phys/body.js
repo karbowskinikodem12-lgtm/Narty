@@ -1,0 +1,85 @@
+// Ciało narciarza: 13 brył z masą i bezwładnością połączonych stawami. Mięśnie to silniki stawów (Rapier).
+import * as THREE from 'three';
+import RAPIER from 'rapier';
+import { clamp } from '../util.js';
+
+export const HZ = 240, DT = 1 / HZ, G = 9.81;
+/** Wymiary szkieletu (m), zgodne z modelem w assets/skier.glb. */
+export const DIM = { thigh: 0.4243, shin: 0.3925, arm: 0.3175, fore: 0.2485, ankle: [0, 0.135, 0.03], hip: [0.096, -0.036, 0], shoulder: [0.179, 0.182, 0.021], waistP: [0, 0.17, 0], waistC: [0, -0.111, -0.01], neckC: [0, 0.289, 0.001], neckH: [0, -0.054, 0.021] };
+export const P = { pelvis: 0, chest: 1, head: 2, armL: 3, armR: 4, foreL: 5, foreR: 6, thighL: 7, thighR: 8, shinL: 9, shinR: 10, skiL: 11, skiR: 12 }, NP = 13;
+// [masa kg, środek masy, momenty bezwładności kg·m²]
+const MASS = [
+  [12, [0, 0.03, 0], [0.09, 0.12, 0.12]], [27, [0, 0.05, 0], [0.56, 0.37, 0.70]], [5.5, [0, 0.03, 0], [0.032, 0.03, 0.032]],
+  [2.3, [0, -0.14, 0], [0.024, 0.008, 0.024]], [2.3, [0, -0.14, 0], [0.024, 0.008, 0.024]], [2.2, [0, -0.17, 0], [0.034, 0.016, 0.034]], [2.2, [0, -0.17, 0], [0.034, 0.016, 0.034]],
+  [8.8, [0, -0.19, 0], [0.14, 0.035, 0.14]], [8.8, [0, -0.19, 0], [0.14, 0.035, 0.14]], [3.6, [0, -0.17, 0], [0.052, 0.014, 0.052]], [3.6, [0, -0.17, 0], [0.052, 0.014, 0.052]],
+  [5.2, [0, 0.05, 0], [0.62, 0.63, 0.034]], [5.2, [0, 0.05, 0], [0.62, 0.63, 0.034]],
+];
+export const TOTAL = MASS.reduce((a, m) => a + m[0], 0);
+// kapsuły do zderzeń z drzewami, skałami i słupami: [część, połowa długości, promień, środek]
+const HULL = [[0, 0.06, 0.15, [0, 0, 0]], [1, 0.12, 0.17, [0, 0.05, 0]], [2, 0.02, 0.14, [0, 0.04, 0]], [7, 0.14, 0.08, [0, -0.2, 0]], [8, 0.14, 0.08, [0, -0.2, 0]], [9, 0.12, 0.07, [0, -0.2, 0]], [10, 0.12, 0.07, [0, -0.2, 0]], [5, 0.08, 0.05, [0, -0.13, 0]], [6, 0.08, 0.05, [0, -0.13, 0]]];
+/** Siła mięśni: [sztywność Nm/rad, tłumienie Nms/rad, największy moment Nm]. */
+export const MUSCLE = { waist: [1500, 95, 520], neck: [70, 5, 45], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 1100], ankle: [1300, 40, 520] };
+
+const X3 = (a) => ({ x: a[0], y: a[1], z: a[2] }), I4 = { x: 0, y: 0, z: 0, w: 1 }, AX = [3, 4, 5];
+let ready = null;
+export const initPhysics = () => (ready ||= RAPIER.init());
+
+export class Body {
+  constructor() {
+    const w = (this.w = new RAPIER.World({ x: 0, y: -G, z: 0 })); w.timestep = DT; w.integrationParameters.numSolverIterations = 6; w.integrationParameters.numInternalPgsIterations = 2;
+    this.O = new THREE.Vector3(); // przesunięcie układu: liczymy blisko zera, więc bez błędów zaokrągleń daleko od startu
+    this.b = MASS.map(([m, c, I]) => w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setAdditionalMassProperties(m, X3(c), X3(I), I4).setCanSleep(false).setLinearDamping(0).setAngularDamping(0)));
+    for (const [k, h, r, c] of HULL) w.createCollider(RAPIER.ColliderDesc.capsule(h, r).setTranslation(...c).setDensity(0).setFriction(0.5).setRestitution(0.1).setCollisionGroups(0x00010002), this.b[k]);
+    this.obs = new Map(); this.joints(); this.p = Array.from({ length: NP }, () => new THREE.Vector3()); this.q = Array.from({ length: NP }, () => new THREE.Quaternion()); this.v = Array.from({ length: NP }, () => new THREE.Vector3()); this.o = Array.from({ length: NP }, () => new THREE.Vector3());
+    this.pp = this.p.map((v) => v.clone()); this.pq = this.q.map((v) => v.clone()); this.com = new THREE.Vector3(); this.cv = new THREE.Vector3(); this.L = new THREE.Vector3(); this.hands = [null, null]; this.tone = 1;
+  }
+  joints() {
+    const S = RAPIER.SphericalImpulseJoint.prototype, D = DIM, ball = (a, b, A, B, m) => { const j = this.w.createImpulseJoint(RAPIER.JointData.spherical(X3(A), X3(B)), this.b[a], this.b[b], true); for (const f of ['configureMotorModel', 'configureMotor', 'setMotorMaxForce']) j[f] = S[f]; for (const x of AX) j.configureMotorModel(x, RAPIER.MotorModel.ForceBased); return { j, m, a, b, ball: true }; };
+    const hinge = (a, b, A, m, lo, hi) => { const j = this.w.createImpulseJoint(RAPIER.JointData.revolute(X3(A), { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), this.b[a], this.b[b], true); j.configureMotorModel(RAPIER.MotorModel.ForceBased); j.setLimits(lo, hi); return { j, m, a, b, ball: false }; };
+    const M = MUSCLE, e = [-1, 1]; this.j = { waist: ball(0, 1, D.waistP, D.waistC, M.waist), neck: ball(1, 2, D.neckC, D.neckH, M.neck), shoulder: e.map((s, i) => ball(1, 3 + i, [s * D.shoulder[0], D.shoulder[1], D.shoulder[2]], [0, 0, 0], M.shoulder)), elbow: e.map((s, i) => hinge(3 + i, 5 + i, [0, -D.arm, 0], M.elbow, -2.5, -0.03)), hip: e.map((s, i) => ball(0, 7 + i, [s * D.hip[0], D.hip[1], D.hip[2]], [0, 0, 0], M.hip)), knee: e.map((s, i) => hinge(7 + i, 9 + i, [0, -D.thigh, 0], M.knee, -2.45, -0.02)), ankle: e.map((s, i) => ball(9 + i, 11 + i, [0, -D.shin, 0], D.ankle, M.ankle)) };
+    this.all = Object.values(this.j).flat(); this.setTone(1);
+  }
+  /** Napięcie mięśni: 1 to pełna kontrola, blisko 0 to bezwładne ciało. */
+  setTone(k, legs = k) { this.tone = k; for (const J of this.all) { const t = J.m === MUSCLE.hip || J.m === MUSCLE.knee ? legs : k, [s, d, f] = J.m; J.s = s * t; J.d = d * Math.max(0.06, Math.sqrt(t)) * (t < 0.3 ? 0.5 : 1); J.f = f * Math.max(0.05, t); if (J.ball) for (const x of AX) { J.j.setMotorMaxForce(x, J.f); J.j.configureMotor(x, 0, 0, J.s, J.d); } else J.j.setMotorMaxForce(J.f); J.wv = null; } }
+  /** Cel mięśnia kulistego: obrót względem bryły nadrzędnej. */
+  aim(J, q, ff = true) {
+    J.j.setFrameX1(q); if (!ff) return;
+    // mięsień nadąża za ruchem: zna też prędkość, z jaką zmienia się cel, więc tłumienie go nie hamuje
+    const p = J.pq || (J.pq = new THREE.Quaternion().copy(q)), w = J.w || (J.w = [0, 0, 0]); _q.copy(p).invert().multiply(q); p.copy(q); const s = (_q.w < 0 ? -2 : 2) * HZ; const d = [_q.x * s, _q.y * s, _q.z * s];
+    for (let i = 0; i < 3; i++) { const v = w[i] + (clamp(d[i], -14, 14) - w[i]) * 0.35; if (Math.abs(v - (J.wv?.[i] ?? 0)) > 0.04) { (J.wv ||= [0, 0, 0])[i] = v; J.j.configureMotor(AX[i], 0, v, J.s, J.d); } w[i] = v; }
+  }
+  /** Cel zawiasu (kolano, łokieć) w radianach. */
+  bend(J, a) { const v = (J.w = (J.w || 0) + (clamp((a - (J.pa ?? a)) * HZ, -14, 14) - (J.w || 0)) * 0.35); J.pa = a; J.j.configureMotor(a, v, J.s, J.d); }
+
+  /** Ustawia całe ciało w podanej pozie i nadaje mu prędkość. */
+  teleport(pos, quat, vel) { for (const J of this.all) { J.pq = J.wv = null; J.pa = undefined; J.w = J.ball ? [0, 0, 0] : 0; } this.release(0); this.release(1); this.O.set(Math.round(pos[0].x), Math.round(pos[0].y), Math.round(pos[0].z)); this.clearObs(); this.b.forEach((b, i) => { b.setTranslation({ x: pos[i].x - this.O.x, y: pos[i].y - this.O.y, z: pos[i].z - this.O.z }, true); b.setRotation(quat[i], true); b.setLinvel(vel, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); }); this.read(); this.keep(); }
+  /** Przepisuje stan brył do tablic (współrzędne świata). */
+  read() {
+    const O = this.O; let m = 0; this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
+    for (let i = 0; i < NP; i++) { const b = this.b[i], t = b.translation(), r = b.rotation(), v = b.linvel(), o = b.angvel(); this.p[i].set(t.x + O.x, t.y + O.y, t.z + O.z); this.q[i].set(r.x, r.y, r.z, r.w); this.v[i].set(v.x, v.y, v.z); this.o[i].set(o.x, o.y, o.z); const M = MASS[i], c = _a.set(M[1][0], M[1][1], M[1][2]).applyQuaternion(this.q[i]); m += M[0]; this.com.addScaledVector(c, M[0]).addScaledVector(this.p[i], M[0]); this.cv.addScaledVector(this.v[i], M[0]); }
+    this.com.divideScalar(m); this.cv.divideScalar(m);
+  }
+  /** Całkowity moment pędu względem środka masy i bezwładność wokół osi u. */
+  momentum(u) {
+    this.L.set(0, 0, 0); let I = 0; for (let i = 0; i < NP; i++) { const [m, c, J] = MASS[i], q = this.q[i]; _a.set(c[0], c[1], c[2]).applyQuaternion(q).add(this.p[i]).sub(this.com); _b.copy(this.v[i]).sub(this.cv); this.L.addScaledVector(_c.crossVectors(_a, _b), m); _q.copy(q).invert(); _b.copy(this.o[i]).applyQuaternion(_q); _b.set(_b.x * J[0], _b.y * J[1], _b.z * J[2]).applyQuaternion(q); this.L.add(_b); if (u) { I += m * _c.crossVectors(u, _a).lengthSq(); _c.copy(u).applyQuaternion(_q); I += J[0] * _c.x ** 2 + J[1] * _c.y ** 2 + J[2] * _c.z ** 2; } }
+    return I;
+  }
+  keep() { for (let i = 0; i < NP; i++) { this.pp[i].copy(this.p[i]); this.pq[i].copy(this.q[i]); } }
+  force(i, F, at) { const O = this.O; at ? this.b[i].applyImpulseAtPoint({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, { x: at.x - O.x, y: at.y - O.y, z: at.z - O.z }, true) : this.b[i].applyImpulse({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, true); }
+  torque(i, T, k = 1) { const s = DT * k; this.b[i].applyTorqueImpulse({ x: T.x * s, y: T.y * s, z: T.z * s }, true); }
+  step() { this.w.step(); this.keep(); this.read(); if (Math.abs(this.p[0].x - this.O.x) + Math.abs(this.p[0].z - this.O.z) + Math.abs(this.p[0].y - this.O.y) > 90) this.shift(); }
+  shift() { const d = { x: Math.round(this.p[0].x - this.O.x), y: Math.round(this.p[0].y - this.O.y), z: Math.round(this.p[0].z - this.O.z) }; this.O.x += d.x; this.O.y += d.y; this.O.z += d.z; for (const b of this.b) { const t = b.translation(); b.setTranslation({ x: t.x - d.x, y: t.y - d.y, z: t.z - d.z }, true); } this.clearObs(); }
+
+  /** Przeszkody w zasięgu ręki stają się prawdziwymi, nieruchomymi bryłami. */
+  obstacles(list) {
+    const O = this.O, seen = _seen; seen.clear(); for (const o of list) { if (Math.hypot(o.x - this.p[0].x, o.z - this.p[0].z) > o.r + 4) continue; seen.add(o); if (this.obs.has(o)) continue; const h = 6; this.obs.set(o, this.w.createCollider(RAPIER.ColliderDesc.cylinder(h, o.r).setTranslation(o.x - O.x, o.top - h - O.y, o.z - O.z).setFriction(0.4).setRestitution(0.15).setCollisionGroups(0x00020001))); }
+    for (const [o, c] of this.obs) if (!seen.has(o)) { this.w.removeCollider(c, false); this.obs.delete(o); }
+  }
+  clearObs() { for (const c of this.obs.values()) this.w.removeCollider(c, false); this.obs.clear(); }
+
+  /** Dłoń zaciska się na narcie: powstaje prawdziwy staw między przedramieniem a nartą. */
+  hold(e, ski, point) { if (this.hands[e]) return; const f = 5 + e, s = 11 + ski, h = _a.set(0, -DIM.fore - 0.04, 0), l = _b.copy(point).sub(this.p[s]).applyQuaternion(_q.copy(this.q[s]).invert()); const j = this.w.createImpulseJoint(RAPIER.JointData.spring(0.03, 2600, 60, X3([h.x, h.y, h.z]), X3([l.x, l.y, l.z])), this.b[f], this.b[s], true); this.hands[e] = { j, ski, z: l.z }; }
+  release(e) { const h = this.hands[e]; if (h) { this.w.removeImpulseJoint(h.j, true); this.hands[e] = null; } }
+  hand(e, out) { return out.set(0, -DIM.fore - 0.04, 0).applyQuaternion(this.q[5 + e]).add(this.p[5 + e]); }
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _seen = new Set();
