@@ -225,7 +225,9 @@ export class Game {
       let up = 0; for (const k of [1, 0.75, 0.5]) { const x = lerp(P.pos.x, _a.x, k), z = lerp(P.pos.z, _a.z, k), y = lerp(P.pos.y + 1, _a.y, k), g = this.world.height(x, z) + lerp(0.5, 1.0, k); if (g > y) up = Math.max(up, (g - y) / k); } _a.y += up;
       for (const q of this.world.near(_a.x, _a.z)) if (!q.tree && q.r > 1.4 && _a.y < q.top + 0.6 && Math.hypot(q.x - _a.x, q.z - _a.z) < q.r + 0.4) _a.y = q.top + 0.6;
       if (snap || !this.camOff) { this.camOff = _a.clone().sub(P.pos); this.camLO = _b.clone().sub(P.pos); } else { const k = 1 - Math.exp(-9 * dt); this.camOff.lerp(_t.subVectors(_a, P.pos), k); this.camLO.lerp(_t.subVectors(_b, P.pos), k); }
-      this.camPos.addVectors(P.pos, this.camOff); this.camLook.addVectors(P.pos, this.camLO); const g2 = this.world.height(this.camPos.x, this.camPos.z) + 0.55; if (this.camPos.y < g2) this.camPos.y = g2;
+      // bezwładność w pionie: przy wybiciu narciarz wyskakuje w kadrze, a przy lądowaniu kamera siada za nim, zamiast stanąć w miejscu
+      const vy = dt > 0 && T.py !== undefined ? clamp((P.pos.y - T.py) / dt, -60, 60) : P.vel.y; if (dt > 0) { T.py = P.pos.y; if (snap || seat || P.crashed) { T.vy = vy; T.sag = snap ? 0 : (T.sag || 0) * Math.exp(-6 * dt); } else { T.vy = damp(T.vy, vy, 10, dt); T.sag = clamp((T.sag + (T.vy - vy) * dt) * Math.exp(-6 * dt), -0.4, 0.4); } }
+      this.camPos.addVectors(P.pos, this.camOff); this.camLook.addVectors(P.pos, this.camLO); if (T.sag) { this.camPos.y += T.sag; this.camLook.y += T.sag * 0.8; } const g2 = this.world.height(this.camPos.x, this.camPos.z) + 0.55; if (this.camPos.y < g2) this.camPos.y = g2;
       if (T.fp > 0) { const f = smooth(0, 1, T.fp); this.skier.bones[BONE.head].getWorldPosition(_a); _a.addScaledVector(P.up, 0.12).addScaledVector(_c, 0.16); _b.copy(_a).addScaledVector(_c, 10); _b.y -= 0.6; this.camPos.lerp(_a, f); this.camLook.lerp(_b, f); fov += 12 * f; }
     }
     if (asp < 1 && !demo) fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.pow(asp, 0.55))) * 180) / Math.PI; else if (demo && asp < 1) fov *= 1.12;
