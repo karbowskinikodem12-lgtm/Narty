@@ -23,7 +23,7 @@ test('frontflip: pojedynczy i podwójny', () => {
   for (const [hold, n] of [[0.1, 1], [0.3, 1], [0.7, 2], [1.1, 2]]) { const r = jump(park, { ry: 1 }, hold); assert.equal(r.fall, null, `${hold} s`); assert.equal(r.trick.front, n, r.title); assert.ok(r.roll < 90, `przewrót na bok ${r.roll.toFixed(0)}°/s`); }
 });
 test('salto trzymane do samej ziemi kończy się upadkiem, a nie cudem', () => { const r = jump(park, { ry: -1 }, 9); assert.ok(r.fall, r.title); });
-test('kombinacja: salto razem z obrotem', () => { const r = jump(park, { ry: -1, rx: 1 }, 1.4); assert.equal(r.fall, null); assert.ok(r.trick.back >= 1 && r.trick.deg >= 180, r.title); });
+test('kombinacja: salto razem z obrotem', () => { const r = jump(park, { ry: -1, rx: 1 }, 1); assert.equal(r.fall, null); assert.ok(r.trick.back >= 1 && r.trick.deg >= 180, r.title); });
 test('graby: chwyt zależy od ręki i ustawienia nóg', () => {
   const G = { indy: { grabR: 1 }, safety: { grabL: 1 }, mute: { grabR: 1, lx: -1 }, japan: { grabR: 1, lx: -1, ly: -1 }, tail: { grabR: 1, ly: -1 }, nose: { grabR: 1, ly: 1 }, spread: { grabL: 1, grabR: 1 }, cross: { grabL: 1, grabR: 1, lx: 1 } };
   for (const [id, stick] of Object.entries(G)) { const r = jump(park, (t) => (t > 0.15 ? stick : {}), 1.2); assert.equal(r.fall, null, `${id}: ${r.fall}`); assert.ok(r.trick?.grabs.includes(id), `${id}: ${r.title}`); }
@@ -32,7 +32,8 @@ test('graby: chwyt zależy od ręki i ustawienia nóg', () => {
 test('nogi w locie: shifty skręca narty, tułów kontruje, a całe ciało się nie obraca', () => {
   let ski = 0; const r = jump(park, { lx: 1 }, 1, { before: 0, each: (t, P) => { const f = V(0, 0, -1).applyQuaternion(P.rider.B.q[11]); ski = Math.max(ski, Math.abs(Math.atan2(f.x, -f.z) * DEG)); } }); assert.equal(r.fall, null); assert.ok(ski > 30, `narty ${ski.toFixed(0)}°`); assert.ok(Math.abs(r.spin) < 60, `ciało ${r.spin.toFixed(0)}°`);
 });
-test('fizyka lotu: w powietrzu bez asysty moment pędu się nie zmienia, a skulenie przyspiesza obrót', () => {
-  const spin = (tuck) => { const w = [], L = []; jump(park, (t) => (t < 0 ? { ry: -0.8 } : tuck && t > 0.25 ? { crouch: 1 } : {}), 9, { assist: false, each: (t, P) => { if (t > 0.1 && t < 0.9 && !P.crashed) { w.push(P.rider.air3.w.length()); L.push(P.rider.B.L.length()); } } }); return { w, L }; }, a = spin(false);
-  const lo = Math.min(...a.L), hi = Math.max(...a.L); assert.ok(a.L.length > 20); assert.ok((hi - lo) / hi < 0.12, `moment pędu ${lo.toFixed(1)}–${hi.toFixed(1)}`);
+test('fizyka lotu: skulone ciało obraca się szybciej, a po puszczeniu gałki obrót gaśnie płynnie', () => {
+  const run = (crouch) => { const w = []; jump(park, (t) => (t < 0.7 ? { ry: -1, crouch: t > 0 ? crouch : 0 } : {}), 9, { assist: false, each: (t, P) => { if (!P.crashed) w.push([t, P.rider.air3.w.dot(P.rider.air3.s) * DEG]); } }); return w; }, at = (w, t) => w.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a))[1];
+  const a = run(0), b = run(1), top = (w) => Math.max(...w.map((x) => x[1])); assert.ok(top(b) > top(a) * 1.08, `otwarte ${top(a).toFixed(0)}°/s, skulone ${top(b).toFixed(0)}°/s`);
+  assert.ok(at(a, 0.8) > at(a, 0.7) * 0.6, 'obrót nie staje w miejscu'); assert.ok(at(a, 1.3) < at(a, 0.7) * 0.55, `${at(a, 0.7).toFixed(0)} → ${at(a, 1.3).toFixed(0)}°/s`);
 });

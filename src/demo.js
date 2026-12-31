@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, wrapPi, sat, smooth, damp, lerp } from './util.js';
 import { idle } from './input.js';
 import { stunt } from './dev.js';
+import { ASSIST } from './data.js';
 
 // [salta w tył(+)/przód(−), obroty w pół-obrotach, wejście gałek i rąk w locie]
 const TRICKS = [[1, 0, null], [0, 2, { grabR: 1, ly: -1 }], [0, 0, { grabL: 1, lx: 1 }], [0, 3, null], [-1, 0, null], [0, 2, { grabR: 1 }], [0, 0, { grabL: 1, grabR: 1 }], [2, 0, null]];
@@ -14,7 +15,7 @@ export class Demo {
   start() {
     const w = this.g.world, P = this.g.player, c = w.course, L = w.ramps.filter((r) => !r.box && !r.mound && r.H > 1.5 && r.d > 90 && r.d < c.len - 220), r = (this.r = (L.length ? L : w.ramps)[this.n % Math.max(1, L.length)]);
     if (!r) { P.spawn(60, 0); this.t = 0; return; }
-    this.trick = TRICKS[this.n % TRICKS.length]; this.shot = SHOTS[this.n % SHOTS.length]; this.n++; const d = r.d - 46; P.setSkis('s3'); P.assist = true; P.sens = P.trickSens = 1; P.finished = false;
+    this.trick = TRICKS[this.n % TRICKS.length]; this.shot = SHOTS[this.n % SHOTS.length]; this.n++; const d = r.d - 46; P.setSkis('s3'); P.assist = ASSIST.high; P.sens = P.trickSens = 1; P.finished = false;
     P.place(lerp(c.x(d), r.x, 0.8), -d, Math.atan2(-(r.x - lerp(c.x(d), r.x, 0.8)), 46), 15.5); this.t = 0; this.landed = 0; this.snap = true; for (const t of this.g.tracks) t.lift();
   }
   /** Te same sygnały, które daje gracz: skręt do skoczni, przysiad, wybicie z zamachem tułowia i praca w locie. */

@@ -92,6 +92,9 @@ export const medalTargets = (mode, trail, target) => {
 };
 export const MEDALS = ['Bez medalu', 'Brąz', 'Srebro', 'Złoto'];
 
+// Siła asysty równowagi: ta sama fizyka na każdym poziomie, a asysta tylko dokłada pomoc mięśni (0–1).
+export const ASSIST = { off: 0, low: 0.34, medium: 0.67, high: 1 };
+
 // ---------------------------------------------------------------- KARIERA
 const ev = (id, trail, mode, title, text, x = {}) => ({ id, trail, mode, title, text, ...x });
 export const CAREER = [

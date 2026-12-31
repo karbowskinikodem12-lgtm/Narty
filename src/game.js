@@ -8,7 +8,7 @@ import { Crowd } from './npc.js';
 import { Forest } from './flora.js';
 import { Environment } from './sky.js';
 import { Spray, Snowfall, Track, View } from './effects.js';
-import { trailById, eventTarget, medalOf, medalTargets, WEATHERS, MISSIONS, MODES, PARK_ZONES } from './data.js';
+import { ASSIST, trailById, eventTarget, medalOf, medalTargets, WEATHERS, MISSIONS, MODES, PARK_ZONES } from './data.js';
 import { profile } from './save.js';
 import { clamp, lerp, damp, sat, smooth, wrapPi, fmtTime, fmtInt } from './util.js';
 
@@ -28,11 +28,11 @@ export class Game {
     this.quality = q; this.renderer.shadowMap.enabled = q !== 'low'; this.view.setQuality(q);
     this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.world = new World(this.scene, this.forest, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
     this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit(), { cloth: true }); this.scene.add(this.skier.root);
-    this.demo = new Demo(this); this.applyInput(); this.head = new THREE.SpotLight(0xfff1d8, 0, 75, 0.52, 0.65, 1.3); this.scene.add(this.head, this.head.target); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
+    this.demo = new Demo(this); this.applyInput(); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
   }
   outfit() { const e = profile.d.equip; return { ...e, look: profile.d.look }; }
   /** Przenosi ustawienia sterowania z profilu do gałek i gracza. */
-  applyInput() { const S = profile.d.settings; Object.assign(this.input.opt, { deadzone: S.deadzone, stickMode: S.stickMode, stickSide: S.stickSide, stickSize: S.stickSize }); if (this.player && this.state !== 'menu') { this.player.assist = S.assist; this.player.sens = S.sens; this.player.trickSens = S.trickSens; } }
+  applyInput() { const S = profile.d.settings; Object.assign(this.input.opt, { deadzone: S.deadzone, stickMode: S.stickMode, stickSide: S.stickSide, stickSize: S.stickSize }); if (this.player && this.state !== 'menu') { this.player.assist = ASSIST[S.assist] ?? ASSIST.medium; this.player.sens = S.sens; this.player.trickSens = S.trickSens; } }
   redress(cfg) { this.skier.dress(cfg || this.outfit()); }
 
   async loadTrail(id, progress) {
@@ -57,7 +57,7 @@ export class Game {
   }
   begin() {
     const { mode, trail: tid } = this.cfg, t = this.trail, P = this.player, S = profile.d.settings; this.crowd.clear(); this.world.gates?.reset(); this.world.crystals.reset(); for (const k of this.tracks) k.clear();
-    P.setSkis(profile.d.equip.skis); P.assist = S.assist; P.sens = S.sens; P.trickSens = S.trickSens; P.cheer = 0; this.leaveLift(); this.ts = 1; const z0 = mode === 'park' ? PARK_ZONES[this.cfg.zone || 0].d - 50 : FREE(mode) ? 1 : 0.5; P.spawn(z0, 0);
+    P.setSkis(profile.d.equip.skis); P.assist = ASSIST[S.assist] ?? ASSIST.medium; P.sens = S.sens; P.trickSens = S.trickSens; P.cheer = 0; this.leaveLift(); this.ts = 1; const z0 = mode === 'park' ? PARK_ZONES[this.cfg.zone || 0].d - 50 : FREE(mode) ? 1 : 0.5; P.spawn(z0, 0);
     for (const k of this.tracks) k.lift(); const target = this.cfg.event ? eventTarget(this.cfg.event) : t.gold[mode];
     this.run = { mode, target, t: 0, score: 0, crystals: 0, tricks: 0, best: null, bestTrick: 0, bestName: '', gate: 0, missed: 0, hit: 0, pen: 0, split: 0, splits: [], rec: [], recT: 0, top: 0, dist: 0, laps: 0, crashes: 0, clean: true, flips: 0, over: false, endT: 0, pos: 1, lastD: 0, airSum: 0, bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, slides: 0, lifts: 0, slowT: 0, stopT: 0, zone: this.cfg.zone || 0 };
     this.record = profile.best(mode, tid);
@@ -201,7 +201,7 @@ export class Game {
     const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (sat((sp - 14) / 26) * 0.032 + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 25) / 16) * 0.4), 6, dt);
   }
   lights() {
-    const n = this.env.night, P = this.player; this.head.intensity = n * 95; if (n > 0.01) { _a.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); this.head.position.copy(P.pos).addScaledVector(P.up, 1.9); this.head.target.position.copy(P.pos).addScaledVector(_a, 15); this.head.target.position.y -= this.world.course.slope(-P.pos.z) * 15 - 0.4; this.head.target.updateMatrixWorld(); }
+    const n = this.env.night, P = this.player;
     if (!this.pl.length) return; const L = this.world.lampPos; let i = 0; const d = -P.pos.z + 12; while (i < L.length - 1 && -L[i].z < d) i++; [L[Math.max(0, i - 1)], L[i]].forEach((l, k) => { const p = this.pl[k]; p.intensity = n * 60; if (l) p.position.set(l.x, l.y + 8.6, l.z); });
   }
   cycleCamera() { const L = Object.keys(CAMERAS), S = profile.d.settings; S.camera = L[(L.indexOf(S.camera) + 1) % L.length]; profile.save(); this.orb.y = this.orb.p = 0; this.ui.toast('Kamera', CAMERAS[S.camera][0]); }

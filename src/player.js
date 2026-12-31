@@ -14,7 +14,7 @@ const LOST = { side: 'Utrata równowagi!', front: 'Przez dzioby!', back: 'Na ple
 
 export class Player {
   constructor(world, skier, cb) {
-    this.world = world; this.skier = skier; this.cb = cb; this.pos = V(); this.vel = V(); this.up = new THREE.Vector3(0, 1, 0); this.g = {}; this.assist = true; this.sens = 1; this.trickSens = 1; this.cheer = 0;
+    this.world = world; this.skier = skier; this.cb = cb; this.pos = V(); this.vel = V(); this.up = new THREE.Vector3(0, 1, 0); this.g = {}; this.assist = 0.67; this.sens = 1; this.trickSens = 1; this.cheer = 0;
     this.rider = new Rider(world); this.off = V(); this.s0 = V(); this.rootQ = Qn(); this.P = Array.from({ length: NP }, V); this.Q = Array.from({ length: NP }, Qn); this.from = { p: V(), q: Array.from({ length: NP }, Qn) }; this.setSkis('s0'); this.spawn(0, 0);
   }
   /** Cechy nart ze sklepu zmieniają prawdziwe parametry: opór, poślizg, krawędź, promień łuku, siłę wybicia i stabilność. */
@@ -34,7 +34,7 @@ export class Player {
   get kmh() { return this.speed * 3.6; }
 
   update(dt, inp) {
-    dt = Math.min(dt, 0.06); const R = this.rider; R.assist = this.assist ? 1 : 0; R.sens = this.sens; R.trick = this.trickSens; R.cheer = this.finished && this.speed < 3 ? this.cheer || 0 : 0;
+    dt = Math.min(dt, 0.06); const R = this.rider; R.assist = +this.assist || 0; R.sens = this.sens; R.trick = this.trickSens; R.cheer = this.finished && this.speed < 3 ? this.cheer || 0 : 0;
     this.safeT -= dt; this.landT += dt; this.getup = R.rise ? GETUP : this.blend ? Math.max(0, this.getup - dt) : 0; this.unsteady = Math.max(0, this.unsteady - dt);
     if (this.chain && !this.air && !this.crashed && !this.pend && this.grind <= 0 && (this.comboT -= dt) <= 0) this.bank();
     const i = this.orders(inp); this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 18) { this.acc -= DT; R.step(i); if (!Number.isFinite(R.B.com.x + R.sp)) { this.spawn(clamp(-this.pos.z, 2, this.world.course.len), 0); break; } this.after(DT, inp); } if (n > 18) this.acc = 0;

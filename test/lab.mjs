@@ -43,8 +43,31 @@ export function ride(world, { v = 12, T = 6, input = () => ({}), each, skier = g
 export function jump(world, stick, hold, { v = 17, crouch = 1, before = 0.4, assist = true, each } = {}) {
   const ramp = world.ramps.filter((r) => !r.box && !r.mound).sort((a, b) => b.H - a.H)[0]; let off = null, spin = 0, flip = 0, air = 0, roll = 0;
   const r = ride(world, { T: 10, assist, setup: (P) => { P.spawn(1, 0); for (let i = 0; i < 30; i++) P.update(FRAME, REST); P.place(ramp.x, -(ramp.d - 24), ramp.yaw, v); },
-    input: (t, P) => { const u = -P.pos.z - ramp.d, tz = off !== null ? t - off : -(ramp.L + 0.5 - u) / Math.max(5, P.rider.sp); return { ...(tz > -before && tz < hold ? (typeof stick === 'function' ? stick(tz) : stick) : null), crouch: off === null && tz < -0.14 && tz > -1.1 ? crouch : 0 }; },
+    input: (t, P) => { const u = -P.pos.z - ramp.d, tz = off !== null ? t - off : -(ramp.L + 0.5 - u) / Math.max(5, P.rider.sp); const st = tz > -before && tz < hold ? (typeof stick === 'function' ? stick(tz) : stick) : {}; return { ...st, crouch: off !== null ? st.crouch || 0 : tz < -0.14 && tz > -1.1 ? crouch : 0 }; },
     each: (t, P) => { const R = P.rider; if (off === null && R.air && -P.pos.z - ramp.d > ramp.L - 2.5) off = t; if (off === null) return; if (R.air) { spin = P.spin * DEG; flip = P.flip * DEG; air = t - off; if (t - off > hold + 0.1) roll = Math.max(roll, Math.abs(R.air3.w.dot(R.air3.f)) * DEG); each?.(t - off, P); } return !((P.crashed || r0(P)) && t - off > 0.4) && t - off < 6; } });
   function r0(P) { return !P.rider.air && !P.pend && off !== null; }
   return { title: r.tricks.at(-1)?.title ?? null, trick: r.tricks.at(-1), fall: r.falls[0] ?? null, spin, flip, air, roll, P: r.P };
+}
+
+/**
+ * Gracz o ludzkim refleksie skacze ze skoczni i steruje samymi gałkami: widzi ciało z opóźnieniem 0,2 s i ustawia je do lądowania.
+ * `y`, `p`: zamierzony obrót i salto w stopniach. `skill: false` to gracz, który puszcza gałki po rozkręceniu i niczego nie poprawia.
+ */
+export function pilot(world, v, { y = 0, p = 0 }, { assist = 0, skill = true, lag = 0.2 } = {}) {
+  const ramp = world.ramps.filter((r) => !r.box && !r.mound).sort((a, b) => b.H - a.H)[0], see = [], sy = Math.sign(y), sp = Math.sign(p), clip = (x, m) => Math.max(-m, Math.min(m, x)); let off = null, pu, doneY = false, doneP = false;
+  const r = ride(world, { T: 9, assist, setup: (P) => { P.spawn(1, 0); for (let i = 0; i < 30; i++) P.update(FRAME, REST); P.place(ramp.x, -(ramp.d - 24), ramp.yaw, v); },
+    each: (t, P) => { if (off === null && P.rider.air && -P.pos.z - ramp.d > ramp.L - 2.5) off = t; if (P.crashed && off !== null) return false; },
+    input: (t, P) => {
+      const R = P.rider, A = R.air3, u = -P.pos.z - ramp.d, tz = off !== null ? t - off : -(ramp.L + 0.5 - u) / Math.max(5, R.sp); if (off === null) return { crouch: tz < -0.14 && tz > -1.1 ? 1 : 0, rx: tz > -0.35 ? -sy : 0, ry: tz > -0.35 ? -sp : 0 };
+      const n = R.land?.n || R.n, pe = Math.atan2(V().crossVectors(A.u, n).dot(A.s), A.u.dot(n)) * DEG; pu = pu === undefined ? pe : pu + ((((pe - pu + 540) % 360) + 360) % 360) - 180;
+      see.push({ t: tz, pu, spin: P.spin * DEG, flip: P.flip * DEG, wy: P.spinV * DEG, wp: A.w.dot(A.s) * DEG, tl: R.land?.time ?? 1, u: A.u.clone(), f: A.f.clone(), s: A.s.clone(), n: n.clone(), cv: R.B.cv.clone() });
+      const q = see.findLast((h) => h.t <= tz - lag) || see[0], age = tz - q.t, tl = Math.max(0.12, q.tl - age);
+      if (!skill) { doneY ||= Math.abs(y) - sy * (q.spin + q.wy * 0.45) < 40; doneP ||= Math.abs(p) - sp * (q.flip + q.wp * 0.45) < 60; return { rx: doneY ? 0 : -sy, ry: doneP ? 0 : -sp }; }
+      if (tl < 0.13) return {}; // tuż przed ziemią puszcza gałki
+      const go = q.cv.clone(); go.y -= 9.81 * tl; go.addScaledVector(q.n, -go.dot(q.n)).normalize(); let head = Math.atan2(V().crossVectors(q.f, go).dot(q.n), q.f.dot(go)) * DEG; if (Math.abs(y) % 360 === 180) head = ((head + 360) % 360) - 180;
+      let ey = y - q.spin, ep = p + q.pu; if (Math.abs(ey) < 100 && q.u.dot(q.n) > 0.4) ey = head; if (Math.abs(ep) < 100 || !p) ep = Math.atan2(V().crossVectors(q.u, q.n).dot(q.s), q.u.dot(q.n)) * DEG; ey -= q.wy * age; ep -= q.wp * age;
+      const st = (e, w, m) => { if (Math.abs(e) < 9 && Math.abs(w) < 40) return 0; const want = clip(e / Math.max(0.18, tl * 0.75), m), c = clip(want / m + ((want - w) / m) * 0.5, 1); return Math.sign(c) * Math.abs(c) ** (1 / 1.4); }, lean = Math.atan2(V().crossVectors(q.u, q.n).dot(q.f), q.u.dot(q.n)) * DEG, fast = Math.abs(q.wy) > 200;
+      return { rx: -st(ey, q.wy, 520) || 0, ry: fast && !p ? 0 : -st(ep, q.wp, 380) || 0, lx: fast || Math.abs(lean) < 8 || q.u.dot(q.n) < 0.3 ? 0 : clip(lean / 25, 1) };
+    } });
+  return r.falls[0] ?? null;
 }
