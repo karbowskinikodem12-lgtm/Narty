@@ -15,7 +15,7 @@ const PANELS = [
   { id: 'torso', D: 0.4, t: [1.42, 1.32, 1.22, 1.12, 1.03, 0.95, 0.89, 0.835], out: [0, 2, 3.5, 5, 7, 9, 11, 13], inn: [0, 0.8, 1.2, 1.4, 1.7, 2, 2.2, 2.2], cut: [1, 1.01, 1.015, 1.02, 1.03, 1.04, 1.05, 1.06], mem: [0, 700, 420, 300, 200, 140, 90, 70] },
   { id: 'armL', arm: -1, D: 0.13, t: [0, 0.09, 0.18, 0.26, 0.33, 0.4, 0.47, 0.55], out: [0, 2, 3.4, 4.4, 4.6, 2.6, 0.5, 0.2], inn: [0, 1, 1.6, 1.8, 1.8, 1.4, 0.8, 0.4], cut: [1, 1.03, 1.06, 1.08, 1.08, 1.07, 1.04, 1], mem: [0, 520, 260, 180, 160, 180, 260, 900] },
   { id: 'armR', arm: 1 },
-  { id: 'legL', leg: -1, D: 0.2, t: [0.88, 0.78, 0.69, 0.6, 0.51, 0.42, 0.34, 0.26, 0.18], out: [0, 2, 3.4, 4.6, 5.4, 6, 6.6, 7, 7.4], inn: [0, 1.6, 2.4, 2.4, 1.6, 1.8, 1, 0.5, 0.5], cut: [1, 1.03, 1.05, 1.07, 1.08, 1.09, 1.1, 1.1, 1.1], mem: [0, 480, 260, 180, 170, 140, 110, 90, 80] },
+  { id: 'legL', leg: -1, D: 0.2, t: [0.88, 0.78, 0.69, 0.6, 0.51, 0.42, 0.34, 0.26, 0.18], out: [0, 1.2, 3.4, 4.6, 5.4, 6, 6.6, 7, 7.4], inn: [0, 1.6, 2.4, 2.4, 1.6, 1.8, 1, 0.5, 0.5], cut: [1, 1.03, 1.05, 1.07, 1.08, 1.09, 1.1, 1.1, 1.1], mem: [0, 480, 260, 180, 170, 140, 110, 90, 80] },
   { id: 'legR', leg: 1 },
 ];
 for (const [i, j] of [[2, 1], [4, 3]]) PANELS[i] = { ...PANELS[j], ...PANELS[i] };
@@ -105,13 +105,13 @@ class Tail {
 }
 
 /** Kapsuły ciała, z którymi zderza się materiał: [kość początku, kość końca, promień początku i końca]. */
-const CAPS = [[11, 13, 0.128, 0.1], [12, 14, 0.128, 0.1], [13, 15, 0.082, 0.078], [14, 16, 0.082, 0.078]], TORSO = [[2, 0.185, 0.128, -0.018, -0.3, 0.16], [0, 0.185, 0.145, -0.015, -0.12, 0.14]];
+const CAPS = [[11, 13, 0.134, 0.102], [12, 14, 0.134, 0.102], [13, 15, 0.082, 0.078], [14, 16, 0.082, 0.078]], TORSO = [[2, 0.185, 0.128, -0.018, -0.3, 0.16], [0, 0.185, 0.145, -0.015, -0.12, 0.14]];
 /** Które rzędy z czym się zderzają: dół kurtki z udami, a nogawka z drugą nogą. */
 const HITS = [[0, 4, [0, 1]], [3, 2, [1, 3]], [4, 2, [0, 2]]];
 /** Strojenie: napór (q, najwyżej qm), część stała i wirowa, sztywność ocieplenia, tłumienie. */
 export const TUNEC = { q: 0.3, qm: 190, st: 0.2, fl: 0.9, mem: 1, dm: 0.55, dp: 1.6, dr: 0.02 };
 /** Dokładność zależna od odległości kamery: krok symulacji, liczba powtórzeń więzów, zderzenia między częściami. */
-export const CLOTH_LOD = [{ d: 11, h: 1 / 120, it: 3, hit: true }, { d: 26, h: 1 / 75, it: 2, hit: true }, { d: 48, h: 1 / 50, it: 1, hit: false }];
+export const CLOTH_LOD = [{ d: 11, h: 1 / 120, it: 2, hit: true }, { d: 26, h: 1 / 60, it: 2, hit: true }, { d: 48, h: 1 / 60, it: 1, hit: false }];
 
 for (const P of PANELS) P.dm = P.mem.map((g) => TUNEC.dm * Math.sqrt(g * TUNEC.mem));
 
@@ -121,7 +121,7 @@ export class Cloth {
     const F = (n) => new Float64Array(n); Object.assign(this, { C: cage, u, inv, cords, x: F(N * 3), px: F(N * 3), A0: F(N * 3), A1: F(N * 3), nrm: F(N * 3), nw: F(N * 3), M: F(19 * 12), fold: F(N), Q: F(N * 3), cap0: F(CAPS.length * 6), cap1: F(CAPS.length * 6), used: [...new Set([...cage.bi, 0, 2, 4, 11, 12, 13, 14, 15, 16])], fresh: true, time: Math.random() * 9, acc: 0, k: 1, ph: F(5), hits: 0 });
     for (const n of ['air', 'vel', 'v0', 'p0', 'a']) this[n] = new THREE.Vector3(); this.pom = new Tail(420, 7, 0.06, 1.6, 0); this.hair = new Tail(60, 4.5, 0.17, 3.2, 0);
     const out = (this.out = F(N)), inn = (this.inn = F(N)), mem = (this.mem = F(N)), D = cage.pos;
-    for (const P of PANELS) for (let r = 0; r < P.n; r++) for (let c = 0; c < NU; c++) { const k = (P.row + r) * NU + c, gap = cage.under[k] ? cage.rad[k] - cage.under[k] - 0.003 : 9; out[k] = P.out[r] / 100; inn[k] = clamp(gap, 0, P.inn[r] / 100); mem[k] = P.mem[r]; }
+    for (const P of PANELS) for (let r = 0; r < P.n; r++) for (let c = 0; c < NU; c++) { const k = (P.row + r) * NU + c, gap = cage.under[k] ? cage.rad[k] - cage.under[k] - 0.007 : 9; out[k] = P.out[r] / 100; inn[k] = clamp(gap, -0.02, P.inn[r] / 100); /* ujemny luz: but jest grubszy niż nogawka, więc materiał musi się na nim rozepchnąć */ mem[k] = P.mem[r]; }
     // więzy: nić wzdłuż i w poprzek (nie rozciąga się), ścinanie po przekątnych i zginanie co drugi rząd
     const L = [], len = (a, b) => Math.hypot(D[a * 3] - D[b * 3], D[a * 3 + 1] - D[b * 3 + 1], D[a * 3 + 2] - D[b * 3 + 2]), add = (a, b, slack, k, lo) => { const l = len(a, b); if (l > 1e-4) L.push([a, b, l * slack, k, l * lo]); };
     for (const P of PANELS) for (let r = 1; r < P.n; r++) for (let c = 0; c < NU; c++) { const w = P.row + r, k = w * NU + c, e = w * NU + ((c + 1) % NU), m = Math.sqrt(P.cut[r]); add(k, e, P.cut[r], 1, 0.55); add(k - NU, k, 1.02, 1, 0.35); add(k - NU, e, 1.03 * m, 0.45, 0); add(e - NU, k, 1.03 * m, 0.45, 0); if (r > 1) add(k - 2 * NU, k, 1.05, 0, 0.72); if (c % 2 === r % 2) add(k, w * NU + ((c + 2) % NU), 1.2, 0, 0.8); }
@@ -133,7 +133,7 @@ export class Cloth {
   skin(bones, R, T) {
     const { M, C, A0, A1, nrm, cap0, cap1 } = this; m1.makeRotationFromQuaternion(R).setPosition(T);
     for (const b of this.used) { m2.compose(bones[b].position, bones[b].quaternion, ONE); m2.premultiply(m1); if (b === 0 || b === 2) (b ? this.B2 ||= new THREE.Matrix4() : this.B0 ||= new THREE.Matrix4()).copy(m2); m2.multiply(this.inv[b]); const e = m2.elements, k = b * 12; for (let c = 0; c < 4; c++) for (let r = 0; r < 3; r++) M[k + c * 3 + r] = e[c * 4 + r]; }
-    A0.set(A1); cap0.set(cap1); CAPS.forEach(([a, b], i) => { _v.copy(bones[a].position).applyMatrix4(m1).toArray(cap1, i * 6); _v.copy(bones[b].position); if (i > 1) _v.add(_a.set(0, 0.09, 0).applyQuaternion(bones[b - 2].quaternion)); _v.applyMatrix4(m1).toArray(cap1, i * 6 + 3); });
+    A0.set(A1); cap0.set(cap1); CAPS.forEach(([a, b], i) => { _v.copy(bones[a].position); if (i < 2) _v.add(_a.set(0, 0, -0.022).applyQuaternion(bones[a].quaternion)); /* udo jest grubsze z przodu */ _v.applyMatrix4(m1).toArray(cap1, i * 6); _v.copy(bones[b].position); if (i > 1) _v.add(_a.set(0, 0.09, 0).applyQuaternion(bones[b - 2].quaternion)); _v.applyMatrix4(m1).toArray(cap1, i * 6 + 3); });
     const D = C.pos, Q = C.nor, bi = C.bi, bw = C.bw;
     for (let k = 0; k < N; k++) {
       const X = D[k * 3], Y = D[k * 3 + 1], Z = D[k * 3 + 2], nx = Q[k * 3], ny = Q[k * 3 + 1], nz = Q[k * 3 + 2]; let a = 0, b = 0, c = 0, u = 0, v = 0, w = 0;

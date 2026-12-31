@@ -18,7 +18,7 @@ let PARTS = null, INV = null, ENV = null;
 function parts() {
   if (PARTS) return PARTS; const g = assets.glb.skier, J = g.parser.json; PARTS = new Map(); g.scene.updateMatrixWorld(true);
   g.scene.traverse((o) => { if (!o.isMesh) return; const a = g.parser.associations.get(o), d = J.meshes[a.meshes]; PARTS.set(d.name, { geo: o.geometry, region: d.extras.region }); if (!INV) INV = o.skeleton.boneInverses.map((m) => m.clone()); });
-  for (const l of ['', '@1']) { wear(l); hinge(l); } return PARTS;
+  for (const l of ['', '@1']) { flare(l); wear(l); hinge(l); } return PARTS;
 }
 /** Plecak i szelki leżą na kurtce: przejmują jej wagi kości, więc idą za plecami, a nie za jedną kością. */
 function wear(l) {
@@ -32,6 +32,10 @@ function wear(l) {
     }
     PARTS.set(n + l, { ...part, si, sw, near });
   }
+}
+/** Luźniejszy, freestyle'owy krój nogawek: dół jest dłuższy i szerszy, więc nogawka zakrywa but i ma z czego falować. */
+function flare(l) {
+  const p = PARTS.get('pants' + l).geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = smooth(0.44, 0.2, y); if (k <= 0) continue; const s = Math.sign(x), t = clamp((0.476 - y) / 0.306, 0, 1), cx = s * lerp(0.144, 0.177, t), cz = lerp(0.012, 0.045, t), g = 1 + 0.13 * k; p.setXYZ(i, cx + (x - cx) * g, y - 0.038 * smooth(0.34, 0.17, y), cz + (z - cz) * g); } p.needsUpdate = true;
 }
 /**
  * But narciarski ma zawias w kostce: dolna skorupa jest wpięta w wiązanie i idzie z nartą, a cholewka obejmuje łydkę i pochyla się razem z nią.
