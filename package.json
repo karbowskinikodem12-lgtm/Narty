@@ -3,6 +3,6 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node tools/serve.mjs", "build": "node tools/build.mjs" },
+  "scripts": { "start": "node tools/serve.mjs", "build": "node tools/build.mjs", "test": "node --import ./test/loader.mjs --test" },
   "devDependencies": { "esbuild": "^0.28.0" }
 }
