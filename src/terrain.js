@@ -9,19 +9,31 @@ export const shared = {
   uTime: { value: 0 }, uNight: { value: 0 }, uWind: { value: 0.3 },
   uLampCol: { value: new THREE.Color(1.0, 0.78, 0.5) },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunTint: { value: new THREE.Color(1, 0.8, 0.6) },
+  // kolor nieba u góry i przy horyzoncie, światło odbite od śniegu, tangens wysokości słońca
+  uSkyT: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSunTan: { value: 1 }, uLitDir: { value: new THREE.Vector3(0, 1, 0) },
 };
 
-// Mgła atmosferyczna: zanik wykładniczy i cieplejsze zabarwienie w stronę słońca.
-THREE.ShaderChunk.fog_fragment = /* glsl */`
+// Mgła atmosferyczna: równomierna oraz górska, która gęstnieje w dół doliny, rozjaśniona w stronę słońca.
+/** Wspólne dla wszystkich materiałów. h: gęstość na dnie doliny, zanik z wysokością (1/m), wysokość dna, siła poświaty. */
+export const fogU = { fogSun: { value: { x: 0, y: 0, z: 0 } }, fogDir: { value: { x: 0, y: 1, z: 0 } }, fogH: { value: { x: 0, y: 0.007, z: 0, w: 0 } } };
+for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms.fogColor) Object.assign(THREE.ShaderLib[k].uniforms, fogU);
+const FC = THREE.ShaderChunk; FC.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth, vFogK; varying vec3 vFogP; uniform vec4 fogH;\n#endif'; FC.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogP = mvPosition.xyz * mat3( viewMatrix ); vFogK = fogH.x * exp(-(cameraPosition.y - fogH.z) * fogH.y);\n#endif';
+FC.fog_pars_fragment = /* glsl */`
 #ifdef USE_FOG
+  uniform vec3 fogColor, fogSun, fogDir; uniform vec4 fogH; varying float vFogDepth, vFogK; varying vec3 vFogP;
   #ifdef FOG_EXP2
-    float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
+    uniform float fogDensity;
   #else
-    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+    uniform float fogNear, fogFar;
   #endif
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
-#endif
-`;
+  vec4 airFog(vec3 p) { // droga światła przez powietrze, które jest tym gęstsze, im niżej
+    float d = length(p), x = clamp(p.y * fogH.y, -30.0, 30.0), k = abs(x) < 0.001 ? 1.0 : (1.0 - exp(-x)) / x, o = vFogK * k * d;
+    #ifdef FOG_EXP2
+      o += fogDensity * d;
+    #endif
+    float s = max(dot(p / max(d, 0.01), fogDir), 0.0); s *= s; float s4 = s * s; return vec4(fogColor + fogSun * (0.35 * s + s4 * s4 * s4) * fogH.w, 1.0 - exp(-o)); }
+#endif`;
+FC.fog_fragment = '#ifdef USE_FOG\n { vec4 fg = airFog( vFogP ); gl_FragColor.rgb = mix( gl_FragColor.rgb, fg.rgb, fg.a ); }\n#endif';
 
 // ------------------------------------------------------------------ TRASA
 /** Oś jednej trasy: przebieg, wysokość i szerokość w funkcji odległości d. */
@@ -151,56 +163,9 @@ export function snowNoiseTexture() {
   return noiseTex;
 }
 
-const GLSL_H21 = 'float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }';
 /** Skała z trzech rzutów tekstury: xyz = zaburzenie normalnej, w = jasność. */
-const GLSL_ROCK = `vec4 rockTri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; vec3 a = texture2D(uRockT, vec2(p.z, -p.y) * k).rgb, b = texture2D(uRockT, vec2(p.x, -p.y) * k + 0.37).rgb, c = texture2D(uRockT, p.xz * k + 0.71).rgb;
+export const GLSL_ROCK = `vec4 rockTri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; vec3 a = texture2D(uRockT, vec2(p.z, -p.y) * k).rgb, b = texture2D(uRockT, vec2(p.x, -p.y) * k + 0.37).rgb, c = texture2D(uRockT, p.xz * k + 0.71).rgb;
   vec3 g = vec3(0.0, a.g * 2.0 - 1.0, a.r * 2.0 - 1.0) * w.x + vec3(b.r * 2.0 - 1.0, b.g * 2.0 - 1.0, 0.0) * w.z + vec3(c.r * 2.0 - 1.0, 0.0, 1.0 - c.g * 2.0) * w.y; return vec4(g, a.b * w.x + b.b * w.z + c.b * w.y); }`;
-
-/** Materiał śniegu: sztruks i ślady nart na trasie, puch, zaspy, skały na stromiznach, iskrzenie, światło lamp. */
-export function snowMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0 });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: { value: snowNoiseTexture() }, uSnowT: { value: assets.tex.snow }, uRockT: { value: assets.tex.rock }, uNight: shared.uNight, uLampCol: shared.uLampCol });
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aData; varying vec4 vData; varying vec3 vWP; varying vec3 vWN;')
-      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvData = aData; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
-        uniform sampler2D uNoise, uSnowT, uRockT; uniform float uNight; uniform vec3 uLampCol; varying vec4 vData; varying vec3 vWP; varying vec3 vWN; ${GLSL_H21} ${GLSL_ROCK}
-        float gRock; vec3 gN;
-        // stare ślady nart: pary rowków wijące się po trasie
-        vec2 oldTracks(float o, float z){ vec2 r = vec2(0.0); for (int i = 0; i < 6; i++) { float f = float(i), a = 1.4 + 2.6 * fract(f * 0.618), q = 0.055 + 0.06 * fract(f * 0.37 + 0.2), d = o - ((f - 2.5) * 3.1 + a * sin(z * q + f * 2.1) + 0.8 * sin(z * q * 0.31 + f)); float e = abs(d) - 0.13, w = fwidth(d) + 0.002; float g = 1.0 - smoothstep(0.045, 0.045 + w * 1.5, abs(e)); r += vec2(g * clamp(e / 0.045, -1.0, 1.0) * sign(d), g) * min(1.0, 0.09 / w); } return clamp(r, -1.0, 1.0); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 P = vWP.xz; vec3 wn = normalize(vWN); float dist = length(vViewPosition), groom = vData.w;
-        vec4 t2 = texture2D(uNoise, P * 0.041), t3 = texture2D(uNoise, P * 0.0083 + 0.37), t5 = texture2D(uNoise, vec2((P.x - P.y) * 0.5, vWP.y * 1.6) * 0.012);
-        float nearK = exp(-dist * 0.022), midK = exp(-dist * 0.0055);
-        vec3 s1 = texture2D(uSnowT, P * 0.43).rgb, s2 = texture2D(uSnowT, P.yx * 0.093 + 0.31).rgb;
-        gRock = smoothstep(0.75, 0.60, wn.y + (t2.b - 0.5) * 0.24 + (t3.b - 0.5) * 0.16) * (1.0 - groom);
-        vec3 snowC = vec3(0.885, 0.918, 0.965) * (0.95 + 0.07 * t3.b) * mix(1.0, 0.84 + 0.30 * s1.b, nearK * mix(0.8, 0.35, groom)) * mix(1.0, 0.92 + 0.15 * s2.b, midK * 0.8);
-        vec2 g = vec2(s1.r * 2.0 - 1.0, 1.0 - s1.g * 2.0) * nearK * mix(0.62, 0.20, groom) + vec2(1.0 - s2.g * 2.0, s2.r * 2.0 - 1.0) * midK * mix(0.55, 0.10, groom) + (t2.rg * 2.0 - 1.0) * mix(0.30, 0.08, groom);
-        vec3 rockG = vec3(0.0);
-        if (gRock > 0.01) {
-          vec4 rk = rockTri(vWP, wn, 0.135), rf = rockTri(vWP, wn, 0.024); rockG = rk.xyz * 0.95 + rf.xyz * 0.8;
-          vec3 rockC = mix(vec3(0.075, 0.075, 0.085), vec3(0.40, 0.375, 0.355), clamp(rk.w * 0.75 + (rf.w - 0.5) * 0.5 + 0.1, 0.0, 1.0));
-          float cap = smoothstep(0.60, 0.80, normalize(wn + rockG * 0.8).y + (t5.a - 0.5) * 0.35); gRock *= 1.0 - cap; diffuseColor.rgb = mix(snowC, rockC, gRock);
-        } else diffuseColor.rgb = snowC;
-        diffuseColor.rgb *= vData.z;
-        float ph = vData.x * 17.9, cord = groom * (1.0 - smoothstep(0.7, 2.6, fwidth(ph)));
-        diffuseColor.rgb *= 1.0 - cord * 0.06 * (0.5 - 0.5 * sin(ph)); g.x += cos(ph) * cord * 0.13;
-        if (groom > 0.02 && dist < 130.0) { vec2 tr = oldTracks(vData.x, vWP.z) * groom * (1.0 - smoothstep(70.0, 130.0, dist)); g.x += tr.x * 0.30; diffuseColor.rgb *= 1.0 - tr.y * 0.10; }
-        gN = normalize(wn + vec3(g.x, 0.0, g.y) * (1.0 - gRock) + rockG * gRock);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.92, gRock);')
-      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
-      .replace('#include <opaque_fragment>', `
-        vec3 V = normalize(vViewPosition);
-        vec2 sc = P * 30.0; float sh = h21(floor(sc)); vec2 sf = fract(sc) - 0.5;
-        float gl = step(0.93, sh) * smoothstep(0.965, 1.0, sin(sh * 6280.0 + dot(V, vec3(41.0, 23.0, 37.0))) * 0.5 + 0.5) * smoothstep(0.35, 0.05, length(sf));
-        outgoingLight += reflectedLight.directDiffuse * gl * 7.0 * exp(-dist * 0.06) * (1.0 - gRock);
-        outgoingLight += diffuseColor.rgb * uLampCol * min(vData.y, 1.1) * uNight * 0.5;
-        #include <opaque_fragment>`);
-  };
-  m.customProgramCacheKey = () => 'snowT'; return m;
-}
 
 /** Odległe góry: prawdziwa rzeźba Alp z mapą normalnych, śniegiem, skałą i lasami w dolinach. */
 function alpsMaterial(A, treeline) {
@@ -291,11 +256,28 @@ export class Terrain {
       for (; c < nc && off[c] < o + R; c++) { const dx = off[c] - o, q = Math.hypot(dx, dz); if (q < R) field[r * nc + c] = fn(field[r * nc + c], q / R); }
     }
   }
+  /** Ile nieba widać z każdego punktu (1 = całe): zagłębienia i podnóża ścian są ciemniejsze i dostają światło odbite. */
+  visibility() {
+    const { nc, nr, off, h, ds } = this, V = new Float32Array(nc * nr).fill(1), S = [1, 2, 4, 8];
+    for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+      const i = r * nc + c, g = (x, y) => h[clamp(r + y, 0, nr - 1) * nc + clamp(c + x, 0, nc - 1)], sx = (g(1, 0) - g(-1, 0)) / (off[Math.min(nc - 1, c + 1)] - off[Math.max(0, c - 1)]), sy = (g(0, 1) - g(0, -1)) / (2 * ds); let sum = 0;
+      for (const [x, y] of DIRS) { let m = 0; for (const s of S) { const a = c + x * s, b = r + y * s; if (a < 0 || b < 0 || a >= nc || b >= nr) break; const dx = off[a] - off[c], dy = y * s * ds, t = (h[b * nc + a] - h[i] - sx * dx - sy * dy) / Math.hypot(dx, dy); if (t > m) m = t; } sum += 1 / (1 + m * m * 2.2); }
+      V[i] = sum / DIRS.length;
+    }
+    return V;
+  }
+  /** Wyłącza prostokąt komórek [r0..r1] × [c0..c1], w których rysuje się gęsta siatka, i przywraca poprzedni. */
+  hide(r0, r1, c0, c1) {
+    const { nc } = this, ed = (r, c, on) => { const s = (r / ROWS) | 0, m = this.chunks[s], g = m.geometry.index, k = ((r - s * ROWS) * (nc - 1) + c) * 6, a = (r - s * ROWS) * nc + c, A = g.array; if (on) { A[k] = a; A[k + 1] = a + 1; A[k + 2] = a + nc; A[k + 3] = a + 1; A[k + 4] = a + nc + 1; A[k + 5] = a + nc; } else A.fill(a, k, k + 6); m.userData.lo = Math.min(m.userData.lo, k); m.userData.hi = Math.max(m.userData.hi, k + 6); }, H = this.hid;
+    if (H) for (let r = H[0]; r <= H[1]; r++) for (let c = H[2]; c <= H[3]; c++) if (r < r0 || r > r1 || c < c0 || c > c1) ed(r, c, true);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (!H || r < H[0] || r > H[1] || c < H[2] || c > H[3]) ed(r, c, false);
+    this.hid = [r0, r1, c0, c1]; for (const m of this.chunks) { const u = m.userData; if (u.hi > u.lo) { const g = m.geometry.index; g.clearUpdateRanges(); g.addUpdateRange(u.lo, u.hi - u.lo); g.needsUpdate = true; u.lo = 1e9; u.hi = 0; } }
+  }
   buildMeshes(material) {
-    const { nc, nr, off, cr, h } = this, rows = 44;
+    const { nc, nr, off, cr, h } = this, rows = ROWS, vis = this.visibility(), GD = (this.gData = new Float32Array(nc * nr * 4)), GT = (this.gType = new Float32Array(nc * nr * 4)); this.chunks = []; this.hid = null;
     for (let s = 0; s < nr - 1; s += rows) {
       const e = Math.min(nr - 1, s + rows), R = e - s + 1, n = R * nc;
-      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), D = new Float32Array(n * 4);
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), D = new Float32Array(n * 4), Y = new Float32Array(n * 4);
       for (let r = s, k = 0; r <= e; r++) {
         const z = -this.d(r), R3 = this.course.routes.map((q) => [q.x(-z) - cr[r], q.half(-z)]), alp = R3.length > 1, fade = smooth(-30, -8, -z) * (1 - smooth(this.course.len + 60, this.course.len + 130, -z));
         for (let c = 0; c < nc; c++, k++) {
@@ -303,21 +285,21 @@ export class Terrain {
           P[k * 3] = cr[r] + off[c]; P[k * 3 + 1] = h[i] - (edge ? 60 : 0); P[k * 3 + 2] = z;
           N[k * 3] = this.nx[i]; N[k * 3 + 1] = this.ny[i]; N[k * 3 + 2] = this.nz[i];
           let bo = off[c], bt = 1e9, bw = 0; for (const [x, w] of R3) { const q = Math.abs(off[c] - x) - w; if (q < bt) { bt = q; bo = off[c] - x; bw = w; } } const e = alp && Math.abs(off[c]) > 34 ? 2.4 : 0.8;
-          D[k * 4] = bo; D[k * 4 + 1] = this.lamp[i]; D[k * 4 + 2] = this.ao[i]; D[k * 4 + 3] = sat((bw + e - Math.abs(bo)) / (2 * e)) * fade;
+          D[k * 4] = bo; D[k * 4 + 1] = this.lamp[i]; D[k * 4 + 2] = this.ao[i]; D[k * 4 + 3] = sat((bw + e - Math.abs(bo)) / (2 * e)) * fade; Y[k * 4] = this.pw?.[i] || 0; Y[k * 4 + 1] = this.ic?.[i] || 0; Y[k * 4 + 2] = this.ru?.[i] || 0; Y[k * 4 + 3] = vis[i]; for (let q = 0; q < 4; q++) { GD[i * 4 + q] = D[k * 4 + q]; GT[i * 4 + q] = Y[k * 4 + q]; }
         }
       }
       const I = new Uint32Array((R - 1) * (nc - 1) * 6);
       for (let r = 0, q = 0; r < R - 1; r++) for (let c = 0; c < nc - 1; c++) { const a = r * nc + c, b = a + 1, d = a + nc, f = d + 1; I[q++] = a; I[q++] = b; I[q++] = d; I[q++] = b; I[q++] = f; I[q++] = d; }
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aData', new THREE.BufferAttribute(D, 4));
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aData', new THREE.BufferAttribute(D, 4)); g.setAttribute('aType', new THREE.BufferAttribute(Y, 4));
       g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, material); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1;
-      this.group.add(mesh);
+      mesh.userData.lo = 1e9; mesh.userData.hi = 0; this.chunks.push(mesh); this.group.add(mesh);
     }
     return this.group;
   }
 }
-const _tmp = {}, _bump = {};
+const _tmp = {}, _bump = {}, ROWS = 44, DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 
 // ------------------------------------------------------------------ ODLEGŁE GÓRY
 /** Panorama z prawdziwego modelu terenu Alp, płynnie zszyta z krawędzią stoku. */

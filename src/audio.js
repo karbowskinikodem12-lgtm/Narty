@@ -30,8 +30,8 @@ export class Audio {
   /** Ciągłe warstwy zależne od jazdy. */
   update(dt, s) {
     if (!this.ctx) return; const t = this.ctx.currentTime, S = (p, v, k = 0.06) => p.setTargetAtTime(v, t, k), sp = sat(s.speed / 36); this.lfo += dt;
-    const g = s.riding && !s.air; S(this.glide.g, g ? Math.pow(sp, 0.7) * 0.34 : 0, 0.05); S(this.glide.f, 380 + sp * 1300);
-    const c = g ? sat(s.edge * 1.1 + s.slip * 2.2 + s.brake * 1.3) * sat(s.speed / 9) : 0; S(this.carve.g, c * 0.5, 0.045); S(this.carve.f, 1500 + s.edge * 1500 + s.brake * 700);
+    const g = s.riding && !s.air, k = s.g || {}, pw = k.pw || 0, ic = k.ic || 0, ru = k.ru || 0; /* puch szumi nisko i miękko, lód syczy wysoko, a rozjeżdżony śnieg chrzęści nierówno */ S(this.glide.g, g ? Math.pow(sp, 0.7) * 0.34 * (1 - 0.25 * pw + 0.3 * ic) * (1 + ru * 0.7 * Math.sin(this.lfo * (19 + sp * 30)) * Math.sin(this.lfo * 7.3)) : 0, 0.05); S(this.glide.f, (380 + sp * 1300) * (1 - 0.5 * pw + 0.9 * ic));
+    const c = g ? sat(s.edge * 1.1 + s.slip * 2.2 + s.brake * 1.3) * sat(s.speed / 9) : 0; S(this.carve.g, c * 0.5 * (1 - 0.55 * pw + 0.35 * ic), 0.045); S(this.carve.f, (1500 + s.edge * 1500 + s.brake * 700) * (1 - 0.6 * pw + 0.7 * ic));
     S(this.wind.g, Math.pow(sp, 1.8) * (s.air ? 1.1 : 0.75), 0.1); S(this.wind.f, 260 + sp * 1000);
     S(this.amb.g, 0.05 + s.wind * 0.3 * (0.7 + 0.3 * Math.sin(this.lfo * 0.5)), 0.4); S(this.amb.f, 220 + s.wind * 260 + 90 * Math.sin(this.lfo * 0.31) + 50 * Math.sin(this.lfo * 0.83), 0.4); S(this.crowdN.g, s.crowd * 0.2 * (0.8 + 0.2 * Math.sin(this.lfo * 5)), 0.25);
     this.eagle -= dt; if (this.eagle < 0) { this.eagle = 16 + Math.random() * 26; if (s.wind < 0.6 && s.night < 0.5) this.cry(); else if (s.night > 0.5 && s.wind < 0.6) this.owl(); }

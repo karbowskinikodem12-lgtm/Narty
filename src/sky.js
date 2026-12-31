@@ -1,14 +1,14 @@
 // Niebo, słońce, księżyc, chmury, zorza, pogoda i cykl dnia.
 import * as THREE from 'three';
 import { lerp, sat, smooth, damp, clamp } from './util.js';
-import { shared } from './terrain.js';
+import { shared, fogU } from './terrain.js';
 import { WEATHERS } from './data.js';
 import { setNight } from './props.js';
 
 const C = (h) => new THREE.Color(h);
 // Kolory według wysokości słońca (w stopniach).
 const KEYS = [
-  { e: -12, top: C('#040817'), hor: C('#101d3a'), sun: C('#93b0f0'), si: 0.55, sky: C('#2c4478'), gnd: C('#141d36'), ai: 0.75 },
+  { e: -12, top: C('#060b1c'), hor: C('#1a2745'), sun: C('#b4c6ee'), si: 1.25, sky: C('#46598a'), gnd: C('#2a3450'), ai: 0.95 },
   { e: -4, top: C('#14224f'), hor: C('#a5627a'), sun: C('#93b0f0'), si: 0.12, sky: C('#5068a8'), gnd: C('#4c3f5c'), ai: 0.85 },
   { e: 1, top: C('#2c4f96'), hor: C('#f09a62'), sun: C('#ff8b4a'), si: 1.3, sky: C('#7f94cf'), gnd: C('#9a7a7a'), ai: 0.95 },
   { e: 8, top: C('#2f69b5'), hor: C('#f3cfa6'), sun: C('#ffc48a'), si: 3.0, sky: C('#8fb2ec'), gnd: C('#a89c98'), ai: 0.9 },
@@ -23,7 +23,7 @@ export class Environment {
     scene.fog = new THREE.FogExp2(0xffffff, 0.0001);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 3); scene.add(this.sun, this.sun.target);
-    this.setShadow(quality);
+    this.valley = -200; this.setShadow(quality);
     this.u = { uTop: { value: C('#000') }, uHor: { value: C('#000') }, uSunCol: { value: C('#fff') }, uSunDir: shared.uSunDir, uMoonDir: { value: new THREE.Vector3(-0.42, 0.5, -0.76).normalize() }, uCloud: { value: 0.3 }, uTime: shared.uTime, uNight: shared.uNight, uFogK: { value: 0 }, uCloudCol: { value: C('#fff') } };
     const mat = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
@@ -71,7 +71,7 @@ export class Environment {
   setShadow(q) {
     const s = this.sun, size = q === 'low' ? 0 : q === 'medium' ? 1024 : q === 'high' ? 2048 : 4096, R = q === 'ultra' ? 90 : q === 'medium' ? 52 : 70;
     s.castShadow = size > 0; if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; }
-    if (size) { s.shadow.mapSize.set(size, size); Object.assign(s.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 420 }); s.shadow.camera.updateProjectionMatrix(); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.09; s.shadow.intensity = 0.93; }
+    if (size) { s.shadow.mapSize.set(size, size); Object.assign(s.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 420 }); s.shadow.camera.updateProjectionMatrix(); s.shadow.bias = -0.00012; s.shadow.normalBias = 0.09; s.shadow.intensity = 0.93; }
     this.shadowR = R; this.shadowSize = size;
   }
   set(hour, weather, instant = true) { this.hour = hour; this.setWeather(weather, instant); }
@@ -96,9 +96,14 @@ export class Environment {
     u.uSunCol.value.lerpColors(A.sun, B.sun, k); u.uCloud.value = w.cloud; u.uFogK.value = sat(w.fog / 0.0085);
     u.uCloudCol.value.lerpColors(u.uHor.value, _c.set(0xffffff), 0.45 * (1 - night)).multiplyScalar(lerp(0.95, 0.75, grey) * lerp(1, 0.9, night));
     this.scene.fog.color.copy(u.uHor.value); this.scene.fog.density = w.fog;
+    // w dolinie zalega mgła, najgęstsza rano, wieczorem i przy złej pogodzie
+    const F = fogU.fogH.value; F.z = this.valley; F.x = lerp(0.0004, 0.0011, Math.max(smooth(20, 6, el) * (1 - night), sat(w.fog / 0.004))) * lerp(1, 0.6, night); F.w = (1 - grey * 0.8) * (1 - night * 0.7); const fs = fogU.fogSun.value;
     const li = lerp(A.si, B.si, k) * lerp(1, w.sun, night > 0.5 ? 0.6 : 1);
     this.sun.color.copy(u.uSunCol.value).lerp(GREY_SUN, grey * 0.6); this.sun.intensity = li * smooth(0.0, 2.2, Math.abs(el + 4));
     this.hemi.color.lerpColors(A.sky, B.sky, k).lerp(_c.copy(GREY_HOR).multiplyScalar(lerp(1, 0.25, night)), grey * 0.6); this.hemi.groundColor.lerpColors(A.gnd, B.gnd, k); this.hemi.intensity = lerp(A.ai, B.ai, k) * w.amb * lerp(1, 1.35, grey * (1 - night)) * 1.25;
+    fs.x = this.sun.color.r * this.sun.intensity * 0.12; fs.y = this.sun.color.g * this.sun.intensity * 0.12; fs.z = this.sun.color.b * this.sun.intensity * 0.12; const fd = fogU.fogDir.value;
+    // światło dla śniegu: kolor nieba do odbić i jedno odbicie słońca oraz nieba od sąsiedniego śniegu
+    const L0 = moon ? u.uMoonDir.value : sd, sE = Math.max(0.05, L0.y); shared.uLitDir.value.copy(L0); fd.x = L0.x; fd.y = L0.y; fd.z = L0.z; shared.uSkyT.value.copy(u.uTop.value); shared.uSkyH.value.copy(u.uHor.value); shared.uSunTan.value = sE / Math.max(0.05, Math.hypot(L0.x, L0.z)); shared.uBounce.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * sE * 0.255).add(_c.copy(this.hemi.color).multiplyScalar(this.hemi.intensity * 0.12));
     // cień podąża za graczem z zaokrągleniem do teksela (bez migotania)
     const L = moon ? u.uMoonDir.value : sd, tx = this.sun.target.position; tx.copy(focus);
     if (this.shadowSize) { const s = (this.shadowR * 2) / this.shadowSize * 4; tx.set(Math.round(focus.x / s) * s, Math.round(focus.y / s) * s, Math.round(focus.z / s) * s); }

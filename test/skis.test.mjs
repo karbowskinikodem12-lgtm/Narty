@@ -20,7 +20,7 @@ function meter(world, input, { v = 12, T = 6 } = {}) {
     now = P.rider; if (!cur || P.crashed) return; const { p, q } = cur, R = P.rider, ski = []; M.n++;
     for (const e of [0, 1]) {
       const k = 11 + e, up = axis(q[k], 0, 1, 0), back = axis(q[k], 0, 0, 1);
-      SOLE.forEach(([z, rise], j) => { const b = j === 0 ? bend[e * 2] : j === 6 ? bend[e * 2 + 1] : j === 1 ? bend[e * 2] * 0.5 : 0, c = p[k].clone().addScaledVector(back, z).addScaledVector(up, -0.047 + rise + b); world.ground(c.x, c.z, g); M.deep = Math.max(M.deep, (g.h - c.y) * g.ny * 100); });
+      SOLE.forEach(([z, rise], j) => { const b = j === 0 ? bend[e * 2] : j === 6 ? bend[e * 2 + 1] : j === 1 ? bend[e * 2] * 0.5 : 0, c = p[k].clone().addScaledVector(back, z).addScaledVector(up, rise + b); world.ground(c.x, c.z, g); M.deep = Math.max(M.deep, (g.h - c.y) * g.ny * 100); });
       M.gap = Math.max(M.gap, axis(q[k], ...DIM.ankle).add(p[k]).distanceTo(axis(q[9 + e], 0, -DIM.shin, 0).add(p[9 + e])) * 100);
       ski.push([p[k].clone().addScaledVector(back, -0.9), p[k].clone().addScaledVector(back, 0.7)]);
       const H = hist[e]; H.push(q[k]); if (H.length > 5) H.shift();

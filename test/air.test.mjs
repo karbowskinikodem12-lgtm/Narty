@@ -17,7 +17,7 @@ test('rotacja: słabszy ruch gałki daje wolniejszy obrót, a w lewo i w prawo j
 });
 test('backflip: szerokie okno puszczenia gałki, pojedynczy i podwójny', () => {
   for (const hold of [0.1, 0.3, 0.5]) { const r = jump(park, { ry: -1 }, hold); assert.equal(r.fall, null, `${hold} s`); assert.equal(r.trick.back, 1, r.title); assert.ok(r.roll < 90, `przewrót na bok ${r.roll.toFixed(0)}°/s`); }
-  const r = jump(park, { ry: -1 }, 1); assert.equal(r.fall, null); assert.equal(r.trick.back, 2, r.title);
+  const r = jump(park, { ry: -1 }, 1.2); assert.equal(r.fall, null); assert.equal(r.trick.back, 2, r.title);
 });
 test('frontflip: pojedynczy i podwójny', () => {
   for (const [hold, n] of [[0.1, 1], [0.3, 1], [0.7, 2], [1.1, 2]]) { const r = jump(park, { ry: 1 }, hold); assert.equal(r.fall, null, `${hold} s`); assert.equal(r.trick.front, n, r.title); assert.ok(r.roll < 90, `przewrót na bok ${r.roll.toFixed(0)}°/s`); }

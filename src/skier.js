@@ -1,5 +1,6 @@
 // Postać narciarza: model z Blendera (skóra na szkielecie), stroje w shaderze i proceduralna animacja całego ciała.
 import * as THREE from 'three';
+import { catchShadow } from './shadow.js';
 import { col, lerp, sat, damp, clamp, smooth } from './util.js';
 import { shared } from './terrain.js';
 import { itemById, SKIN_TONES, HAIR_COLORS, BODY } from './data.js';
@@ -127,7 +128,7 @@ function skierMaterial() {
         vec3 mapN = vec3(tx.rg * 2.0 - 1.0, 0.0); mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN); ${CLOTH_GLSL.fnormal}`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAO); reflectedLight.indirectSpecular *= gAO;');
   };
-  m.customProgramCacheKey = () => 'skier'; return m;
+  m.customProgramCacheKey = () => 'skier'; return catchShadow(m);
 }
 
 export class Skier {

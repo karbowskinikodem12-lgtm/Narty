@@ -4,6 +4,7 @@ import { Geo, T, col, rng, textTexture, lerp, smooth, clamp, sat } from './util.
 import { shared } from './terrain.js';
 import { assets, model } from './assets.js';
 import { envTexture } from './sky.js';
+import { catchShadow } from './shadow.js';
 import { rockGeometries, rockMaterial } from './flora.js';
 
 const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
@@ -14,6 +15,7 @@ export const mats = {
   lamp: new THREE.MeshStandardMaterial({ color: 0xe8eef5, emissive: 0xffe2b0, emissiveIntensity: 0, roughness: 0.4 }),
   cable: new THREE.LineBasicMaterial({ color: 0x1d222b }),
 };
+catchShadow(mats.vc); catchShadow(mats.metal); // cień narciarza pada też na boxy i poręcze
 /** Okna i lampy zapalają się po zmroku. */
 export function setNight(n) { mats.glow.emissiveIntensity = n * 2.6; mats.lamp.emissiveIntensity = n * 7; if (RM) { RM.glass.emissiveIntensity = n * 1.5; RM.lamp.emissiveIntensity = 0.15 + n * 5; for (const k in RM) if (RM[k].envMap) RM[k].envMapIntensity = RM[k].userData.env * (1 - n * 0.88); } }
 
@@ -130,6 +132,8 @@ export function rampProfile(r, u, v) {
   if (a > EDGE) return 0;
   return r.H * Math.pow(u / r.L, 2) * (a > 0 ? 1 - a / EDGE : 1);
 }
+/** Rodzaj śniegu na ukształtowanych elementach: ubity, z pełnym widokiem nieba. */
+const packed = (n) => { const a = new Float32Array(n * 4); for (let i = 3; i < a.length; i += 4) a[i] = 1; return new THREE.BufferAttribute(a, 4); };
 export function buildRamp(terrain, r, snowMat, group) {
   const c = Math.cos(r.yaw), s = Math.sin(r.yaw);
   // przód = (−sin, −cos), bok w prawo = (cos, −sin)
@@ -155,7 +159,7 @@ export function buildRamp(terrain, r, snowMat, group) {
   vs.forEach((v, k) => { const i = nu * m + k; P.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); D.push(0, 0, 0.9, 1); });
   vs.forEach((v) => { const [x, z] = W(r.L + 0.35, v); P.push(x, terrain.height(x, z) - 0.4, z); D.push(0, 0, 0.8, 1); });
   for (let k = 0; k < m - 1; k++) I.push(b + k, b + k + 1, b + k + m, b + k + 1, b + k + m + 1, b + k + m);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aData', new THREE.Float32BufferAttribute(D, 4)); g.setIndex(I); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aData', new THREE.Float32BufferAttribute(D, 4)); g.setAttribute('aType', packed(P.length / 3)); g.setIndex(I); g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, snowMat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.sharedMat = true; group.add(mesh); if (r.mound) return;
   // niebieskie linie bezpieczeństwa i chorągiewki
   const L = new Geo(), at = (u, v, e = 0.05) => { const [x, z] = W(u, v); return [x, terrain.height(x, z) + rampProfile(r, Math.min(u, r.L), v) + e, z]; }, blue = '#1c62d6';
@@ -173,7 +177,7 @@ function buildRail(terrain, r, W, group, snowMat) {
   if (r.log) for (let i = 0; i < 7; i++) { const u = lerp(3, r.L - 1, i / 7), a = at(u, 0, -R), s = i % 2 ? 1 : -1; g.bar(a, [a[0] + s * (0.45 + (i % 3) * 0.12), a[1] - 0.1, a[2] - 0.2], 0.035, '#3d2a1b'); }
   group.add(shadow(new THREE.Mesh(g.build(), r.log ? mats.vc : mats.metal)));
   const P = [], D = [], I = [], vs = [-1.1, -0.5, 0, 0.5, 1.1]; for (let i = 0; i <= 5; i++) vs.forEach((v) => { const u = (i / 5) * 2.0, [x, z] = W(u, v); P.push(x, terrain.height(x, z) + (Math.abs(v) > 1 ? -0.2 : r.H * (r.arc ? 0.3 : 0.98) * smooth(0, 2.4, u)), z); D.push(v, 0, 1, 1); }); for (let i = 0; i < 5; i++) for (let k = 0; k < 4; k++) { const a = i * 5 + k; I.push(a, a + 1, a + 5, a + 1, a + 6, a + 5); }
-  const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('aData', new THREE.Float32BufferAttribute(D, 4)); q.setIndex(I); q.computeVertexNormals(); const m = new THREE.Mesh(q, snowMat); m.castShadow = m.receiveShadow = true; m.userData.sharedMat = true; group.add(m);
+  const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('aData', new THREE.Float32BufferAttribute(D, 4)); q.setAttribute('aType', packed(P.length / 3)); q.setIndex(I); q.computeVertexNormals(); const m = new THREE.Mesh(q, snowMat); m.castShadow = m.receiveShadow = true; m.userData.sharedMat = true; group.add(m);
 }
 
 // ------------------------------------------------------------------ BRAMY, TABLICE, FLAGI

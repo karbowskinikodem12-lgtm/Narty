@@ -38,7 +38,7 @@ export class Body {
     this.O = new THREE.Vector3(); // przesunięcie układu: liczymy blisko zera, więc bez błędów zaokrągleń daleko od startu
     this.b = MASS.map(([m, c, I]) => w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setAdditionalMassProperties(m, X3(c), X3(I), I4).setCanSleep(false).setLinearDamping(0).setAngularDamping(0)));
     for (const [k, h, r, c, gr] of HULL) w.createCollider(RAPIER.ColliderDesc.capsule(h, r).setTranslation(...c).setDensity(0).setFriction(0.5).setRestitution(0.1).setCollisionGroups(gr), this.b[k]);
-    for (const e of [0, 1]) for (const [d, t] of [[RAPIER.ColliderDesc.cuboid(0.041, 0.011, 0.76), [0, -0.036, -0.12]], [RAPIER.ColliderDesc.capsule(0.07, 0.052), [0, 0.095, 0.03]]]) w.createCollider(d.setTranslation(...t).setDensity(0).setFriction(0.12).setRestitution(0).setCollisionGroups(S_(e)), this.b[11 + e]);
+    for (const e of [0, 1]) for (const [d, t] of [[RAPIER.ColliderDesc.cuboid(0.041, 0.011, 0.76), [0, 0.011, -0.12]], [RAPIER.ColliderDesc.capsule(0.06, 0.052), [0, 0.13, 0.03]]]) w.createCollider(d.setTranslation(...t).setDensity(0).setFriction(0.12).setRestitution(0).setCollisionGroups(S_(e)), this.b[11 + e]);
     this.obs = new Map(); this.joints(); this.p = Array.from({ length: NP }, () => new THREE.Vector3()); this.q = Array.from({ length: NP }, () => new THREE.Quaternion()); this.v = Array.from({ length: NP }, () => new THREE.Vector3()); this.o = Array.from({ length: NP }, () => new THREE.Vector3());
     this.pp = this.p.map((v) => v.clone()); this.pq = this.q.map((v) => v.clone()); this.com = new THREE.Vector3(); this.cv = new THREE.Vector3(); this.L = new THREE.Vector3(); this.hands = [null, null]; this.tone = 1;
   }

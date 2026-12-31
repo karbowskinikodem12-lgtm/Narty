@@ -9,10 +9,12 @@ import { Forest } from './flora.js';
 import { Environment } from './sky.js';
 import { Spray, Snowfall, Track, View } from './effects.js';
 import { ASSIST, trailById, eventTarget, medalOf, medalTargets, WEATHERS, MISSIONS, MODES, PARK_ZONES } from './data.js';
+import { SnowField } from './snow.js';
+import { SkierShadow } from './shadow.js';
 import { profile } from './save.js';
 import { clamp, lerp, damp, sat, smooth, wrapPi, fmtTime, fmtInt } from './util.js';
 
-const _w = new THREE.Color(), V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _t = V();
+const _w = new THREE.Color(), V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _t = V(), _t0 = V(), _t1 = V();
 const TRICK_TIME = 120, FREE = (m) => m === 'freeride' || m === 'park';
 export const CAMERAS = { chase: ['Pościgowa', 5.9, 2.25], far: ['Daleka', 9.6, 3.7], close: ['Bliska', 4.0, 1.7], low: ['Niska', 4.7, 0.85], fpp: ['Z oczu narciarza', 5.9, 2.25] };
 
@@ -25,8 +27,8 @@ export class Game {
     this.setup(S.quality);
   }
   setup(q) {
-    this.quality = q; this.renderer.shadowMap.enabled = q !== 'low'; this.view.setQuality(q);
-    this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.world = new World(this.scene, this.forest, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
+    this.quality = q; this.prt = [null, null]; this.prb = []; this.renderer.shadowMap.enabled = q !== 'low'; this.view.setQuality(q);
+    this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.world = new World(this.scene, this.forest, q); this.field = this.world.field = q === 'low' ? null : new SnowField(this.renderer, this.scene, q); this.shade = q === 'low' ? null : new SkierShadow(this.renderer, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
     this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit(), { cloth: true }); this.scene.add(this.skier.root);
     this.demo = new Demo(this); this.applyInput(); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
   }
@@ -36,7 +38,7 @@ export class Game {
   redress(cfg) { this.skier.dress(cfg || this.outfit()); }
 
   async loadTrail(id, progress) {
-    this.loadingTrail = true; this.crowd.clear(); await this.world.build(trailById(id), progress); this.trail = trailById(id); this.world.setMode('freeride'); this.modeSet = 'freeride';
+    this.loadingTrail = true; this.crowd.clear(); await this.world.build(trailById(id), progress); this.trail = trailById(id); this.env.valley = this.world.course.y(this.world.course.len) - 6; this.world.setMode('freeride'); this.modeSet = 'freeride';
     this.player ||= new Player(this.world, this.skier, this.callbacks()); this.player.spawn(0, 0); for (const t of this.tracks) t.clear(); this.loadingTrail = false; this.camYaw = 0; await this.warm();
   }
   /** Kompiluje shadery w tle, dla tego samego celu renderowania, w którym będą użyte: bez zacięć w pierwszych klatkach. */
@@ -56,7 +58,7 @@ export class Game {
     this.env.set(cfg.hour ?? trail.hour, cfg.weather ?? trail.weather); this.env.speed = FREE(cfg.mode) ? 1 / 38 : 1 / 240; this.env.dynamic = cfg.mode === 'freeride' && !!cfg.dynamic; this.env.nextChange = 50; this.redress(); this.begin();
   }
   begin() {
-    const { mode, trail: tid } = this.cfg, t = this.trail, P = this.player, S = profile.d.settings; this.crowd.clear(); this.world.gates?.reset(); this.world.crystals.reset(); for (const k of this.tracks) k.clear();
+    const { mode, trail: tid } = this.cfg, t = this.trail, P = this.player, S = profile.d.settings; this.crowd.clear(); this.world.gates?.reset(); this.world.crystals.reset(); for (const k of this.tracks) k.clear(); this.field?.clear();
     P.setSkis(profile.d.equip.skis); P.assist = ASSIST[S.assist] ?? ASSIST.medium; P.sens = S.sens; P.trickSens = S.trickSens; P.cheer = 0; this.leaveLift(); this.ts = 1; const z0 = mode === 'park' ? PARK_ZONES[this.cfg.zone || 0].d - 50 : FREE(mode) ? 1 : 0.5; P.spawn(z0, 0);
     for (const k of this.tracks) k.lift(); const target = this.cfg.event ? eventTarget(this.cfg.event) : t.gold[mode];
     this.run = { mode, target, t: 0, score: 0, crystals: 0, tricks: 0, best: null, bestTrick: 0, bestName: '', gate: 0, missed: 0, hit: 0, pen: 0, split: 0, splits: [], rec: [], recT: 0, top: 0, dist: 0, laps: 0, crashes: 0, clean: true, flips: 0, over: false, endT: 0, pos: 1, lastD: 0, airSum: 0, bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, slides: 0, lifts: 0, slowT: 0, stopT: 0, zone: this.cfg.zone || 0 };
@@ -74,8 +76,8 @@ export class Game {
   callbacks() {
     const menu = () => this.state === 'menu', st = profile.d.stats, live = () => (this.run && !this.run.over ? this.run : null);
     return {
-      jump: () => { this.spray.burst(this.player.pos, 14, 2.6, 0.35); if (!menu()) this.audio.jump(); },
-      land: (v) => { this.spray.burst(this.player.pos, Math.min(70, 14 + v * 5), 2 + v * 0.36, 0.5); if (menu()) return; this.audio.land(v); if (profile.d.settings.shake) this.shake = Math.max(this.shake, sat(v / 14) * 0.5); },
+      jump: () => { this.spray.burst(this.player.pos, 14, 2.6, 0.35, this.player.g); if (!menu()) this.audio.jump(); },
+      land: (v) => { this.spray.burst(this.player.pos, Math.min(90, 14 + v * 7), 2 + v * 0.36, 0.5, this.player.g); if (menu()) return; this.audio.land(v); if (profile.d.settings.shake) this.shake = Math.max(this.shake, sat(v / 14) * 0.5); },
       air: (t, dist, h) => { const r = live(); if (!r) return; r.airSum += t; r.bestJump = Math.max(r.bestJump, dist); r.bestHeight = Math.max(r.bestHeight, h); st.maxAir = Math.max(st.maxAir, t); this.ui.trickLive(null); if (dist > 40 && dist > st.bestJump) this.ui.toast('Rekord skoku', `${Math.round(dist)} m`); if (dist > st.bestJump) { st.bestJump = Math.round(dist * 10) / 10; st.bestHeight = Math.max(st.bestHeight, Math.round(h * 10) / 10); } },
       trickLive: (T) => { if (!menu()) this.ui.trickLive(T); },
       grind: (t) => { if (!menu()) this.ui.trickLive({ title: `${this.player.slideR?.label || 'Box'} Slide`, pts: 130 + t * 320 }); },
@@ -87,7 +89,7 @@ export class Game {
       bank: (b) => { const r = live(); if (!r) return; r.score += b.total; if (b.n > r.bestCombo) r.bestCombo = b.n; r.bestComboPts = Math.max(r.bestComboPts, b.total); if (b.n > st.bestCombo) st.bestCombo = b.n; if (b.total > st.bestComboPts) st.bestComboPts = b.total; if (b.n > 1) profile.top('combo', b.n, b.list.slice(-6).join(' → ')); this.ui.bank(b); if (b.n > 1) this.audio.bank?.(b.n); this.missions((m) => m.combo && b.n >= m.combo); },
       nearMiss: () => { const r = live(); if (!r) return; r.score += 50; this.ui.pop('Tuż obok drzewa', '+50'); },
       unsteady: () => { if (!menu()) this.ui.pop('Złap równowagę', 'Nie skręcaj ostro', 'warn'); },
-      crash: (why, sp, lost) => { this.spray.burst(this.player.pos, 90, 6, 0.75); if (menu()) return; this.audio.crash(); if (profile.d.settings.shake) this.shake = 1; this.view.hurt = 0.5; if (this.run) this.run.crashes++; this.ui.trickLive(null); this.ui.lost(why, lost); },
+      crash: (why, sp, lost) => { this.spray.burst(this.player.pos, 100, 5, 0.75, this.player.g); if (menu()) return; this.audio.crash(); if (profile.d.settings.shake) this.shake = 1; this.view.hurt = 0.5; if (this.run) this.run.crashes++; this.ui.trickLive(null); this.ui.lost(why, lost); },
       recover: () => { for (const t of this.tracks) t.lift(); },
     };
   }
@@ -102,12 +104,12 @@ export class Game {
       if (this.state === 'menu') { if (this.menuView === 'shop') { P.present(dt); } else { g = dt * this.ts; this.ts = damp(this.ts, this.demo.step(g), 7, dt); P.update(g, this.demo.input()); } this.crowd.update(g, 0, -P.pos.z, cam.position, this.spray, false); }
       else { this.ts = damp(this.ts, this.slowmo(dt) ? 0.4 : 1, 9, dt); if (this.ts > 0.985) this.ts = 1; g = dt * this.ts; this.ride(g, inp); }
       if (this.env.dynamic && this.state === 'ride') { const w = this.env.autoWeather(dt); if (w) this.ui.toast('Zmiana pogody', w); }
-      this.world.update(g, P.pos, this.spray); this.effects(g); this.env.update(g, P.pos, cam); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
+      this.world.update(g, P.pos, this.spray); this.effects(g); if (this.field) { _a.subVectors(cam.position, P.pos).setY(0); const l = _a.length() || 1; this.field.update(P.pos.x, P.pos.z, _a.x / l * Math.min(1, l / 5), _a.z / l * Math.min(1, l / 5), cam); } this.env.update(g, P.pos, cam); this.spray.u.uUp.value.set(P.g?.nx || 0, P.g?.ny || 1, P.g?.nz || 0); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
     }
     this.input.look = inp.cam;
     this.moveCamera(this.state === 'paused' ? 0 : dt); this.view.hurt = damp(this.view.hurt, 0, 5, dt); this.view.exposure = lerp(0.86, 1.2, this.env.night);
-    const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, Math.abs(-P.pos.z - this.trail.len)) });
-    this.view.render(dt);
+    const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, g: P.g, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, Math.abs(-P.pos.z - this.trail.len)) });
+    this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
   }
 
   /** Zwolnione tempo: duże triki w locie, najwyżej sekunda na skok, nigdy w wyścigu i slalomie. */
@@ -191,14 +193,38 @@ export class Game {
     // ślady i śnieg spod nart wynikają z rzeczywistego docisku, krawędzi i poślizgu każdej narty osobno
     const fine = !P.seat && !P.still && !P.crashed, bones = [q.bones[BONE.skiL], q.bones[BONE.skiR]], h = sp > 1 ? Math.atan2(-P.vel.x, -P.vel.z) : P.yaw, low = this.quality === 'low' ? 0.4 : 1; _a.set(Math.cos(h), 0, -Math.sin(h));
     bones.forEach((b, i) => {
-      const T = this.tracks[i], S = P.rider.ski[i], w = sat(S.load / 350); b.getWorldPosition(_b); if (!fine || sp < 0.4 || w < 0.05 || S.box) { T.lift(); return; }
-      _c.set(0, 0, -1).applyQuaternion(b.quaternion); const across = Math.abs(_c.x * _a.x + _c.z * _a.z), y = this.world.height(_b.x, _b.z); T.add(_b.x, y, _b.z, _a.x, (this.world.height(_b.x + _a.x * 0.3, _b.z + _a.z * 0.3) - y) / 0.3, _a.z, 0.085 + across * 0.85 + Math.abs(S.edge) * 0.03, 0.95); if (sp < 3) return;
-      const slip = Math.abs(S.vLat), amt = (slip * 0.13 + Math.abs(S.edge) * 0.75 * sat((sp - 4) / 14) + across * 1.1) * Math.min(1.8, S.load / 600) * sat((sp - 3) / 8), n = amt * 130 * dt * low, side = slip > 0.6 ? Math.sign(S.vLat) : S.edge > 0 ? 1 : -1; let k = Math.min(24, Math.floor(n) + (Math.random() < n % 1 ? 1 : 0));
-      while (k-- > 0) { _b.set((Math.random() - 0.5) * 0.12, 0.02, (Math.random() - 0.35) * 1.4).applyMatrix4(b.matrixWorld); const f = 0.35 + Math.random() * 0.4, u = side * (1.2 + Math.random() * 3.4) * (0.5 + amt * 0.5); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * f + _a.x * u, P.vel.y * f + 1 + Math.random() * 3.2 * Math.min(1.4, amt), P.vel.z * f + _a.z * u, 0.24 + Math.random() * 0.5 * Math.min(1.5, amt), 0.5 + Math.random() * 0.7, 0.42); }
+      const T = this.tracks[i], S = P.rider.ski[i], w = sat(S.load / 350); b.getWorldPosition(_b); if (!fine || w < 0.05 || S.box) this.prt[i] = null; if (!fine || sp < 0.4 || w < 0.05 || S.box) { T.lift(); return; }
+      this.press(i, b, S, w); _c.set(0, 0, -1).applyQuaternion(b.quaternion); const across = Math.abs(_c.x * _a.x + _c.z * _a.z), y = this.world.height(_b.x, _b.z); T.add(_b.x, y, _b.z, _a.x, (this.world.height(_b.x + _a.x * 0.3, _b.z + _a.z * 0.3) - y) / 0.3, _a.z, 0.085 + across * 0.85 + Math.abs(S.edge) * 0.03, 0.95); if (this.field) T.own(); if (sp < 3) return;
+      const slip = Math.abs(S.vLat), amt = (slip * 0.13 + Math.abs(S.edge) * 0.75 * sat((sp - 4) / 14) + across * 1.1) * Math.min(1.8, S.load / 600) * sat((sp - 3) / 8), n = amt * 190 * dt * low, side = slip > 0.6 ? Math.sign(S.vLat) : S.edge > 0 ? 1 : -1; let k = Math.min(24, Math.floor(n) + (Math.random() < n % 1 ? 1 : 0));
+      while (k-- > 0) { _b.set((Math.random() - 0.5) * 0.12, 0.02, (Math.random() - 0.35) * 1.4).applyMatrix4(b.matrixWorld); const f = 0.35 + Math.random() * 0.4, u = side * (1.2 + Math.random() * 3.4) * (0.5 + amt * 0.5); this.spray.chip(P.g, _b.x, _b.y, _b.z, P.vel.x * f + _a.x * u, P.vel.y * f + 0.8 + Math.random() * 3 * Math.min(1.4, amt), P.vel.z * f + _a.z * u, 0.2 + Math.random() * 0.45 * Math.min(1.5, amt), Math.min(1.5, amt)); }
+      // narta płynąca w puchu rozgarnia go dziobem i ciągnie za sobą smugę
+      const deep = Math.min(0.16, S.sink) * (P.g.pw || 0); let q = deep * sp * 60 * dt * low; for (q = Math.floor(q) + (Math.random() < q % 1 ? 1 : 0); q > 0; q--) { const e = Math.random() < 0.5 ? -1 : 1; _b.set(e * 0.06, 0.03, -0.75 + Math.random() * 1.3).applyMatrix4(b.matrixWorld); const f = 0.3 + Math.random() * 0.35; this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * f + _a.x * e * (0.4 + Math.random() * 1.3), P.vel.y * f + 0.5 + Math.random() * 1.7, P.vel.z * f + _a.z * e, 0.2 + Math.random() * 0.4, 0.6 + Math.random() * 0.9, 0.58); }
     });
-    if (fine && !P.air && sp > 3) { const off = Math.abs(P.g.o) - P.g.w > 2, wn = sp * (off ? 2.8 : 0.6) * dt * low; if (Math.random() < wn) { _b.set((Math.random() - 0.5) * 0.4, 0.05, 0.8).applyQuaternion(bones[0].quaternion).add(P.pos); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * 0.25 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * (off ? 2.6 : 1), P.vel.z * 0.25, off ? 0.75 : 0.45, 0.9, off ? 0.45 : 0.22); } }
-    if (P.crashed && sp > 2 && Math.random() < dt * 60) this.spray.burst(P.pos, 3, 3, 0.6);
+    if (fine && !P.air && sp > 3) { const wn = sp * 0.55 * dt * low * (1 - 0.8 * (P.g.ic || 0)); if (Math.random() < wn) { _b.set((Math.random() - 0.5) * 0.4, 0.05, 0.8).applyQuaternion(bones[0].quaternion).add(P.pos); this.spray.emit(_b.x, _b.y, _b.z, P.vel.x * 0.25 + (Math.random() - 0.5) * 2, 0.5 + Math.random(), P.vel.z * 0.25, 0.4, 0.8, 0.2); } }
+    // wiatr niesie po stoku drobny śnieg
+    { const w = this.env.w.wind; if (w > 0.25 && Math.random() < (w - 0.2) * 34 * dt * low) { const a = this.camYaw + (Math.random() - 0.5) * 1.5, l = 4 + Math.random() * 26, x = P.pos.x - Math.sin(a) * l, z = P.pos.z - Math.cos(a) * l; this.spray.emit(x, this.world.height(x, z) + 0.08, z, 3 + w * 9, 0.15, w * 2.4, 0.9 + Math.random() * 1.4, 1.3 + Math.random(), 0.13 * Math.min(1, w)); } }
+    this.dents(P); if (this.field && this.field.c) { const D = (this.trkD ||= (x, z) => { const g = this.world.ground(x, z, (this.gT ||= {})); return (0.009 + 0.085 * (g.pw || 0)) * (1 - 0.7 * (g.ic || 0)); }); for (const t of this.tracks) t.imprint(this.field, D, false); for (const n of this.crowd.list) n.tr?.imprint(this.field, D, true); for (const n of this.crowd.rivals) n.tr?.imprint(this.field, D, true); } if (P.crashed && sp > 2 && Math.random() < dt * 60) this.spray.burst(P.pos, 3, 3, 0.6, P.g);
     const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (sat((sp - 14) / 26) * 0.032 + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 25) / 16) * 0.4), 6, dt);
+  }
+  /** Duża mapa cieni (las, budynki) prawie się nie zmienia, więc odświeżamy ją co drugą klatkę; co klatkę, gdy blisko jadą inni albo obraz przeskoczył. */
+  shadeWorld() {
+    const S = this.renderer.shadowMap, p = this.player.pos, o = (this.shadeAt ||= new THREE.Vector3(1e9, 0, 0)); S.autoUpdate = false; this.shadeN = (this.shadeN || 0) ^ 1; let now = this.shadeN || o.distanceToSquared(p) > 9 || this.state === 'menu';
+    if (!now) for (const n of this.crowd.list) if (Math.abs(n.z - p.z) < 45 && Math.abs(n.x - p.x) < 45) { now = true; break; } if (now) { S.needsUpdate = true; o.copy(p); }
+  }
+  /** Cień narciarza ze słońca albo z księżyca, słabszy, gdy chmury rozpraszają światło. */
+  shadeSkier() { if (!this.shade) return; const s = this.env.sun; if (s.intensity < 0.05 || !this.skier.root.visible) { this.shade.off(); return; } _t.copy(this.player.pos); _t.y += 0.75; this.shade.update(this.skier.root, _t, 0.95); }
+  /** Odcisk narty w śniegu: rowek jest tak głęboki, jak naprawdę zanurzyła się narta, a szeroki na tyle, na ile zamiata bokiem. */
+  press(i, b, S, w) {
+    if (!this.field) return; const M = b.matrixWorld, A = _t0.set(0, 0, 0.66).applyMatrix4(M), B = _t1.set(0, 0, -0.84).applyMatrix4(M), p = this.prt[i], g = S.g[3], ic = g.ic || 0, pw = g.pw || 0, ru = g.ru || 0, edge = Math.min(1, Math.abs(S.edge)), D = S.dip;
+    const L = Math.hypot(B.x - A.x, B.z - A.z) || 1, rx = -(B.z - A.z) / L, rz = (B.x - A.x) / L, mv = p ? ((A.x + B.x - p[0] - p[2]) * rx + (A.z + B.z - p[1] - p[3]) * rz) / 2 : 0, n = Math.max(1, Math.min(14, Math.ceil(Math.abs(mv) / 0.05))), skid = sat(Math.abs(mv) / 0.09);
+    const hard = (0.004 + 0.006 * ru) * (1 - 0.7 * ic) * (1 + skid), dA = Math.max(D[4], D[5], D[6] * 0.8) * (1 - 0.5 * ic) + hard, dB = Math.max(D[1], D[2]) * (1 - 0.5 * ic) + hard, d = (dA + dB) / 2, half = lerp(lerp(0.054, 0.036, edge * (1 - skid)), 0.07 + d * 0.3, pw) * (1 - 0.6 * ic * (1 - skid)), gh = lerp(d * 0.55 + skid * 0.016, d * 0.2 + skid * 0.03, pw) * (1 - 0.9 * ic), sh = S.edge < 0 ? 0.03 * edge : -0.03 * edge; // krawędź, na której stoi narta
+    for (let k = 1; k <= n; k++) { const t = p ? k / n : 1, f = (j, v) => (p ? lerp(p[j], v, t) : v), ox = rx * sh, oz = rz * sh; this.field.add(f(0, A.x) + ox, f(1, A.z) + oz, f(2, B.x) + ox, f(3, B.z) + oz, half, dA, { d2: dB, g: gh * w, gw: 0.035 + d * 0.8 + skid * 0.05, side: Math.sign(mv) * skid * 0.85, pack: 1 - 0.7 * ic - 0.25 * pw, deb: Math.max(skid * 0.7, ic * edge * 0.8), soft: lerp(0.25, 0.75, Math.max(pw, skid * 0.6)) }); }
+    (this.prt[i] ||= [0, 0, 0, 0]).splice(0, 4, A.x, A.z, B.x, B.z); D.fill(0);
+  }
+  /** Zagłębienia po ciele, które leży albo ślizga się po śniegu. */
+  dents(P) {
+    const L = P.rider.hit?.at; if (!this.field || !L) return; const on = P.crashed || P.rider.rise;
+    L.forEach((m, k) => { const p = this.prb[k]; if (!on || !m.on) { this.prb[k] = null; return; } const g = P.g, d = m.d * lerp(1, 1.7, g.pw || 0) + 0.012, q = p && Math.hypot(m.x - p[0], m.z - p[1]) < 1.5 ? p : [m.x, m.z]; this.field.add(q[0], q[1], m.x, m.z, m.r + 0.02, d, { g: d * 0.45, gw: 0.05 + d * 0.7, pack: 0.6, deb: 0.7, soft: 0.95 }); this.prb[k] = [m.x, m.z]; });
   }
   lights() {
     const n = this.env.night, P = this.player;

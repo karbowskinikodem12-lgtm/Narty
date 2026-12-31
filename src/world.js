@@ -1,6 +1,7 @@
 // Składa cały świat jednej trasy i udostępnia zapytania fizyki.
 import * as THREE from 'three';
-import { Course, Terrain, snowMaterial, buildBackdrop, shared } from './terrain.js';
+import { Course, Terrain, buildBackdrop, shared } from './terrain.js';
+import { snowMaterial } from './snow.js';
 import { rockGeometries, rockMaterial } from './flora.js';
 import * as P from './props.js';
 import { PARK_ZONES } from './data.js';
@@ -63,7 +64,7 @@ export class World {
     if (def.training) for (let i = 0; i < 16; i++) { const d = 530 + i * 13, e = i % 2 ? 1 : -1; rock(course.x(d) + e * (course.half(d) - r.range(0.5, 4)), -d, r.range(0.8, 1.7), 0.15); }
     L.forEach((all, k) => { const bins = {}; for (const q3 of all) (bins[Math.floor(-q3.elements[14] / 150)] ||= []).push(q3); for (const list of Object.values(bins)) { const m = new THREE.InstancedMesh(RG[k], rockMaterial(), list.length); list.forEach((q3, i) => m.setMatrixAt(i, q3)); m.castShadow = m.receiveShadow = true; m.userData.shared = true; m.computeBoundingSphere(); this.group.add(m); } });
     // teren
-    this.planRamps(); layoutSnow(T, course, def, Object.values(this.rampSets).flat()); this.snow = snowMaterial(); this.group.add(T.buildMeshes(this.snow)); onProgress(0.76, 'Układanie śniegu'); await tick();
+    this.planRamps(); layoutSnow(T, course, def, Object.values(this.rampSets).flat()); this.snow = snowMaterial({ field: !!this.field }); this.group.add(T.buildMeshes(this.snow)); this.field?.attach(T); onProgress(0.76, 'Układanie śniegu'); await tick();
     const bd = buildBackdrop(course, T, q); this.group.add(bd.mesh); this.mist = P.buildMist(course, bd.dem); this.group.add(this.mist); onProgress(0.88, 'Wypiętrzanie szczytów'); await tick();
     // oznaczenia
     this.routesDone(T, course, def);
@@ -149,7 +150,7 @@ export class World {
     this.t += dt; if (!this.lift.held) this.lift.update(dt, focus); this.forest.update(focus); for (const m of this.models) m.update(focus); if (this.mist) for (const s of this.mist.children) { s.position.x += s.userData.v * dt; if (s.position.x > 4500) s.position.x = -4500; } this.gates?.update(dt, this.t, this.terrain);
     if (spray) for (const c of this.chimneys) if (Math.abs(c.z - focus.z) < 260 && Math.random() < dt * 9) spray.emit(c.x, c.y, c.z, 0.5 + shared.uWind.value * 2, 3.8 + Math.random() * 1.6, 0.3, 1.3, 3.4, 0.24);
   }
-  dispose() { if (this.modeGroup) { disposeTree(this.modeGroup); this.modeGroup = null; } if (this.group) disposeTree(this.group); this.forest.clear(); this.group = null; }
+  dispose() { this.field?.detach(); if (this.modeGroup) { disposeTree(this.modeGroup); this.modeGroup = null; } if (this.group) disposeTree(this.group); this.forest.clear(); this.group = null; }
 }
 const NONE = [];
 /** Trick Park: [odległość, bok, rodzaj]. Strefy opisuje PARK_ZONES. */

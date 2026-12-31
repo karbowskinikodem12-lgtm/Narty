@@ -3,47 +3,69 @@ import * as THREE from 'three';
 import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js';
-import { shared } from './terrain.js';
+import { shared, fogU, snowNoiseTexture } from './terrain.js';
+import { fieldU } from './snow.js';
 import { ShaderPass } from '../vendor/addons/postprocessing/ShaderPass.js';
 
 const PDOT = 'float r = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.15, r);';
 
-/** Cząsteczki liczone na GPU; CPU zapisuje tylko moment narodzin. */
+/** Śnieg wyrzucany w powietrze, liczony na GPU; CPU zapisuje tylko moment narodzin. Rodzaje: 0 – pył i puch, 1 – grudki, 2 – okruchy lodu. */
 export class Spray {
   constructor(scene, max) {
     this.max = max; this.i = 0; this.t = 0; this.dirty = [max, 0];
     const g = (this.g = new THREE.BufferGeometry()), A = (n, s) => { const a = new THREE.BufferAttribute(new Float32Array(max * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
-    this.p = A('position', 3); this.v = A('aVel', 3); this.m = A('aMeta', 4); // narodziny, życie, rozmiar, krycie
+    this.p = A('position', 3); this.v = A('aVel', 4); this.m = A('aMeta', 4); // prędkość i rodzaj; narodziny, życie, rozmiar, krycie
     for (let i = 0; i < max; i++) this.m.setXYZW(i, -100, 1, 0, 0);
-    this.u = { uT: { value: 0 }, uCol: { value: new THREE.Color(1, 1, 1) }, uPx: { value: 500 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } };
-    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, toneMapped: true,
-      vertexShader: `attribute vec3 aVel; attribute vec4 aMeta; uniform float uT, uPx; varying float vA; varying float vF; uniform float fogDensity;
-        void main(){ float t = uT - aMeta.x, k = t / aMeta.y; vec3 p = position;
+    this.u = { uT: { value: 0 }, uAmb: { value: new THREE.Color(1, 1, 1) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uPx: { value: 500 }, uNoise: { value: snowNoiseTexture() }, uWind: shared.uWind, uDir: shared.uLitDir, uUp: { value: new THREE.Vector3(0, 1, 0) }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, ...fogU };
+    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, toneMapped: true, fog: true,
+      vertexShader: `attribute vec4 aVel; attribute vec4 aMeta; uniform float uT, uPx, uWind; uniform vec3 uDir, uUp; varying float vA, vZ, vH; varying vec3 vQ, vN; varying vec4 vR; varying vec3 vL; varying float vB, vS; 
+#include <fog_pars_vertex>
+
+        void main(){ float t = uT - aMeta.x, k = t / aMeta.y, kd = aVel.w; vec3 p = position;
           if (k < 0.0 || k > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
-          float dr = (1.0 - exp(-t * 2.2)) / 2.2; p += aVel * dr; p.y -= 2.6 * t * t * (1.0 - 0.35 * k);
-          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = min(aMeta.z * (0.45 + k * 1.9) * uPx / -mv.z, 170.0);
-          vA = aMeta.w * (1.0 - k) * min(1.0, k * 14.0) * smoothstep(0.4, 1.8, -mv.z); vF = exp(-fogDensity * -mv.z); }`,
-      fragmentShader: `uniform vec3 uCol, fogColor; varying float vA; varying float vF; void main(){ ${PDOT} if (a * vA < 0.004) discard; gl_FragColor = vec4(mix(fogColor, uCol * (0.9 + 0.2 * (0.5 - gl_PointCoord.y)), vF), a * vA);
+          float s = fract(sin(dot(position.xz, vec2(12.9898, 78.233)) + aMeta.x) * 43758.5453), c = kd < 0.5 ? 2.6 : 0.35, dr = (1.0 - exp(-t * c)) / c;
+          // pył hamuje w powietrzu i odpływa z wiatrem, a grudki i lód lecą po łuku
+          p += aVel.xyz * dr; p.y -= kd < 0.5 ? 1.5 * t * t * (1.0 - 0.45 * k) : 4.6 * t * t; if (kd < 0.5) { p.x += uWind * 1.9 * t * t; p += vec3(sin(t * 2.3 + s * 40.0), 0.4 * sin(t * 1.9 + s * 17.0), cos(t * 2.1 + s * 29.0)) * 0.10 * t; }
+          vec4 mvPosition = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition; float z = -mvPosition.z, sz = kd < 0.5 ? aMeta.z * (0.35 + 1.9 * sqrt(k)) : aMeta.z * (1.0 - 0.35 * k); gl_PointSize = min(sz * uPx / z, kd < 0.5 ? 210.0 : 60.0);
+          vZ = z; vH = min(0.6 * sz, 0.45 * z); if (kd < 0.5) { sz = min(sz, 210.0 * z / uPx); vec4 n = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + vH, 1.0); gl_Position.z = n.z / n.w * gl_Position.w; vN = (viewMatrix * vec4(uUp, 0.0)).xyz; vQ = vec3(mvPosition.xy, dot((viewMatrix * vec4(position - uUp * 0.07, 1.0)).xyz, vN)); } else { vN = vec3(0.0); vQ = vec3(0.0); } vS = sz * 0.5; // chmurka ma objętość, więc nie urywa się równo na śniegu
+          vA = aMeta.w * min(1.0, k * 18.0) * (kd < 0.5 ? pow(1.0 - k, 1.25) * smoothstep(0.35, 2.2, z) * min(1.0, 1.1 / (0.35 + sz)) : smoothstep(1.0, 0.75, k) * smoothstep(0.3, 0.9, z)); vR = vec4(s * 6.28 + t * (s - 0.5) * (kd < 0.5 ? 1.2 : 9.0), s, fract(s * 7.31), kd);
+          vL = (viewMatrix * vec4(uDir, 0.0)).xyz; vB = pow(max(dot(normalize(mvPosition.xyz), vL), 0.0), 5.0); 
+#include <fog_vertex>
+ }`,
+      fragmentShader: `uniform vec3 uAmb, uSunC; uniform sampler2D uNoise; varying float vA, vZ, vH; varying vec3 vQ, vN; varying vec4 vR; varying vec3 vL; varying float vB, vS; 
+#include <fog_pars_fragment>
+
+        void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; q.y = -q.y; float c = cos(vR.x), s = sin(vR.x), r = length(q); vec2 w = mat2(c, s, -s, c) * q; float a; vec3 n;
+          if (vR.w < 0.5) { vec4 t = texture2D(uNoise, w * 0.085 + vR.yz), t2 = texture2D(uNoise, w * 0.23 + vR.zy); float d = t.b * 0.7 + t2.b * 0.3; a = smoothstep(1.0, 0.25, r + (0.5 - d) * 1.5) * smoothstep(0.14, 0.50, d) * smoothstep(1.0, 0.62, r); // przy samym śniegu chmurka rzednie, zamiast się o niego ucinać
+            vec3 D = vec3(vQ.xy + q * vS, -vZ) / vZ; float down = dot(D, vN); if (down < -1e-4) a *= smoothstep(-vH, 0.35 * vS, vQ.z / down - vZ); n = normalize(vec3(q * 0.8 + (t.rg - 0.5) * mat2(c, s, -s, c) * 1.4, 0.75)); }
+          else { float e = 0.70 + 0.22 * sin(atan(w.y, w.x) * 3.0 + vR.y * 20.0) + 0.1 * sin(atan(w.y, w.x) * 7.0 + vR.z * 30.0); if (vR.w > 1.5) e *= 0.62 + 0.38 * abs(w.x); a = smoothstep(e, e - 0.22, r); n = normalize(vec3(q + vec2(sin(w.x * 9.0), cos(w.y * 8.0)) * 0.25, 0.7)); }
+          a *= vA; if (a < 0.004) discard; float l = dot(n, vL); // pył prześwieca pod słońce, a grudki mają jasną i ciemną stronę
+          vec3 col = uAmb * (0.88 + 0.12 * n.y) + uSunC * (vR.w < 0.5 ? 0.52 + 0.55 * max(0.0, l * 0.5 + 0.5) + 1.6 * vB : 0.34 + 0.95 * max(0.0, l * 0.8 + 0.2)); if (vR.w > 1.5) col += uSunC * pow(max(0.0, n.z * 0.5 + l * 0.5), 18.0) * 1.6;
+          gl_FragColor = vec4(col, a); 
+#include <fog_fragment>
+
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }` });
     this.o = new THREE.Points(g, this.mat); this.o.frustumCulled = false; this.o.renderOrder = 5; scene.add(this.o);
   }
-  emit(x, y, z, vx, vy, vz, size, life, alpha) {
-    const i = this.i; this.i = (i + 1) % this.max; this.p.setXYZ(i, x, y, z); this.v.setXYZ(i, vx, vy, vz); this.m.setXYZW(i, this.t, life, size, alpha);
+  emit(x, y, z, vx, vy, vz, size, life, alpha, kind = 0) {
+    const i = this.i; this.i = (i + 1) % this.max; this.p.setXYZ(i, x, y, z); this.v.setXYZW(i, vx, vy, vz, kind); this.m.setXYZW(i, this.t, life, size, alpha);
     if (i < this.dirty[0]) this.dirty[0] = i; if (i > this.dirty[1]) this.dirty[1] = i;
   }
+  /** Kawałek śniegu wyrwany z podłoża `g`: puch się kłębi, rozjeżdżony śnieg sypie grudkami, a lód drobnym okruchem. */
+  chip(g, x, y, z, vx, vy, vz, size, power) {
+    const pw = g?.pw || 0, ic = g?.ic || 0, ru = g?.ru || 0, r = Math.random(), k = r < ic * 0.75 ? 2 : r < ic * 0.75 + (0.34 + 0.3 * ru) * (1 - 0.72 * pw) * (1 - ic) ? 1 : 0;
+    if (k === 0) this.emit(x, y, z, vx, vy, vz, size * (1 + 0.8 * pw) * (1 - 0.5 * ic), 0.45 + Math.random() * (0.5 + 0.9 * pw), (0.6 + 0.3 * pw) * (1 - 0.6 * ic), 0);
+    else { const q = Math.random(); this.emit(x, y, z, vx * 1.15, vy * 1.15 + 0.4 * power, vz * 1.15, k === 2 ? 0.012 + 0.018 * q : 0.02 + (0.035 + 0.05 * ru) * q * q, 0.35 + Math.random() * 0.45, 0.95, k); }
+  }
   /** Chmura śniegu (upadek, lądowanie). */
-  burst(p, n, power, size = 0.5) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = power * (0.3 + Math.random()); this.emit(p.x + Math.cos(a) * 0.5, p.y + 0.1, p.z + Math.sin(a) * 0.5, Math.cos(a) * s, Math.random() * power * 0.9 + 0.5, Math.sin(a) * s, size * (0.6 + Math.random()), 0.7 + Math.random() * 0.9, 0.6); } }
+  burst(p, n, power, size = 0.5, g = null) { n *= 1 + 0.6 * (g?.pw || 0); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = power * (0.3 + Math.random()), c = Math.cos(a), q = Math.sin(a), l = 0.15 + Math.random() * 0.4; this.chip(g, p.x + c * l, p.y + 0.05, p.z + q * l, c * s, Math.random() * power * 0.8 + 0.4, q * s, size * (0.5 + Math.random()), 1); } }
   update(dt, env, h) {
-    this.t += dt; this.u.uT.value = this.t; this.u.uPx.value = h;
-    const c = this.u.uCol.value, a = env.hemi, s = env.sun; c.setRGB(a.color.r * a.intensity * 0.42 + s.color.r * s.intensity * 0.17, a.color.g * a.intensity * 0.42 + s.color.g * s.intensity * 0.17, a.color.b * a.intensity * 0.42 + s.color.b * s.intensity * 0.17);
-    if (env.night > 0.4) c.lerp(_warm, 0.3 * env.night);
-    this.u.fogColor.value.copy(env.scene.fog.color); this.u.fogDensity.value = env.scene.fog.density;
-    if (this.dirty[1] >= this.dirty[0]) { for (const b of [this.p, this.v, this.m]) { b.clearUpdateRanges(); b.addUpdateRange(this.dirty[0] * b.itemSize, (this.dirty[1] - this.dirty[0] + 1) * b.itemSize); b.needsUpdate = true; } this.dirty = [this.max, 0]; }
+    this.t += dt; this.u.uT.value = this.t; this.u.uPx.value = h; const a = env.hemi, s = env.sun; this.u.uAmb.value.copy(a.color).multiplyScalar(a.intensity * 0.46); this.u.uSunC.value.copy(s.color).multiplyScalar(s.intensity * 0.31);
+    if (this.dirty[1] >= this.dirty[0]) { for (const b of [this.p, this.v, this.m]) { b.addUpdateRange(this.dirty[0] * b.itemSize, (this.dirty[1] - this.dirty[0] + 1) * b.itemSize); b.needsUpdate = true; } this.dirty = [this.max, 0]; }
   }
 }
-const _warm = new THREE.Color(0.85, 0.7, 0.5);
 
 /** Padający śnieg w pudełku wokół kamery. */
 export class Snowfall {
@@ -76,13 +98,13 @@ export class Track {
     this.mesh = new THREE.Mesh(g, Track.material()); this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; scene.add(this.mesh); this.last = new THREE.Vector3(1e9, 0, 0); this.gap = true;
   }
   static material() {
-    return (Track.m ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, uniforms: (Track.u = { uSh: { value: new THREE.Color(0.3, 0.4, 0.6) }, uLi: { value: new THREE.Color(1, 1, 1) }, uFog: { value: 0 }, uSun: shared.uSunDir }),
+    return (Track.m ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, uniforms: (Track.u = { uSh: { value: new THREE.Color(0.3, 0.4, 0.6) }, uLi: { value: new THREE.Color(1, 1, 1) }, uFog: { value: 0 }, uSun: shared.uSunDir, uDefC: fieldU.uDefC }),
       vertexShader: 'attribute vec4 aT; varying vec4 vT; varying float vZ; varying vec2 vP; void main(){ vT = aT; vP = position.xz; vec4 mv = modelViewMatrix * vec4(position, 1.0); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: `varying vec4 vT; varying float vZ; varying vec2 vP; uniform vec3 uSh, uLi, uSun; uniform float uFog; float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      fragmentShader: `varying vec4 vT; varying float vZ; varying vec2 vP; uniform vec3 uSh, uLi, uSun; uniform vec4 uDefC; uniform float uFog; float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         void main(){ float n = (h2(floor(vP * 42.0)) - 0.5) * 0.10, u = clamp(vT.x + n * step(0.02, vT.x) * step(vT.x, 0.98), 0.0, 1.0);
         float dn = smoothstep(0.14, 0.24, u) * (1.0 - smoothstep(0.28, 0.38, u)), upw = smoothstep(0.62, 0.72, u) * (1.0 - smoothstep(0.76, 0.86, u)), rL = smoothstep(0.0, 0.07, u) * (1.0 - smoothstep(0.09, 0.16, u)), rR = smoothstep(0.84, 0.90, u) * (1.0 - smoothstep(0.93, 1.0, u)), floorK = smoothstep(0.24, 0.38, u) * (1.0 - smoothstep(0.62, 0.74, u));
         float sl = upw - dn + rL * 0.6 - rR * 0.6, li = -sl * dot(normalize(vT.zw + 1e-5), uSun.xz) * 1.5; float shade = clamp(0.62 + li - floorK * 0.30 + (rL + rR) * 0.24, 0.0, 1.0), cov = max(max(dn, upw), max(floorK * 0.8, max(rL, rR) * 0.75));
-        float a = cov * 0.62 * vT.y * exp(-vZ * (0.010 + uFog)); if (a < 0.005) discard; gl_FragColor = vec4(mix(uSh, uLi, shade), a);
+        vec2 w = abs(vP - uDefC.xy); float a = cov * 0.62 * vT.y * exp(-vZ * (0.010 + uFog)) * smoothstep(uDefC.z - 1.6, uDefC.z - 0.1, max(w.x, w.y)); if (a < 0.005) discard; gl_FragColor = vec4(mix(uSh, uLi, shade), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }` }));
@@ -96,11 +118,22 @@ export class Track {
     const nx = (i + 1) % this.max; this.A[nx * 8 + 1] = this.A[nx * 8 + 5] = 0; // przerwa między głową a ogonem bufora
     this.P.copyWithin(nx * 6, k, k + 6); this.head = nx; this.pa.needsUpdate = this.aa.needsUpdate = true;
   }
+  /** Ślad, do którego podjeżdża narciarz, staje się prawdziwym rowkiem w polu odkształceń; dalej zostaje wstęgą. `two`: ślad obu nart naraz. */
+  imprint(field, depth, two) {
+    const c = fieldU.uDefC.value, H = c.z - 0.4, { P, A, max } = this, S = (this.seen ||= new Uint8Array(max)), mid = (i, a, o) => { const k = i * 6; a.x = (P[k] + P[k + 3]) / 2 + (P[k + 3] - P[k]) * o; a.z = (P[k + 2] + P[k + 5]) / 2 + (P[k + 5] - P[k + 2]) * o; return a; };
+    for (let i = 0; i < max; i++) {
+      const j = i ? i - 1 : max - 1; if (!A[i * 8 + 1] || i === this.head) { S[i] = 0; continue; } mid(i, _i, 0); if (Math.abs(_i.x - c.x) > H || Math.abs(_i.z - c.y) > H) { S[i] = 0; continue; } if (S[i]) continue; S[i] = 1; if (j === this.head) continue; mid(j, _j, 0); if (Math.hypot(_i.x - _j.x, _i.z - _j.z) > 3) continue;
+      const d = depth(_i.x, _i.z), w = Math.hypot(P[i * 6 + 3] - P[i * 6], P[i * 6 + 5] - P[i * 6 + 2]) / 2; for (const o of two ? [-0.24, 0.24] : [0]) { mid(i, _i, o); mid(j, _j, o); if (!field.add(_j.x, _j.z, _i.x, _i.z, two ? 0.05 : Math.max(0.045, w * 0.55), d, { g: d * 0.5, gw: 0.04 + d * 0.7 })) { S[i] = 0; return; } }
+    }
+  }
+  /** Punkt dodany tuż pod narciarzem jest już wyciśnięty w śniegu. */
+  own() { (this.seen ||= new Uint8Array(this.max))[(this.head + this.max - 1) % this.max] = 1; }
   lift() { if (this.gap) return; const i = (this.head + this.max - 1) % this.max; this.A[i * 8 + 1] = this.A[i * 8 + 5] = 0; this.aa.needsUpdate = true; this.gap = true; }
   clear() { this.A.fill(0); this.aa.needsUpdate = true; this.gap = true; }
   dispose() { this.mesh.removeFromParent(); this.g.dispose(); }
 }
 
+const _i = { x: 0, z: 0 }, _j = { x: 0, z: 0 };
 // ------------------------------------------------------------------ OBRÓBKA OBRAZU
 const FINAL = {
   uniforms: { tDiffuse: { value: null }, uExp: { value: 1 }, uBlur: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 }, uVig: { value: 0.32 }, uHurt: { value: 0 }, uFrost: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.5) } },

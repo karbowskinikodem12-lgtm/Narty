@@ -39,7 +39,7 @@ function foliage(mat, sway, atlas = 0) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = shared.uTime; s.uniforms.uWind = shared.uWind;
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
-    s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n float cd = length(vViewPosition); if (cd < 6.5 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > (cd - 2.2) / 4.3) discard;');
+    s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n float cd = length(vViewPosition); if (cd < 7.5 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > (cd - 5.0) / 2.5) discard;');
     if (sway) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uWind;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
