@@ -118,7 +118,7 @@ for (const P of PANELS) P.dm = P.mem.map((g) => TUNEC.dm * Math.sqrt(g * TUNEC.m
 export class Cloth {
   /** `u`: uniformy materiału, `inv`: odwrotne macierze kości w pozie spoczynkowej, `cords`: paski i ściągacze. */
   constructor(cage, u, inv, cords = null) {
-    const F = (n) => new Float64Array(n); Object.assign(this, { C: cage, u, inv, cords, x: F(N * 3), px: F(N * 3), A0: F(N * 3), A1: F(N * 3), nrm: F(N * 3), nw: F(N * 3), M: F(19 * 12), fold: F(N), Q: F(N * 3), cap0: F(CAPS.length * 6), cap1: F(CAPS.length * 6), used: [...new Set([...cage.bi, 0, 2, 4, 11, 12, 13, 14, 15, 16])], fresh: true, time: Math.random() * 9, acc: 0, k: 1, ph: F(5), hits: 0 });
+    const F = (n) => new Float64Array(n); Object.assign(this, { C: cage, u, inv, cords, x: F(N * 3), px: F(N * 3), A0: F(N * 3), A1: F(N * 3), Aw: F(N * 3), Dl: F(NU * 3), De: F(NU * 3), nrm: F(N * 3), nw: F(N * 3), M: F(19 * 12), fold: F(N), Q: F(N * 3), cap0: F(CAPS.length * 6), cap1: F(CAPS.length * 6), used: [...new Set([...cage.bi, 0, 2, 4, 11, 12, 13, 14, 15, 16])], fresh: true, time: Math.random() * 9, acc: 0, k: 1, ph: F(5), hits: 0 });
     for (const n of ['air', 'vel', 'v0', 'p0', 'a']) this[n] = new THREE.Vector3(); this.pom = new Tail(420, 7, 0.06, 1.6, 0); this.hair = new Tail(60, 4.5, 0.17, 3.2, 0);
     const out = (this.out = F(N)), inn = (this.inn = F(N)), mem = (this.mem = F(N)), D = cage.pos;
     for (const P of PANELS) for (let r = 0; r < P.n; r++) for (let c = 0; c < NU; c++) { const k = (P.row + r) * NU + c, gap = cage.under[k] ? cage.rad[k] - cage.under[k] - 0.007 : 9; out[k] = P.out[r] / 100; inn[k] = clamp(gap, -0.02, P.inn[r] / 100); /* ujemny luz: but jest grubszy niż nogawka, więc materiał musi się na nim rozepchnąć */ mem[k] = P.mem[r]; }
@@ -126,7 +126,7 @@ export class Cloth {
     const L = [], len = (a, b) => Math.hypot(D[a * 3] - D[b * 3], D[a * 3 + 1] - D[b * 3 + 1], D[a * 3 + 2] - D[b * 3 + 2]), add = (a, b, slack, k, lo) => { const l = len(a, b); if (l > 1e-4) L.push([a, b, l * slack, k, l * lo]); };
     for (const P of PANELS) for (let r = 1; r < P.n; r++) for (let c = 0; c < NU; c++) { const w = P.row + r, k = w * NU + c, e = w * NU + ((c + 1) % NU), m = Math.sqrt(P.cut[r]); add(k, e, P.cut[r], 1, 0.55); add(k - NU, k, 1.02, 1, 0.35); add(k - NU, e, 1.03 * m, 0.45, 0); add(e - NU, k, 1.03 * m, 0.45, 0); if (r > 1) add(k - 2 * NU, k, 1.05, 0, 0.72); if (c % 2 === r % 2) add(k, w * NU + ((c + 2) % NU), 1.2, 0, 0.8); }
     this.rest = F(N).fill(1); for (const P of PANELS) for (let r = 1; r < P.n; r++) for (let c = 0; c < NU; c++) { const k = (P.row + r) * NU + c; this.rest[k] = len(k - NU, k); }
-    this.ca = Int32Array.from(L, (q) => q[0] * 3); this.cb = Int32Array.from(L, (q) => q[1] * 3); this.cl = Float64Array.from(L, (q) => q[2]); this.ck = Float64Array.from(L, (q) => q[3]); this.cm = Float64Array.from(L, (q) => q[4]); this.ce = F(L.length); this.wa = Float64Array.from(L, (q) => (out[q[0]] ? (out[q[1]] ? 0.5 : 1) : 0)); this.data = new Uint16Array(N * 4);
+    this.ca = Int32Array.from(L, (q) => q[0] * 3); this.cb = Int32Array.from(L, (q) => q[1] * 3); this.cl = Float64Array.from(L, (q) => q[2]); this.ck = Float64Array.from(L, (q) => q[3]); this.cm = Float64Array.from(L, (q) => q[4]); this.ce = F(L.length); this.hoop = F(NR); this.ring = []; L.forEach(([a, b, , k], j) => { if (k === 1 && Math.floor(a / NU) === Math.floor(b / NU)) this.ring.push([j, Math.floor(a / NU)]); }); this.wa = Float64Array.from(L, (q) => (out[q[0]] ? (out[q[1]] ? 0.5 : 1) : 0)); this.data = new Uint16Array(N * 4);
     this.tex = new THREE.DataTexture(this.data, NU, NR, THREE.RGBAFormat, THREE.HalfFloatType); Object.assign(this.tex, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true }); u.uClT.value = this.tex; u.uCl.value = 1;
   }
   /** Położenie kości i zaczepów materiału w świecie. */
@@ -139,6 +139,18 @@ export class Cloth {
       const X = D[k * 3], Y = D[k * 3 + 1], Z = D[k * 3 + 2], nx = Q[k * 3], ny = Q[k * 3 + 1], nz = Q[k * 3 + 2]; let a = 0, b = 0, c = 0, u = 0, v = 0, w = 0;
       for (let j = 0; j < KB; j++) { const f = bw[k * KB + j]; if (f < 1e-3) continue; const m = bi[k * KB + j] * 12; a += f * (M[m] * X + M[m + 3] * Y + M[m + 6] * Z + M[m + 9]); b += f * (M[m + 1] * X + M[m + 4] * Y + M[m + 7] * Z + M[m + 10]); c += f * (M[m + 2] * X + M[m + 5] * Y + M[m + 8] * Z + M[m + 11]); u += f * (M[m] * nx + M[m + 3] * ny + M[m + 6] * nz); v += f * (M[m + 1] * nx + M[m + 4] * ny + M[m + 7] * nz); w += f * (M[m + 2] * nx + M[m + 5] * ny + M[m + 8] * nz); }
       const l = 1 / (Math.sqrt(u * u + v * v + w * w) || 1); A1[k * 3] = a; A1[k * 3 + 1] = b; A1[k * 3 + 2] = c; nrm[k * 3] = u * l; nrm[k * 3 + 1] = v * l; nrm[k * 3 + 2] = w * l;
+    }
+    this.Aw.set(A1); this.drape();
+  }
+  /**
+   * Dół kurtki: przód idzie za uniesionym udem, a tył za miednicą, więc sam krój po kościach robi na boku ostry róg.
+   * Materiał rozkłada tę różnicę na cały obwód. Wygładzane jest tylko odejście od miednicy, więc kurtka się przy tym nie kurczy.
+   */
+  drape() {
+    const { M, C, A1, Dl, De } = this, D = C.pos, P = PANELS[0]; for (let r = 3; r < P.n; r++) {
+      const w = P.row + r, s = [0.3, 0.45, 0.6, 0.72, 0.8][r - 3], o0 = w * NU * 3; for (let c = 0; c < NU; c++) { const i = o0 + c * 3, X = D[i], Y = D[i + 1], Z = D[i + 2]; for (let j = 0; j < 3; j++) { const m = M[j] * X + M[3 + j] * Y + M[6 + j] * Z + M[9 + j]; De[c * 3 + j] = m; Dl[c * 3 + j] = A1[i + j] - m; } }
+      for (let q = 0; q < 4; q++) for (let j = 0; j < 3; j++) { const f = Dl[j]; let p = Dl[(NU - 1) * 3 + j]; for (let c = 0; c < NU; c++) { const v = Dl[c * 3 + j], n = c < NU - 1 ? Dl[c * 3 + 3 + j] : f; Dl[c * 3 + j] = v + s * ((p + n) * 0.5 - v) * 0.7; p = v; } }
+      for (let c = 0; c < NU * 3; c++) A1[o0 + c] = De[c] + Dl[c];
     }
   }
   /**
@@ -154,6 +166,7 @@ export class Cloth {
     _v.copy(_h).sub(this.p0).divideScalar(dt); this.p0.copy(_h); this.a.lerp(_a.copy(_v).sub(this.v0).divideScalar(dt).clampLength(0, 90), 0.5); this.v0.copy(_v); this.air.copy(wind).sub(_v);
     // zgięty łokieć albo kolano potrzebuje dłuższej drogi po zewnętrznej stronie: długość nici nigdy nie jest krótsza niż ciało pod nią
     for (let j = 0; j < nc; j++) { const a = ca[j], b = cb[j], l = cl[j], dx = A1[b] - A1[a], dy = A1[b + 1] - A1[a + 1], dz = A1[b + 2] - A1[a + 2], d2 = dx * dx + dy * dy + dz * dz; ce[j] = d2 > l * l ? Math.sqrt(d2) : l; }
+    const hoop = this.hoop; hoop.fill(0); for (const [j, r] of this.ring) hoop[r] += ce[j];
     // normalne prawdziwej, odkształconej powierzchni: na nie działa powietrze
     for (const p of PANELS) for (let r = 1; r < p.n; r++) for (let c = 0; c < NU; c++) { const w = p.row + r, i = (w * NU + c) * 3, a = (w * NU + ((c + 1) % NU)) * 3, b = (w * NU + ((c + NU - 1) % NU)) * 3, d = r < p.n - 1 ? i + NU * 3 : i, u = i - NU * 3, ax = x[a] - x[b], ay = x[a + 1] - x[b + 1], az = x[a + 2] - x[b + 2], bx = x[d] - x[u], by = x[d + 1] - x[u + 1], bz = x[d + 2] - x[u + 2]; let X = ay * bz - az * by, Y = az * bx - ax * bz, V = ax * by - ay * bx; const s = X * nrm[i] + Y * nrm[i + 1] + V * nrm[i + 2] < 0 ? -1 : 1, l = s / (Math.sqrt(X * X + Y * Y + V * V) || 1); X *= l; Y *= l; V *= l; X = X * 0.6 + nrm[i] * 0.4; Y = Y * 0.6 + nrm[i + 1] * 0.4; V = V * 0.6 + nrm[i + 2] * 0.4; const m = 1 / (Math.sqrt(X * X + Y * Y + V * V) || 1); nw[i] = X * m; nw[i + 1] = Y * m; nw[i + 2] = V * m; }
     const n = clamp(Math.round((dt + this.acc) / Z.h), 1, 5); this.acc = clamp(dt + this.acc - n * Z.h, -Z.h, Z.h); const h = Math.min(dt / n, 1 / 45), hh = h * h, dp = Math.exp(-TUNEC.dp * h); this.hits = 0; const Q = this.Q, hi = 1 / h, di = 1 / dt; Q.set(A0);
@@ -172,7 +185,12 @@ export class Cloth {
       }
       for (let i = 0; i < N * 3; i++) Q[i] = A0[i] + (A1[i] - A0[i]) * al; for (const p of PANELS) for (let i = p.row * NU * 3, e = i + NU * 3; i < e; i++) x[i] = Q[i]; // szew idzie z ciałem
       for (let q2 = 0; q2 < Z.it; q2++) {
-        for (let j = 0; j < nc; j++) { const a = ca[j], b = cb[j], dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], d2 = dx * dx + dy * dy + dz * dz, L = ce[j], lo2 = cm[j]; let g; if (d2 > L * L && ck[j]) { const d = Math.sqrt(d2); g = ((d - L) / d) * ck[j]; } else if (lo2 && d2 < lo2 * lo2) { const d = Math.sqrt(d2) + 1e-9; g = ((d - lo2) / d) * 0.12; } else continue; const w = wa[j], ga = g * w, gb = g * (1 - w); x[a] += dx * ga; x[a + 1] += dy * ga; x[a + 2] += dz * ga; x[b] -= dx * gb; x[b + 1] -= dy * gb; x[b + 2] -= dz * gb; }
+        for (let w = 0; w < nc; w++) { const j = q2 & 1 ? nc - 1 - w : w, a = ca[j], b = cb[j], dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], d2 = dx * dx + dy * dy + dz * dz, L = ce[j], lo2 = cm[j]; let g; if (d2 > L * L && ck[j]) { const d = Math.sqrt(d2); g = ((d - L) / d) * ck[j]; } else if (lo2 && d2 < lo2 * lo2) { const d = Math.sqrt(d2) + 1e-9; g = ((d - lo2) / d) * 0.12; } else continue; const wj = wa[j], ga = g * wj, gb = g * (1 - wj); x[a] += dx * ga; x[a + 1] += dy * ga; x[a + 2] += dz * ga; x[b] -= dx * gb; x[b + 1] -= dy * gb; x[b + 2] -= dz * gb; }
+        // obwód: nić dookoła nie rozciąga się jako całość, więc napór powietrza nie nadmuchuje nogawki ani kurtki
+        for (let r = 0; r < NR; r++) {
+          if (!out[r * NU]) continue; const o0 = r * NU * 3, o1 = o0 + NU * 3; let l = 0, cx = 0, cy = 0, cz = 0; for (let i = o0, p = o1 - 3; i < o1; p = i, i += 3) { const a = x[i], b = x[i + 1], c = x[i + 2], da = a - x[p], db = b - x[p + 1], dc = c - x[p + 2]; l += Math.sqrt(da * da + db * db + dc * dc); cx += a; cy += b; cz += c; }
+          const L = this.hoop[r]; if (l <= L) continue; const g = 1 - L / l; cx /= NU; cy /= NU; cz /= NU; for (let i = o0; i < o1; i += 3) { x[i] += (cx - x[i]) * g; x[i + 1] += (cy - x[i + 1]) * g; x[i + 2] += (cz - x[i + 2]) * g; }
+        }
         // ciało pod spodem nie wpuszcza materiału do środka i hamuje go tarciem
         const last = q2 === Z.it - 1; for (let k = 0; k < N; k++) { const m = out[k]; if (!m) continue; const i = k * 3, a = Q[i], b = Q[i + 1], c = Q[i + 2]; let dx = x[i] - a, dy = x[i + 1] - b, dz = x[i + 2] - c; const nx = nrm[i], ny = nrm[i + 1], nz = nrm[i + 2], dn = dx * nx + dy * ny + dz * nz, lo2 = -inn[k]; let t = false; if (dn < lo2) { const e = lo2 - dn; dx += nx * e; dy += ny * e; dz += nz * e; t = true; } const l2 = dx * dx + dy * dy + dz * dz; if (l2 > m * m) { const e = m / Math.sqrt(l2); dx *= e; dy *= e; dz *= e; t = true; } if (!t) continue; x[i] = a + dx; x[i + 1] = b + dy; x[i + 2] = c + dz; if (last) { const f = 0.3, ux = (A1[i] - A0[i]) / n, uy = (A1[i + 1] - A0[i + 1]) / n, uz = (A1[i + 2] - A0[i + 2]) / n; px[i] += (x[i] - ux - px[i]) * f; px[i + 1] += (x[i + 1] - uy - px[i + 1]) * f; px[i + 2] += (x[i + 2] - uz - px[i + 2]) * f; } }
       }
@@ -195,7 +213,7 @@ export class Cloth {
   }
   /** Przesunięcia w układzie modelu i fałdy ze zgniecenia materiału wzdłuż kończyny. */
   write() {
-    const e = m1.elements, d = this.data, { x, A1, rest } = this; for (let P = 0; P < 5; P++) { const p = PANELS[P]; for (let r = 0; r < p.n; r++) for (let c = 0; c < NU; c++) {
+    const e = m1.elements, d = this.data, { x, Aw: A1, rest } = this; for (let P = 0; P < 5; P++) { const p = PANELS[P]; for (let r = 0; r < p.n; r++) for (let c = 0; c < NU; c++) {
       const k = (p.row + r) * NU + c, i = k * 3, dx = x[i] - A1[i], dy = x[i + 1] - A1[i + 1], dz = x[i + 2] - A1[i + 2]; let f = 0; if (r) { const j = i - NU * 3, a = x[j] - x[i], b = x[j + 1] - x[i + 1], q = x[j + 2] - x[i + 2]; f = 1 - Math.sqrt(a * a + b * b + q * q) / rest[k]; } if (r < p.n - 1) { const j = i + NU * 3, a = x[j] - x[i], b = x[j + 1] - x[i + 1], q = x[j + 2] - x[i + 2]; f = Math.max(f, 1 - Math.sqrt(a * a + b * b + q * q) / rest[k + NU]); }
       const g = (this.fold[k] += (smooth(0.05, 0.55, f) - this.fold[k]) * 0.35), t = k * 4; d[t] = half(e[0] * dx + e[1] * dy + e[2] * dz); d[t + 1] = half(e[4] * dx + e[5] * dy + e[6] * dz); d[t + 2] = half(e[8] * dx + e[9] * dy + e[10] * dz); d[t + 3] = half(g);
     } } this.tex.needsUpdate = true;
@@ -226,6 +244,9 @@ export class Cords {
       if (c.hem !== undefined) { const i = c.hem * 3; x[0] = K.x[i]; x[1] = K.x[i + 1]; x[2] = K.x[i + 2]; } else { x[0] = lerp(c.a0.x, c.a1.x, al); x[1] = lerp(c.a0.y, c.a1.y, al); x[2] = lerp(c.a0.z, c.a1.z, al); }
       for (let q = 0; q < 4; q++) for (let i = 1; i < n; i++) { const a = i * 3 - 3, b = i * 3, dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9, g = (d - seg) / d, w = i > 1 ? 0.5 : 0; x[a] += dx * g * w; x[a + 1] += dy * g * w; x[a + 2] += dz * g * w; x[b] -= dx * g * (1 - w); x[b + 1] -= dy * g * (1 - w); x[b + 2] -= dz * g * (1 - w); }
       for (let i = 1; i < n; i++) K.trunk(x, px, i * 3, c.pad ?? 0.03);
+      if (c.hem !== undefined) { // przedmiot wiszący na kurtce leży na jej powierzchni, a nie w środku
+        const q = K.x, m = K.nw, a = c.hem * 3, e = c.hem + NU < (PANELS[0].row + PANELS[0].n) * NU ? a + NU * 3 : a; for (let i = 1; i < n; i++) { const v = i * 3, t = e === a ? 0 : sat((i * seg) / (Math.hypot(q[e] - q[a], q[e + 1] - q[a + 1], q[e + 2] - q[a + 2]) || 1)), X = lerp(m[a], m[e], t), Y = lerp(m[a + 1], m[e + 1], t), Z = lerp(m[a + 2], m[e + 2], t), d = (x[v] - lerp(q[a], q[e], t)) * X + (x[v + 1] - lerp(q[a + 1], q[e + 1], t)) * Y + (x[v + 2] - lerp(q[a + 2], q[e + 2], t)) * Z - 0.012; if (d >= 0 || d < -0.2) continue; x[v] -= X * d; x[v + 1] -= Y * d; x[v + 2] -= Z * d; px[v] -= X * d * 0.8; px[v + 1] -= Y * d * 0.8; px[v + 2] -= Z * d * 0.8; }
+      }
     }
   }
   anchor(c, K) { const M = K.M, b = c.bone * 12, p = c.at; c.a1.set(M[b] * p[0] + M[b + 3] * p[1] + M[b + 6] * p[2] + M[b + 9], M[b + 1] * p[0] + M[b + 4] * p[1] + M[b + 7] * p[2] + M[b + 10], M[b + 2] * p[0] + M[b + 5] * p[1] + M[b + 8] * p[2] + M[b + 11]); if (c.hem !== undefined) { const i = c.hem * 3; c.a1.set(K.x[i], K.x[i + 1], K.x[i + 2]); } const o = c.out; _v.set(M[b] * o.x + M[b + 3] * o.y + M[b + 6] * o.z, M[b + 1] * o.x + M[b + 4] * o.y + M[b + 7] * o.z, M[b + 2] * o.x + M[b + 5] * o.y + M[b + 8] * o.z).normalize(); c.side.copy(_v); }

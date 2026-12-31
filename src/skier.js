@@ -18,7 +18,7 @@ let PARTS = null, INV = null, ENV = null;
 function parts() {
   if (PARTS) return PARTS; const g = assets.glb.skier, J = g.parser.json; PARTS = new Map(); g.scene.updateMatrixWorld(true);
   g.scene.traverse((o) => { if (!o.isMesh) return; const a = g.parser.associations.get(o), d = J.meshes[a.meshes]; PARTS.set(d.name, { geo: o.geometry, region: d.extras.region }); if (!INV) INV = o.skeleton.boneInverses.map((m) => m.clone()); });
-  for (const l of ['', '@1']) { flare(l); wear(l); hinge(l); } return PARTS;
+  for (const l of ['', '@1']) { flare(l); pit(l); wear(l); hinge(l); } return PARTS;
 }
 /** Plecak i szelki leżą na kurtce: przejmują jej wagi kości, więc idą za plecami, a nie za jedną kością. */
 function wear(l) {
@@ -31,6 +31,22 @@ function wear(l) {
       const q = [...W].map((w, k) => [w, k]).sort((u, v) => v[0] - u[0]).slice(0, 4), s = q.reduce((u, v) => u + v[0], 0); if (!s) { si[i * 4] = 2; sw[i * 4] = 255; continue; } let left = 255; for (let c = 3; c >= 0; c--) { const w = c ? Math.round((q[c][0] / s) * 255) : left; si[i * 4 + c] = q[c][1]; sw[i * 4 + c] = w; left -= w; }
     }
     PARTS.set(n + l, { ...part, si, sw, near });
+  }
+}
+/**
+ * Tułów kurtki: boki pod pachą należą do tułowia, a wagi kości zmieniają się łagodnie wzdłuż obwodu.
+ * Bez tego łokieć i udo ciągnęłyby pojedyncze wierzchołki i robiły ostre rogi.
+ */
+function pit(l) {
+  const a = PARTS.get('jacket' + l).geo.attributes, p = a.position, si = a.skinIndex, sw = a.skinWeight, S = [0.179, 1.399, 0.031], E = [0.315, 1.113, 0], W = [0.401, 0.896, -0.083], L = [], q = new Float64Array(19);
+  const far = (x, y, z, A, B) => { const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], t = clamp(((x - A[0]) * u[0] + (y - A[1]) * u[1] + (z - A[2]) * u[2]) / (u[0] ** 2 + u[1] ** 2 + u[2] ** 2), 0, 1); return Math.hypot(x - A[0] - u[0] * t, y - A[1] - u[1] * t, z - A[2] - u[2] * t); };
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), X = Math.abs(x), d = Math.min(far(X, y, z, S, E), far(X, y, z, E, W)); if (y > 1.3 || d < 0.085) continue; const k = smooth(1.26, 1.12, y) * smooth(0.082, 0.125, d), w = new Float64Array(19);
+    for (let j = 0; j < 4; j++) { const b = si.getComponent(i, j); w[b] += sw.getComponent(i, j) * (b >= 5 && b <= 8 ? 1 - k : 1); } L.push({ i, x, y, z, w, g: smooth(1.24, 1.12, y) * smooth(0.085, 0.11, d) });
+  }
+  for (const v of L) {
+    if (v.g <= 0) continue; q.fill(0); let n = 0; for (const u of L) { const d2 = (u.x - v.x) ** 2 + (u.z - v.z) ** 2 + (u.y - v.y) ** 2 * 1.5; if (d2 > 0.02) continue; const e = Math.exp(-d2 / 0.0042); n += e; for (let b = 0; b < 19; b++) q[b] += u.w[b] * e; }
+    const w = [...q].map((e, b) => [lerp(v.w[b], e / n, v.g), b]).sort((c, e) => e[0] - c[0]).slice(0, 4), s = w.reduce((c, e) => c + e[0], 0); let left = 255; for (let j = 3; j >= 0; j--) { const e = j ? Math.round((w[j][0] / s) * 255) : left; left -= e; si.setComponent(v.i, j, w[j][1]); sw.setComponent(v.i, j, e / 255); }
   }
 }
 /** Luźniejszy, freestyle'owy krój nogawek: dół jest dłuższy i szerszy, więc nogawka zakrywa but i ma z czego falować. */
@@ -67,7 +83,7 @@ function merge(list, cloth) {
 
 // ---------------------------------------------------------------- MATERIAŁ
 function skierMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1) });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1), side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // podwinięty materiał ma też spód: podszewkę
   const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() }, ...clothUniforms() });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -104,6 +120,7 @@ function skierMaterial() {
         else if (R == 24) { float ax = abs(p.x); base = mix(uP, uJ, edge(p.y - 0.93 + ax * 0.5)); base = mix(base, uA, max(band(fract(p.y * 2.6 + ax * 1.9) - 0.5, 0.11), line(p.x, 0.003) * step(p.z, 0.0))); if (p.y > 1.45) base = uPal[2]; }
         else if (R == 8) { float z = p.z; float a = max(band(z - 0.42 + (abs(p.x) - 0.177) * 1.4, 0.07), max(band(z + 0.40, 0.03), band(z + 0.50, 0.03))); base = mix(base, uPal[9], max(a, step(z, -0.66))); }
         else if (R == 14 && uPal[15].r + uPal[15].g + uPal[15].b > 0.0) { base = mix(base, uPal[15], band(abs(p.x) - 0.058, 0.007) * step(1.70, p.y)); }
+        if (!gl_FrontFacing && R < 2) base = base * 0.3 + 0.018;
         diffuseColor.rgb = base * mix(1.0, gAO, 0.8);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRM.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gRM.y;')
       .replace('#include <normal_fragment_maps>', `
@@ -140,9 +157,9 @@ export class Skier {
   }
   /** Luźne elementy stroju: ściągacze kurtki, końcówki pasków plecaka i karnet przy kieszeni. */
   cords(su, c) {
-    const dark = col('#14171e'), L = []; for (const s of [-1, 1]) L.push({ at: [s * 0.2, 0.835, 0], bone: 0, hem: hemAt(s * 0.19), out: [s, 0, -0.2], len: 0.115, w: [0.011, 0.011, 0.011, 0.011, 0.022], c, drag: 0.4 });
+    const dark = col('#14171e'), L = []; for (const s of [-1, 1]) L.push({ at: [s * 0.2, 0.835, 0], bone: 0, hem: hemAt(s * 0.19), out: [s, 0, -0.2], len: 0.075, w: [0.006, 0.006, 0.006, 0.006, 0.013], c: dark, drag: 0.3 });
     if (su.pack) for (const s of [-1, 1]) L.push({ at: [s * 0.137, 1.13, 0.2], bone: 2, out: [s, 0, 0.1], len: 0.21, w: [0.02, 0.02, 0.02, 0.02, 0.02, 0.02], c, drag: 0.5, pad: 0.02 });
-    L.push({ at: [-0.19, 0.89, -0.08], bone: 0, hem: hemAt(-0.19) - 16, out: [-1, 0, -0.35], len: 0.125, w: [0.008, 0.008, 0.052, 0.052, 0.052], c: dark, c2: col('#f4f6fa'), drag: 0.3 }); return new Cords(L, INV);
+    L.push({ at: [-0.19, 0.89, -0.08], bone: 0, hem: hemAt(-0.19) - 16, out: [-1, 0, -0.35], len: 0.125, w: [0.008, 0.008, 0.052, 0.052, 0.052], c: dark, c2: col('#f2b632'), drag: 0.3 }); return new Cords(L, INV);
   }
   /** Ubranie goni ciało: krok symulacji tkaniny po ustawieniu kości. `dist`: odległość kamery, `floor`: śnieg pod leżącym narciarzem. */
   drape(dt) {
