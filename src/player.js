@@ -49,7 +49,7 @@ export class Player {
   // ---------------------------------------------------------------- PO KAŻDYM KROKU SYMULACJI
   after(h, inp) {
     const R = this.rider, B = R.B; if (this.crashed) { this.crashT += h; const sp = B.cv.length(), act = Math.hypot(inp.lx || 0, inp.ly || 0) > 0.5 || inp.crouch; if ((this.crashT > 0.9 && sp < 5 && act) || (this.crashT > 1.5 && sp < 1.6) || this.crashT > 3.4) this.recover(); return; }
-    if (R.rise) { if (R.rise.t > 2.4) this.recover(true); return; }
+    if (R.rise) { if (R.rise.t > 3.2) this.recover(true); return; }
     this.bumpT = Math.max(0, (this.bumpT || 0) - h); if (Math.max(R.ski[0].load, R.ski[1].load) > 2600 && [11, 12].some((k) => this.world.rampAt(B.p[k].x, B.p[k].z) + this.world.rampAt(B.p[k].x, B.p[k].z - 0.8) > 0.12)) this.bumpT = 0.7; // zahaczenie o bok skoczni
     if (R.limp) return this.crash(this.reason());
     if (R.event === 'off') this.takeoff(); else if (R.event === 'on') this.touch();

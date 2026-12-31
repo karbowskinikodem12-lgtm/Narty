@@ -53,11 +53,14 @@ Wychylenie gałki zadaje tempo obrotu, a przysiad jeszcze go przyspiesza. Gdy ko
 ## Fizyka
 
 - **Ciało:** 13 brył z masą i bezwładnością (tułów, głowa, ręce, nogi, buty z nartami) połączonych stawami z ograniczeniami w silniku [Rapier](https://rapier.rs). Mięśnie to momenty sił w stawach, więc postać ugina się, traci równowagę i upada zależnie od sytuacji.
-- **Narty:** każda osobno liczy docisk, ugięcie, zagłębienie w śniegu, krawędź i poślizg w wielu punktach na długości. Z tego wynikają carving, ześlizg, pług i jazda na jednej narcie.
+- **Narty:** każda osobno liczy docisk, ugięcie, zagłębienie w śniegu, krawędź i poślizg w wielu punktach na długości. Z tego wynikają carving, ześlizg, pług i jazda na jednej narcie. Im głębiej narta wchodzi w śnieg, tym mocniej on ją wypycha.
+- **Połączenie noga, but, narta:** kostki, kolana i biodra mają anatomiczne granice ruchu, a narty zderzają się ze sobą i z ciałem, więc nie obracają się same i nie wchodzą w nogi. Nic nie jest przestawiane na siłę.
+- **Upadek i wstawanie:** po upadku mięśnie wiotczeją, a potem ciało samo się zbiera, prostuje i obraca narty na śnieg, też siłami.
 - **Zmiana krawędzi:** nogi miękną i uginają się pod ciałem, więc narty przechodzą na drugą stronę, nie odrywając się od śniegu.
 - **Lot i lądowanie:** mięśnie rozpędzają i hamują obrót z ograniczoną siłą, a bez asysty działa samo zachowanie momentu pędu. Lądowanie ocenia położenie ciała, kierunek nart i siłę uderzenia.
 - **Asysta równowagi:** ograniczone siły pomagają ustać i domknąć obrót. Można ją wyłączyć, wtedy jazda jest dużo trudniejsza.
-- **Ubranie:** kurtka i spodnie to siatka cząstek z bezwładnością, grawitacją i wiatrem. Osobno kołyszą się pompon i włosy.
+- **Ubranie:** tułów, rękawy i nogawki to tkanina z 672 cząstek (Verlet) połączonych więzami rozciągania, ścinania i zginania. Działają na nią pęd powietrza, bezwładność i grawitacja, a zderza się z ciałem, udami, butami i śniegiem. Ściągacze, paski plecaka i karnet to osobne sznurki, kołyszą się też pompon i włosy.
+- **Szczegółowość ubrań:** im dalej kamera, tym rzadziej liczona jest tkanina, a powyżej 48 m wcale. Inni narciarze mają ją tylko z bliska.
 - **Krok:** stały, niezależny od liczby klatek, z interpolacją obrazu.
 
 ## Co jest w grze
@@ -82,7 +85,7 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 | `src/phys/snow.js` | kontakt nart i ciała ze śniegiem |
 | `src/phys/rider.js` | sterowanie ciałem: równowaga, skręt, wybicie, lot |
 | `src/player.js` | rozpoznawanie trików, ocena lądowania, upadki |
-| `src/cloth.js` | fizyka ubrania, włosów i pompona |
+| `src/cloth.js` | tkanina ubrań, paski, włosy i pompon |
 | `src/input.js` | dwie gałki, klawiatura, mysz, pad |
 | `src/skier.js` | model narciarza nałożony na ciało z fizyki |
 | `src/terrain.js`, `src/world.js` | trasy, teren, śnieg, góry, układ kurortu |
