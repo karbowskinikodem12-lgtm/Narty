@@ -48,6 +48,9 @@ test('upadek pod skocznią: bok skoczni zatrzymuje ciało, a nie wyrzuca go w po
     assert.ok(M.fallen > 20 && top < 1.7, `skocznia ${r.d.toFixed(0)} m: ciało uniosło się ${top.toFixed(1)} m nad stok`); assert.ok(M.jump < 15, M.say); assert.deepEqual(M.moved, [false]);
   }
 });
+test('upadek na stojąco: ciało naprawdę się kładzie, a nie zawisa zgięte nad nartami', () => {
+  for (const how of ['front', 'back', 'side', 'hit']) for (const v of [4, 12, 20]) { let t0 = null, lie = null; ride(slope(14), { v, T: 4, setup: (P) => { P.place(0, 0, 0, v); trip(how, 0.8)(P); }, each: (t, P) => { if (!P.crashed) return; t0 ??= t; if (P.rider.hit.trunk > 50) { lie = t - t0; return false; } } }); assert.ok(lie !== null && lie < 1.2, `${how}, ${v} m/s: tułów na śniegu po ${lie?.toFixed(2)} s`); }
+});
 test('upadek: narty stykają się ze sobą, ale w siebie nie wchodzą', () => {
   for (const [stick, hold] of [[{ ry: -1 }, 0.75], [{ rx: 1 }, 0.25], [{ ry: -1 }, 9]]) { let deep = 0; ride(big, { v: 18, T: 7, assist: false, input: fly(stick, hold), each: (t, P) => { const { w, b } = P.rider.B; for (let i = 0; i < b[11].numColliders(); i++) for (let j = 0; j < b[12].numColliders(); j++) w.contactPair(b[11].collider(i), b[12].collider(j), (m) => { for (let k = 0; k < m.numContacts(); k++) deep = Math.max(deep, -m.contactDist(k) * 100); }); } }); assert.ok(deep < 1, `narta w narcie ${deep.toFixed(2)} cm`); }
 });

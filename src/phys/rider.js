@@ -18,7 +18,7 @@ function limb(q1, q2, A, C, la, lb, pole, mid) {
 }
 
 /** Wzmocnienia sterowania dobrane w symulacji (test/lab.mjs). */
-export const TUNE = { crA: 0.15, crB: 0.45, crY: 0.6, crZ: 0.05, pvR: 1.8, pv0: 4, pv1: 9, pvT: 0.8, pvK: 0.8, pvE: 0.8, pvA: 0.15, pvB: 0.45, rR: 0.8, rP: 8, rU: 3, flX: 480, flF: 0.25, yT: 420, yA: -0.02, yB: 0.02, yN: 0.16, gpv: 0.1, fbP: 140, fbY: 70, fbR: 150, flP: 260, flY: 150, flT: 0.75, sh: 0.62, shT: 0.55, snap: 0.35, legY: 0.22, thYs: 0.3, near: 0.5, popV: 3, popV0: 0.3, popG: 45, popA: 45, popD: 5, pS: 26, pSm: 700, pF: 22, pFm: 400, pN: 32, pNm: 700, pY: 30, pYm: 180, pP: 22, pA: 0, plO: 0.6, kN: 1, cn0: 2, cn1: 7, rpT: 0, abV: 25, abM: 25, abS: 0.5, abA: 0.35, grF: 0.85, grS: 0.4, airL: 0.61, tkL: 0.58, tkP: 0.86, pcB: 600, pcK: 1700, pcD: 400, wP: 6.6, wY: 9, kP: 9, kY: 12, cP: 190, cY: 90, cA: 350, axU: 30, axD: 9, xW: 1, xK: 0.1, xKp: 1, xKy: 0, xKr: 1, xN: 0.3, xF: 0.7, hxK: 0.66, hxC: 0.05, yFF: 0.6, L0: 0.75, Lv: 0.03, Ls: 0.04, Lc: 0.44, pit0: 0.5, pit1: 0.98, pel0: 0.16, xR0: 0.5, xR1: 2, xD: 0.15, xA: 0.3, xH: 0.1, psS: 0.8, psR: 0.06, yK: 160, yM: 130, stY: 0.12, inR: 45, noT: 0.1, sl0: 0.1, sl1: 0.3, slA: 0.7, slT: 0.06, plW: 0.36, pl0: 0.18, pl1: 0.38, plM: 0.1, hkV: 1, skE: 1, skL: 0.25, skH: 0.6, skA: 0.75, sp0: 0.15, spK: 5, addF: 0, addD: 100, addM: 500, gLo: 1, gHi: 4, gR: 0.04, gPop: 15, trK: 5, psA: 0.05, resc: 1, psM: 1.2, legA: 140, aimK: 9, hipFF: false, legP: 1.003, legD: 35.517, assist: 1000, fast: 75.532, fastD: 13.724, edgeP: 36.516, edgeD: 7, edgeC: 3, hipK: 0.207, hipD: -0.039, stHi: 0.12, stLo: 0.55, legW: 8.155, legZ: 1.756, rise: 1.2, riseT: 0.8, nMin: -0.3, accMax: 24, rateMax: 5, w0: 9, share: 1.283, shareD: 0.283, boost: 7, up: 0.335, aMax: 1.4, footK: 1.238, edgeF: 0.234, pelR: 0.75, chR: 0.595, copP: 3, copD: 0.661, thP: 0.22, thY: 0.043, thK: 12.569, thG: 23.966, popT: 0.153, LP: 85, LY: 46, raw: 0.9, resc0: 0.25, vA0: 0.8, vA1: 4.2, aK: 1, ckP: 40, ckY: 20, ckR: 45, lxR: 250, crv: 1.4, tp0: 0.2, tp1: 0.05, tp2: 0.42, plY: 0.6, plE: 0.5, plL: 1, plR: 0.8, plA: 3, plK: 0.8, plG: 0.15, plS: 1, plP: 1, plT: 6, plC: 100 };
+export const TUNE = { tuT: 0.5, tuL: 0.47, tuX: 0.3, tuH: 0.16, tuS: 0.26, tuR: 0.42, tuC: 0.95, tuF: 0.15, tuB: 0.05, crA: 0.15, crB: 0.45, crY: 0.6, crZ: 0.05, pvR: 1.8, pv0: 4, pv1: 9, pvT: 0.8, pvK: 0.8, pvE: 0.8, pvA: 0.15, pvB: 0.45, rR: 0.8, rP: 8, rU: 3, flX: 480, flF: 0.25, yT: 420, yA: -0.02, yB: 0.02, yN: 0.16, gpv: 0.1, fbP: 140, fbY: 70, fbR: 150, flP: 260, flY: 150, flT: 0.75, sh: 0.62, shT: 0.55, snap: 0.35, legY: 0.22, thYs: 0.3, near: 0.5, popV: 3, popV0: 0.3, popG: 45, popA: 45, popD: 5, pS: 26, pSm: 700, pF: 22, pFm: 400, pN: 32, pNm: 700, pY: 30, pYm: 180, pP: 22, pA: 0, plO: 0.6, kN: 1, cn0: 2, cn1: 7, rpT: 0, abV: 25, abM: 25, abS: 0.5, abA: 0.35, grF: 0.85, grS: 0.4, airL: 0.61, tkL: 0.58, tkP: 0.86, pcB: 600, pcK: 1700, pcD: 400, wP: 6.6, wY: 9, kP: 9, kY: 12, cP: 190, cY: 90, cA: 350, axU: 30, axD: 9, xW: 1, xK: 0.1, xKp: 1, xKy: 0, xKr: 1, xN: 0.3, xF: 0.7, hxK: 0.66, hxC: 0.05, yFF: 0.6, L0: 0.75, Lv: 0.03, Ls: 0.04, Lc: 0.44, pit0: 0.5, pit1: 0.98, pel0: 0.16, xR0: 0.5, xR1: 2, xD: 0.15, xA: 0.3, xH: 0.1, psS: 0.8, psR: 0.06, yK: 160, yM: 130, stY: 0.12, inR: 45, noT: 0.1, sl0: 0.1, sl1: 0.3, slA: 0.7, slT: 0.06, plW: 0.36, pl0: 0.18, pl1: 0.38, plM: 0.1, hkV: 1, skE: 1, skL: 0.25, skH: 0.6, skA: 0.75, sp0: 0.15, spK: 5, addF: 0, addD: 100, addM: 500, gLo: 1, gHi: 4, gR: 0.04, gPop: 15, trK: 5, psA: 0.05, resc: 1, psM: 1.2, legA: 140, aimK: 9, hipFF: false, legP: 1.003, legD: 35.517, assist: 1000, fast: 75.532, fastD: 13.724, edgeP: 36.516, edgeD: 7, edgeC: 3, hipK: 0.207, hipD: -0.039, stHi: 0.12, stLo: 0.55, legW: 8.155, legZ: 1.756, rise: 1.2, riseT: 0.8, nMin: -0.3, accMax: 24, rateMax: 5, w0: 9, share: 1.283, shareD: 0.283, boost: 7, up: 0.335, aMax: 1.4, footK: 1.238, edgeF: 0.234, pelR: 0.75, chR: 0.595, copP: 3, copD: 0.661, thP: 0.22, thY: 0.043, thK: 12.569, thG: 23.966, popT: 0.153, LP: 85, LY: 46, raw: 0.9, resc0: 0.25, vA0: 0.8, vA1: 4.2, aK: 1, ckP: 40, ckY: 20, ckR: 45, lxR: 250, crv: 1.4, tp0: 0.2, tp1: 0.05, tp2: 0.42, plY: 0.6, plE: 0.5, plL: 1, plR: 0.8, plA: 3, plK: 0.8, plG: 0.15, plS: 1, plP: 1, plT: 6, plC: 100 };
 
 // pozy chwytów prawą ręką, w których dłoń rzeczywiście dosięga narty (lewa to odbicie lustrzane)
 export const GRIP = {
@@ -32,7 +32,7 @@ export class Rider {
     this.tp = Array.from({ length: NP }, V); this.tq = Array.from({ length: NP }, Q); this.tcom = V(); this.n = V(); this.f = V(); this.s = V(); this.t = V(); this.sup = V(); this.Fs = V(); this.g = {}; this.g0 = {}; this.cq = Q(); this.Tq = Q(); this.legF = [400, 400]; this.air3 = { u: V(), f: V(), s: V(), w: V(), want: V(), q: Q(), I: 12, left: 0, goal: V(), set: false }; this.reset();
   }
   reset() {
-    Object.assign(this, { snap: 0, shift: 0, piv: 0, rise: null, slide: 0, low: 0, cross: 0, abs: 0, aero: 0, plant: [0, 0], bob: 0, actT: 0, holdP: 0, holdY: 0, cent: 0, phi: 0, phiV: 0, phiR: 0, phiRV: 0, th: 0, thV: 0, edgeC: 0, dir: 1, air: false, airT: 0, gndT: 0, noT: 0, load: 0, sp: 0, crouch: 0, H: 0.64, offZ: 0, tw: 0, tp0: 0.75, tr: 0, lx: 0, lxV: 0, ly: 0, rx: 0, ry: 0, plow: 0, hock: 0, hockS: 1, yawT: 0, reach: [0, 0], lift: [0, 0], push: 0, pushP: 0, limp: false, wob: 0, spread: 0, tuckA: 0, steerY: 0, hkOn: false, plI: 0, plU: 0, psiV: 0, aLat: 0, ext: 0, popT: 9, legV: 0, bal: 0, err: 0, heldT: 0, want: [0, 0], cop: 0, hh: 0.85, aM: 0, psiC: 0, rollT: 0, hipS: 0.8, hc: 0.8, Y: 0.8, Yv: 0, vn: 0, share: 0.5, kmin: 1, legF: [430, 430], yLeg: 0.8, hipT: 0.8, reachY: 0.9, crossA: 0, open: 0, lost: null, lostT: 0, did: { p: 0, y: 0 }, thr: 0, copT: 0, rollC: 0, footZ: 0, ppC: 0.05, gk: null });
+    Object.assign(this, { snap: 0, shift: 0, piv: 0, rise: null, tum: null, slide: 0, low: 0, cross: 0, abs: 0, aero: 0, plant: [0, 0], bob: 0, actT: 0, holdP: 0, holdY: 0, cent: 0, phi: 0, phiV: 0, phiR: 0, phiRV: 0, th: 0, thV: 0, edgeC: 0, dir: 1, air: false, airT: 0, gndT: 0, noT: 0, load: 0, sp: 0, crouch: 0, H: 0.64, offZ: 0, tw: 0, tp0: 0.75, tr: 0, lx: 0, lxV: 0, ly: 0, rx: 0, ry: 0, plow: 0, hock: 0, hockS: 1, yawT: 0, reach: [0, 0], lift: [0, 0], push: 0, pushP: 0, limp: false, wob: 0, spread: 0, tuckA: 0, steerY: 0, hkOn: false, plI: 0, plU: 0, psiV: 0, aLat: 0, ext: 0, popT: 9, legV: 0, bal: 0, err: 0, heldT: 0, want: [0, 0], cop: 0, hh: 0.85, aM: 0, psiC: 0, rollT: 0, hipS: 0.8, hc: 0.8, Y: 0.8, Yv: 0, vn: 0, share: 0.5, kmin: 1, legF: [430, 430], yLeg: 0.8, hipT: 0.8, reachY: 0.9, crossA: 0, open: 0, lost: null, lostT: 0, did: { p: 0, y: 0 }, thr: 0, copT: 0, rollC: 0, footZ: 0, ppC: 0.05, gk: null });
     this.n.set(0, 1, 0); this.f.set(0, 0, -1); this.Fs.set(0, 1, 0); for (const s of this.ski) s.reset(); this.B.setTone(1);
   }
   /** Stawia narciarza na śniegu w pozycji zjazdowej. */
@@ -113,7 +113,7 @@ export class Rider {
   }
   step(inp) {
     const B = this.B, [A, D] = this.ski, W = this.world; this.sense(inp);
-    if (this.rise) this.rising(); else if (!this.limp) { if (this.air) this.airPose(); else this.groundPose(inp); this.drive(); }
+    if (this.rise) this.rising(); else if (this.tum) this.tumble(); else if (!this.limp) { if (this.air) this.airPose(); else this.groundPose(inp); this.drive(); }
     this.absorb(); this.pair(); this.grips();
     const K = this.k, g0 = K.grip; K.grip *= 1 - (1 - TUNE.gpv) * this.piv; /* odciążone narty dają się obrócić na progu */ const la = A.apply(B, W, K, this.sp), lb = D.apply(B, W, K, this.sp); K.grip = g0; this.piv = 0; this.load = la + lb; bodyContact(B, W, this.hit); this.drag(); B.obstacles(W.near(B.p[0].x, B.p[0].z)); B.step();
   }
@@ -314,7 +314,7 @@ export class Rider {
     this.lostT = why ? this.lostT + DT : Math.max(0, this.lostT - DT * 0.5); if (why && this.lostT > (why === 'trunk' ? 0.02 : 0.07)) { this.lost = why; this.fall(); }
   }
   /** Początek podnoszenia się: mięśnie stopniowo wracają do pracy, a ciało wstaje siłami, bez przestawiania brył. */
-  getUp(yaw) { this.B.release(0); this.B.release(1); for (const J of this.B.all) { J.pq = J.wv = null; J.pa = undefined; J.w = J.ball ? [0, 0, 0] : 0; } this.rise = { t: 0, ok: 0, yaw, k: 0, free: 0 }; this.offZ = 0; }
+  getUp(yaw) { this.tum = null; this.B.release(0); this.B.release(1); for (const J of this.B.all) { J.pq = J.wv = null; J.pa = undefined; J.w = J.ball ? [0, 0, 0] : 0; } this.rise = { t: 0, ok: 0, yaw, k: 0, free: 0 }; this.offZ = 0; }
   /**
    * Wstawanie w symulacji. Nogi i tułów układają się mięśniami w pozycję stojącą, podparcie rękami unosi biodra i prostuje sylwetkę,
    * a narty obracają się płasko na śnieg. Zderzenia, granice stawów i śnieg działają przy tym cały czas.
@@ -328,8 +328,20 @@ export class Rider {
     for (const [i, I, w, m] of [[0, 3.5, 11, 260], [1, 5, 11, 320], [11, 0.63, 16, 110], [12, 0.63, 16, 110]]) { _q.copy(fq).multiply(this.tq[i]).multiply(_qr.copy(B.q[i]).invert()); const c = _q.w < 0 ? -2 : 2; _v.set(_q.x * c, _q.y * c, _q.z * c); bad = Math.max(bad, _v.length()); _v.multiplyScalar(I * w * w).addScaledVector(B.o[i], -1.9 * I * w).clampLength(0, m * k); B.torque(i, _v); }
     if (U.t > 0.5 && bad < 0.45 && Math.abs(want + up) < 0.16) U.free = Math.min(1, U.free + DT * 4); /* ciało stoi: ręce puszczają, a ciężar przejmują nogi */ U.ok = U.free > 0.5 && (this.load > 250 || U.free === 1) ? U.ok + DT : 0; if (U.ok > 0.05) { const { lx, ly } = this; this.reset(); this.lx = lx; this.ly = ly; const h = this.world.ground(B.com.x, B.com.z, this.g0); this.n.set(h.nx, h.ny, h.nz); this.f.set(-Math.sin(U.yaw), 0, -Math.cos(U.yaw)).addScaledVector(this.n, 0); this.f.addScaledVector(this.n, -this.f.dot(this.n)).normalize(); this.s.crossVectors(this.f, this.n); this.t.copy(this.f); this.rise = null; }
   }
-  /** Bezwład po upadku: mięśnie tylko lekko hamują stawy. */
-  fall() { this.limp = true; this.B.release(0); this.B.release(1); this.B.setTone(0.05, 0.05); }
+  /** Upadek: ciało, które jeszcze stoi, najpierw się kładzie (`tumble`), a potem mięśnie tylko lekko hamują stawy. */
+  fall() {
+    this.limp = true; this.B.release(0); this.B.release(1); const k = TUNE, side = Math.abs(this.phi) > 0.04 ? -Math.sign(this.phi) : Math.abs(this.lx) > 0.1 ? Math.sign(this.lx) : this.th * this.vs < 0 ? -1 : 1;
+    this.tum = this.air || !this.standing() ? null : { t: 0, s: side, h: this.hipT, f: this.lost === 'front' ? k.tuF : this.lost === 'back' ? -k.tuB : 0 }; this.B.setTone(this.tum ? k.tuT : 0.05, this.tum ? k.tuL : 0.05);
+  }
+  standing() { return _v.set(0, 1, 0).applyQuaternion(this.B.q[0]).dot(this.n) > 0.4; }
+  /**
+   * Narciarz, który traci równowagę na stojąco, nie zawisa zgięty nad nartami: kolana się uginają, a biodra uciekają w bok poza narty, więc ciężar ciała je przewraca.
+   * Pracują tylko mięśnie, bez żadnej siły z zewnątrz. Gdy tułów dotknie śniegu albo ciało już się przewraca, mięśnie puszczają.
+   */
+  tumble() {
+    const T = this.tum, k = TUNE, a = smooth(0, k.tuS, (T.t += DT)); if (T.t > 1.6 || this.air || this.hit.trunk > 60 || !this.standing()) { this.tum = null; this.B.setTone(0.05, 0.05); return; }
+    this.stance({ hx: T.s * k.tuX * a, y: lerp(T.h, k.tuH, a), leg: 0.8, w: 0.19, fore: T.f * a, edge: [0, 0], yaw: [0, 0], knee: 0.1, pel: [0.35, 0, -T.s * k.tuR * a], chest: [0.8, -T.s * 0.3 * a, -T.s * k.tuC * a], head: [-0.1, 0, 0], hand: [[0.42 + (T.s < 0 ? 0.2 : 0) * a, 0.1, -0.4], [0.42 + (T.s > 0 ? 0.2 : 0) * a, 0.1, -0.4]] }); this.drive();
+  }
 }
 const I4 = Q(); const W0 = (w, p, g) => w.ground(p.x, p.z, g); const performanceT = (r) => (r.clock = (r.clock || 0) + DT);
 /** Prognoza lądowania: czas do kontaktu i normalna zbocza w tym miejscu. */

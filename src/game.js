@@ -104,12 +104,12 @@ export class Game {
       if (this.state === 'menu') { if (this.menuView === 'shop') { P.present(dt); } else { g = dt * this.ts; this.ts = damp(this.ts, this.demo.step(g), 7, dt); P.update(g, this.demo.input()); } this.crowd.update(g, 0, -P.pos.z, cam.position, this.spray, false); }
       else { this.ts = damp(this.ts, this.slowmo(dt) ? 0.4 : 1, 9, dt); if (this.ts > 0.985) this.ts = 1; g = dt * this.ts; this.ride(g, inp); }
       if (this.env.dynamic && this.state === 'ride') { const w = this.env.autoWeather(dt); if (w) this.ui.toast('Zmiana pogody', w); }
-      this.world.update(g, P.pos, this.spray); this.effects(g); if (this.field) { _a.subVectors(cam.position, P.pos).setY(0); const l = _a.length() || 1; this.field.update(P.pos.x, P.pos.z, _a.x / l * Math.min(1, l / 5), _a.z / l * Math.min(1, l / 5), cam); } this.env.update(g, P.pos, cam); this.spray.u.uUp.value.set(P.g?.nx || 0, P.g?.ny || 1, P.g?.nz || 0); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
+      this.world.update(g, P.pos, this.spray); this.effects(g); if (this.field) { _a.subVectors(cam.position, P.pos).setY(0); const l = _a.length() || 1; this.field.update(P.pos.x, P.pos.z, _a.x / l * Math.min(1, l / 5), _a.z / l * Math.min(1, l / 5)); } this.env.update(g, P.pos, cam); this.spray.u.uUp.value.set(P.g?.nx || 0, P.g?.ny || 1, P.g?.nz || 0); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
     }
     this.input.look = inp.cam;
     this.moveCamera(this.state === 'paused' ? 0 : dt); this.view.hurt = damp(this.view.hurt, 0, 5, dt); this.view.exposure = lerp(0.86, 1.2, this.env.night);
     const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, g: P.g, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, Math.abs(-P.pos.z - this.trail.len)) });
-    this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
+    this.field?.cull(cam); this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
   }
 
   /** Zwolnione tempo: duże triki w locie, najwyżej sekunda na skok, nigdy w wyścigu i slalomie. */

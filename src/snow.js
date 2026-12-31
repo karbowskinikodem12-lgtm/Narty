@@ -183,7 +183,7 @@ export class SnowField {
     return true;
   }
   /** Przesuwa okno i siatkę za narciarzem i nanosi zebrane odciski. `back`: kierunek kamery, tam widać więcej śladów. */
-  update(x, z, bx, bz, cam) {
+  update(x, z, bx, bz) {
     if (!this.mesh) return; const W = FIELD.W, N = this.res, e = W / N, cx = Math.round((x + bx * 3) / e), cz = Math.round((z + bz * 3) / e), H = N / 2, R = this.wipe.A[0]; let k = 0;
     const strip = (a, b, ax) => { /* kolumny (albo wiersze) teksli od a do b */ for (let i = a; i < b; ) { const u = ((i % N) + N) % N, len = Math.min(b - i, N - u); if (ax) R.setXYZW(k++, u / N, 0, (u + len) / N, 1); else R.setXYZW(k++, 0, u / N, 1, (u + len) / N); i += len; } };
     if (!this.c || Math.abs(cx - this.c[0]) >= N || Math.abs(cz - this.c[1]) >= N) R.setXYZW(k++, 0, 0, 1, 1); else { const [ox, oz] = this.c; if (cx > ox) strip(ox + H, cx + H, true); else if (cx < ox) strip(cx - H, ox - H, true); if (cz > oz) strip(oz + H, cz + H, false); else if (cz < oz) strip(cz - H, oz - H, false); }
@@ -192,13 +192,17 @@ export class SnowField {
       this.wipe.g.instanceCount = k; this.wipe.m.visible = k > 0; R.needsUpdate = k > 0; this.stamp.g.instanceCount = this.n; this.stamp.m.visible = this.n > 0; for (const a of this.stamp.A) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = this.n > 0; }
       const r = this.r, old = r.getRenderTarget(), ac = r.autoClear, sh = r.shadowMap.autoUpdate; r.autoClear = false; r.shadowMap.autoUpdate = false; r.setRenderTarget(this.rt); r.render(this.st, this.cam); r.setRenderTarget(old); r.autoClear = ac; r.shadowMap.autoUpdate = sh; this.n = 0;
     }
-    this.at.set(x + bx * 1.8, 0, z + bz * 1.8); this.cells(cx * e, cz * e, cam);
+    this.at.set(x + bx * 1.8, 0, z + bz * 1.8); this.cells(cx * e, cz * e);
   }
   /** Komórki terenu zastąpione gęstą siatką; w zwykłej siatce są w tym czasie wyłączone. */
-  cells(x, z, cam) {
+  cells(x, z) {
     const T = this.T, { nc, nr, off, cr, ds } = T, d = -z, span = (R, px, pd) => { const r0 = clamp(Math.floor((pd - R - T.course.d0) / ds), 0, nr - 2), r1 = clamp(Math.floor((pd + R - T.course.d0) / ds), 0, nr - 2), o = px - cr[(r0 + r1) >> 1]; let c0 = 0, c1 = nc - 2; while (c0 < nc - 2 && off[c0 + 1] < o - R) c0++; while (c1 > c0 && off[c1] > o + R) c1--; return [r0, r1, c0, c1]; };
     const [A, B] = this.lod, a = span(this.R + 1, x, d), b = span(this.R1, this.at.x, -this.at.z); while ((a[1] - a[0] + 1) * (a[3] - a[2] + 1) > A.max) a[3]--; while ((b[1] - b[0] + 1) * (b[3] - b[2] + 1) > B.max) b[3]--; const key = a + '|' + b; if (key !== this.key) { this.key = key; B.u.uBox.value.set(b[2], b[0], b[3] + 1, b[1] + 1); T.hide(...a); }
-    // rysujemy tylko komórki, które widzi kamera
+    this.box = [a, b];
+  }
+  /** Rysujemy tylko komórki, które widzi kamera; wołane po jej ustawieniu, tuż przed rysowaniem, żeby przy zmianie ujęcia nie było dziury w śniegu. */
+  cull(cam) {
+    if (!this.mesh || !this.box) return; const T = this.T, { nc, cr, off, ds } = T, [A, B] = this.lod, [a, b] = this.box; cam.updateMatrixWorld();
     A.n = B.n = 0; const inB = (r, c) => r >= b[0] && r <= b[1] && c >= b[2] && c <= b[3], F = this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), S = this.sp;
     for (let r = a[0]; r <= a[1]; r++) for (let c = a[2]; c <= a[3]; c++) { S.center.set((cr[r] + cr[r + 1] + off[c] + off[c + 1]) / 2, T.h[r * nc + c], -T.d(r) - ds / 2); S.radius = 3.6; if (!F.intersectsSphere(S)) continue; const l = inB(r, c) ? B : A, k = l.n++; l.cell.setXYZW(k, cr[r], cr[r + 1], off[c], off[c + 1]); l.row.setXYZ(k, c, r, -T.d(r)); }
     for (const l of this.lod) { for (const t of [l.cell, l.row]) { t.clearUpdateRanges(); t.addUpdateRange(0, l.n * t.itemSize); t.needsUpdate = l.n > 0; } l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; }
