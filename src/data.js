@@ -225,7 +225,7 @@ export const DAILIES = [
 /** Chwyty i figury. O rodzaju chwytu decyduje, w którym miejscu narty zacisnęła się dłoń; `how` mówi, jak tam sięgnąć. */
 export const GRABS = {
   mute: { name: 'Mute Grab', how: 'ręka i nogi w stronę drugiej narty', pts: 110 }, indy: { name: 'Indy Grab', how: 'prawa ręka, nogi w środku', pts: 130 }, safety: { name: 'Safety Grab', how: 'lewa ręka, nogi w środku', pts: 120 }, japan: { name: 'Japan Grab', how: 'jak Mute, ale nogi po skosie do siebie', pts: 170 },
-  nose: { name: 'Nose Grab', how: 'ręka, nogi od siebie', pts: 150 }, tail: { name: 'Tail Grab', how: 'ręka, nogi do siebie', pts: 150 }, cross: { name: 'Crossed Skis', how: 'bez rąk, nogi mocno w prawo', pts: 140 }, spread: { name: 'Spread Eagle', how: 'bez rąk, nogi mocno w lewo', pts: 90 },
+  nose: { name: 'Nose Grab', how: 'ręka, nogi od siebie', pts: 150 }, tail: { name: 'Tail Grab', how: 'ręka, nogi do siebie', pts: 150 }, cross: { name: 'Crossed Skis', how: 'obie ręce naraz, nogi w bok', pts: 140 }, spread: { name: 'Spread Eagle', how: 'obie ręce naraz, nogi w środku', pts: 90 },
 };
 /** Punkty bazowe za obroty: indeks to liczba połówek obrotu (180°). */
 export const SPIN_PTS = [0, 100, 300, 500, 780, 1120, 1550, 2050, 2700, 3400, 4200];

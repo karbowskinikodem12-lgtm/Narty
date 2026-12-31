@@ -40,7 +40,7 @@ Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga 
 
 | Ruch | Na śniegu | W powietrzu |
 |---|---|---|
-| nogi w bok | skręt z pochylenia i docisku krawędzi | wybiera miejsce chwytu, bez rąk Spread Eagle i Crossed Skis |
+| nogi w bok | skręt z pochylenia i docisku krawędzi | skręca narty względem tułowia, a z ręką wybiera miejsce chwytu |
 | nogi do siebie | pług, a razem z wychyleniem w bok hamowanie w poprzek | chwyt Tail |
 | nogi od siebie | odpychanie kijkami, a przy większej prędkości pozycja zjazdowa | chwyt Nose |
 | tułów w tył lub w przód | odciążenie dziobów lub piętek | Backflip lub Frontflip |

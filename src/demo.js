@@ -5,7 +5,7 @@ import { idle } from './input.js';
 import { stunt } from './dev.js';
 
 // [salta w tył(+)/przód(−), obroty w pół-obrotach, wejście gałek i rąk w locie]
-const TRICKS = [[1, 0, null], [0, 2, { grabR: 1, ly: -1 }], [0, 0, { grabL: 1, lx: 1 }], [0, 3, null], [-1, 0, null], [0, 2, { grabR: 1 }], [0, 0, { lx: -1 }], [2, 0, null]];
+const TRICKS = [[1, 0, null], [0, 2, { grabR: 1, ly: -1 }], [0, 0, { grabL: 1, lx: 1 }], [0, 3, null], [-1, 0, null], [0, 2, { grabR: 1 }], [0, 0, { grabL: 1, grabR: 1 }], [2, 0, null]];
 const SHOTS = ['orbit', 'valley', 'side', 'orbit', 'low'];
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 

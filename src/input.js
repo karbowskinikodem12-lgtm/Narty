@@ -74,7 +74,10 @@ export class Input {
     // zabezpieczenie: brak palców na ekranie = nic nie jest wciśnięte
     const none = (e) => { if (!e.touches.length) this.drop(); }; addEventListener('touchend', none); addEventListener('touchcancel', none);
     zone.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-    for (const a in this.el) this.el[a].addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!this.enabled) return; this.usedTouch = true; this.btn[a] = e.pointerId; this.el[a].classList.add('on'); });
+    // jeden kciuk wystarcza na obie ręce: środek między przyciskami wciska L i P, a przesunięcie palca zmienia rękę
+    const pads = $('#pads'), hold = (e) => { const r = pads.getBoundingClientRect(), x = (e.clientX - r.left) / (r.width || 1); for (const a of ['handL', 'handR']) { const p = a === 'handL' ? x < 0.6 : x > 0.4; if (p && this.btn[a] === null) { this.btn[a] = e.pointerId; this.el[a].classList.add('on'); } else if (!p && this.btn[a] === e.pointerId) { this.btn[a] = null; this.el[a].classList.remove('on'); } } };
+    pads.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!this.enabled) return; this.usedTouch = true; hold(e); });
+    addEventListener('pointermove', (e) => { if (this.btn.handL === e.pointerId || this.btn.handR === e.pointerId) hold(e); }, { passive: true });
     root.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
