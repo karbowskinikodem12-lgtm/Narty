@@ -8,7 +8,7 @@ const BASE = -0.047; // ślizg narty poniżej początku układu buta
 // [z (− przód), połowa szerokości, podgięcie dziobu/piętki, sztywność zginania N/m]
 const ST = [[-0.88, 0.05, 0.03, 5200], [-0.64, 0.052, 0, 12000], [-0.38, 0.045, 0, 40000], [-0.12, 0.042, 0, 1e6], [0.14, 0.042, 0, 1e6], [0.4, 0.045, 0, 36000], [0.64, 0.051, 0.002, 11000]], NS = ST.length;
 /** Zerwanie krawędzi: im szybciej jedzie narta, tym większy poślizg boczny wytrzymuje rowek w śniegu. */
-export const SNOW = { v0: 1.2, v1: 3.8, a0: 0.13, a1: 0.32, kin: 0.66, r0: 2.4, r1: 0.08, r2: 0.028, hd: 0.035, hc: 1, nc: 9000, dg: 0.35, dg0: 300, dg1: 1100, dg2: 0.7, dg3: 0.95 };
+export const SNOW = { v0: 1.2, v1: 3.8, a0: 0.13, a1: 0.32, kin: 0.66, r0: 2.4, r1: 0.08, r2: 0.028, hd: 0.035, hc: 1, nc: 9000, dg: 0.35, dg0: 300, dg1: 1100, dg2: 0.7, dg3: 0.95, icP: 0.42, icK: 0.5, icS: 0.35, icG: 0.45, ruP: 0.1, ruG: 0.45 };
 export const TIP = ST[0][0], TAIL = ST[NS - 1][0];
 const V = () => new THREE.Vector3(), X = V(), Y = V(), Z = V(), c = V(), r = V(), v = V(), n = V(), t = V(), l = V(), F = V(), T = V(), f = V(), f0 = V(), _t = V();
 
@@ -31,19 +31,19 @@ export class Ski {
       // bok boksu albo poręczy to ścianka: narta, która w nią wjedzie, jest odpychana w bok i dalej jedzie po śniegu obok
       if (bx && gap > 0.13) { r.copy(c).sub(p); v.crossVectors(W, r).add(V0); _t.set(Math.cos(bx.yaw), 0, -Math.sin(bx.yaw)).multiplyScalar(g.v < 0 ? -1 : 1); const N = clamp(16000 * (bx.W / 2 - Math.abs(g.v)) - 160 * v.dot(_t), 0, 1500); f.copy(_t).multiplyScalar(N); F.add(f); T.add(_t.crossVectors(r, f)); side = true; gap -= g.add * g.ny; bx = null; }
       if (s === 3) this.alt = clamp(-gap, -0.1, 3); if (gap < -0.12) { this.slipS[s] = 0; this.bend[s] *= 0.93; continue; } if (g.h - c.y > 0.42 && Y.y > 0.3) wall = Math.max(wall, g.h - c.y);
-      r.copy(c).sub(p); v.crossVectors(W, r).add(V0); const vn = v.dot(n), tilt = X.dot(n), hard = bx ? 1 : 1 - 0.82 * sat((Math.abs(g.o) - g.w) / 3), pow = 1 - hard; if (bx) box = bx;
+      r.copy(c).sub(p); v.crossVectors(W, r).add(V0); const vn = v.dot(n), tilt = X.dot(n), ic = g.ic || 0, ru = g.ru || 0, hard = bx ? 1 : 1 - 0.82 * (g.pw || 0), pow = 1 - hard; if (bx) box = bx;
       // śnieg (twardość) i narta (zginanie) pracują szeregowo; puch unosi mocniej przy większej prędkości
-      const ks = (hard > 0.98 ? 9500 : lerp(150, 9500, hard * hard)) * (1 + pow * Math.min(3, sp * sp / 160)), ke = (ks * kb) / (ks + kb), cd = (hard > 0.5 ? 95 : 60) * (ke / ks) * (ke / ks); let N = 0, roll = 0;
+      const ks = (hard > 0.98 ? 9500 : lerp(60, 9500, hard * hard * hard)) * (1 + pow * Math.min(3, sp * sp / 160)), ke = (ks * kb) / (ks + kb), cd = (hard > 0.5 ? 95 : 60) * (ke / ks) * (ke / ks); let N = 0, roll = 0;
       for (const e of [-1, 1]) { const d = Math.min(0.3, gap - e * hw * tilt); if (d <= 0) continue; const u = Math.min(d / SNOW.hd, 5) * hard, w = Math.max(0, ke * d * (1 + u) - cd * vn * sat(d * 60) * (1 + SNOW.hc * u * 0.5)); N += w; roll += w * e * hw; }
       if (N <= 0) { this.slipS[s] = 0; this.bend[s] *= 0.93; continue; } N = Math.min(N, SNOW.nc); const bend = clamp((N / kb), 0, 0.16); this.bend[s] += (bend - this.bend[s]) * 0.25; sink = Math.max(sink, gap * pow);
       // styczna wygiętej narty: przód i tył skręcają do środka łuku
       const edge = Math.min(1, Math.abs(tilt)), psi = clamp((tilt / R) * -z, -0.35, 0.35); f0.copy(Z).negate().addScaledVector(n, Z.dot(n)).normalize(); _t.crossVectors(n, f0); t.copy(f0).multiplyScalar(Math.cos(psi)).addScaledVector(_t, Math.sin(psi)); l.crossVectors(t, n);
       const vl = v.dot(t), vs = v.dot(l), al = Math.abs(vl), as = Math.abs(vs);
       // przyczepność boczna: płaska narta się ześlizguje, postawiona na krawędzi trzyma, a zerwana hamuje
-      const box1 = bx, bite = smooth(0.02, 0.3, edge), peak = box1 ? 0.05 : (lerp(0.16, 2.8, bite) * k.grip * (1 - 0.35 * pow) + 0.35 * pow), kin = box1 ? 0.05 : lerp(0.12, SNOW.kin, smooth(0.02, 0.5, edge)) + 0.3 * pow + SNOW.dg * smooth(SNOW.dg0, SNOW.dg1, N) * smooth(2, 6, as) * smooth(SNOW.dg2, SNOW.dg3, as / Math.hypot(as, al)) /* narta wbita bokiem przy twardym lądowaniu orze śnieg i hamuje stopy */, mu = lerp(peak, kin, Math.max(smooth(SNOW.v0, SNOW.v1, as), smooth(SNOW.a0, SNOW.a1, as / (al + 0.8))));
+      const box1 = bx, bite = smooth(0.02, 0.3, edge), peak = box1 ? 0.05 : (lerp(0.16, 2.8, bite) * k.grip * (1 - 0.35 * pow) * (1 - SNOW.icP * ic) * (1 - SNOW.ruP * ru) + 0.35 * pow), kin = box1 ? 0.05 : lerp(0.12, SNOW.kin, smooth(0.02, 0.5, edge)) * (1 - SNOW.icK * ic) + 0.3 * pow + SNOW.dg * smooth(SNOW.dg0, SNOW.dg1, N) * smooth(2, 6, as) * smooth(SNOW.dg2, SNOW.dg3, as / Math.hypot(as, al)) /* narta wbita bokiem przy twardym lądowaniu orze śnieg i hamuje stopy */, sl0 = 1 - SNOW.icS * ic, mu = lerp(peak, kin, Math.max(smooth(SNOW.v0 * sl0, SNOW.v1 * sl0, as), smooth(SNOW.a0 * sl0, SNOW.a1 * sl0, as / (al + 0.8))));
       const gr = 1 + 0.28 * clamp((z / 0.6) * clamp(vl, -1, 1), -1, 1); let y = this.slipS[s]; y += (vs - (al * y) / 0.9) * DT; let S = -gr * (9000 * y + 70 * vs); const lim = mu * N * gr; if (Math.abs(S) > lim) { S = Math.sign(S) * lim; y = clamp(-(S / gr + 70 * vs) / 9000, -0.05, 0.05); } this.slipS[s] = y;
       // poślizg wzdłuż narty: tarcie ślizgu i opór rozgarnianego puchu
-      const D = -(Math.min(1, al * 6) * Math.sign(vl) * (box1 ? 0.045 : k.glide) * N + pow * (3.2 + 18 * Math.max(0, gap)) * vl * 0.42);
+      const D = -(Math.min(1, al * 6) * Math.sign(vl) * (box1 ? 0.045 : k.glide * (1 - SNOW.icG * ic) * (1 + SNOW.ruG * ru)) * N + pow * (2.6 + 12 * Math.max(0, gap)) * vl * 0.42);
       f.copy(n).multiplyScalar(N).addScaledVector(l, S).addScaledVector(t, D); F.add(f); T.add(_t.crossVectors(r, f)).addScaledVector(Z, 0); T.addScaledVector(_t.crossVectors(X, n), roll);
       load += N; latF += S; cop += N * -z; sv += vs * N; sl += vl * N; e0 += tilt * N; this.n.addScaledVector(n, N);
     }
@@ -60,8 +60,8 @@ const SKIN = [[0, 0.15, [0, 0, 0.02]], [1, 0.16, [-0.09, 0.12, 0]], [1, 0.16, [0
 /** Kontakt ciała ze śniegiem; zwraca siłę uderzenia tułowia i głowy. */
 export function bodyContact(B, world, hit) {
   hit.trunk = hit.limb = 0; for (const [i, R, a] of SKIN) {
-    r.set(a[0], a[1], a[2]).applyQuaternion(B.q[i]); c.copy(B.p[i]).add(r); const g = world.ground(c.x, c.z, g0), d = (g.h - c.y) * g.ny + R; if (d <= 0) continue; n.set(g.nx, g.ny, g.nz); v.crossVectors(B.o[i], r).add(B.v[i]); const vn = v.dot(n), big = i < 3, soft = 1 - 0.6 * sat((Math.abs(g.o) - g.w) / 3);
-    const N = clamp((big ? 26000 : 7000) * soft * Math.min(d, 0.25) - (big ? 520 : 60) * vn, 0, big ? 9000 : 1500); v.addScaledVector(n, -vn); const sp = v.length(), fr = Math.min((0.6 + 0.45 * (1 - soft)) * N, sp * (big ? 900 : 90)); F.copy(n).multiplyScalar(N); if (sp > 1e-3) F.addScaledVector(v, -fr / sp); B.force(i, F, c); if (big) hit.trunk += N; else hit.limb += N;
+    r.set(a[0], a[1], a[2]).applyQuaternion(B.q[i]); c.copy(B.p[i]).add(r); const g = world.ground(c.x, c.z, g0), d = (g.h - c.y) * g.ny + R; if (d <= 0) continue; n.set(g.nx, g.ny, g.nz); v.crossVectors(B.o[i], r).add(B.v[i]); const vn = v.dot(n), big = i < 3, soft = 1 - 0.6 * (g.pw || 0);
+    const N = clamp((big ? 26000 : 7000) * soft * Math.min(d, 0.25) - (big ? 520 : 60) * vn, 0, big ? 9000 : 1500); v.addScaledVector(n, -vn); const sp = v.length(), fr = Math.min((0.6 + 0.45 * (1 - soft)) * (1 - 0.55 * (g.ic || 0)) * N, sp * (big ? 900 : 90)); F.copy(n).multiplyScalar(N); if (sp > 1e-3) F.addScaledVector(v, -fr / sp); B.force(i, F, c); if (big) hit.trunk += N; else hit.limb += N;
   }
   return hit;
 }

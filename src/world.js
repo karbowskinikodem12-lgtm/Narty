@@ -4,6 +4,7 @@ import { Course, Terrain, snowMaterial, buildBackdrop, shared } from './terrain.
 import { rockGeometries, rockMaterial } from './flora.js';
 import * as P from './props.js';
 import { PARK_ZONES } from './data.js';
+import { layoutSnow } from './snowmap.js';
 import { rng, Noise, T as M4, lerp, clamp, smooth, disposeTree, freeze, sat } from './util.js';
 
 const COUNTS = { low: 1500, medium: 2600, high: 4200, ultra: 6500 };
@@ -62,7 +63,7 @@ export class World {
     if (def.training) for (let i = 0; i < 16; i++) { const d = 530 + i * 13, e = i % 2 ? 1 : -1; rock(course.x(d) + e * (course.half(d) - r.range(0.5, 4)), -d, r.range(0.8, 1.7), 0.15); }
     L.forEach((all, k) => { const bins = {}; for (const q3 of all) (bins[Math.floor(-q3.elements[14] / 150)] ||= []).push(q3); for (const list of Object.values(bins)) { const m = new THREE.InstancedMesh(RG[k], rockMaterial(), list.length); list.forEach((q3, i) => m.setMatrixAt(i, q3)); m.castShadow = m.receiveShadow = true; m.userData.shared = true; m.computeBoundingSphere(); this.group.add(m); } });
     // teren
-    this.snow = snowMaterial(); this.group.add(T.buildMeshes(this.snow)); onProgress(0.76, 'Układanie śniegu'); await tick();
+    this.planRamps(); layoutSnow(T, course, def, Object.values(this.rampSets).flat()); this.snow = snowMaterial(); this.group.add(T.buildMeshes(this.snow)); onProgress(0.76, 'Układanie śniegu'); await tick();
     const bd = buildBackdrop(course, T, q); this.group.add(bd.mesh); this.mist = P.buildMist(course, bd.dem); this.group.add(this.mist); onProgress(0.88, 'Wypiętrzanie szczytów'); await tick();
     // oznaczenia
     this.routesDone(T, course, def);
@@ -73,7 +74,7 @@ export class World {
     if (!alp) for (const s of [-1, 1]) this.group.add(P.buildNet(T, course, course.len - 70, course.len + 58, s));
     for (let d = 40; d < course.len - 80; d += 10) { const c = (course.dx(d + 12) - course.dx(d - 12)) / 24; if (Math.abs(c) > 0.0042) { const s = c > 0 ? -1 : 1; this.group.add(P.buildNet(T, course, d - 24, d + 34, s, '#ff7a1a')); d += 80; } }
     const cr = []; const nc = q === 'low' ? 24 : q === 'medium' ? 40 : 64; for (let i = 0; i < nc; i++) { const s = i % 4 < 2 ? 1 : -1, d = course.len + r.range(-34, 46), x = course.x(d) + s * (course.half(d) + r.range(3.4, 7.5)); if (this.huts.some((h) => Math.hypot(h.x - x, h.z + d) < h.r)) continue; cr.push({ x, z: -d, rot: s > 0 ? Math.PI / 2 : -Math.PI / 2 }); } if (alp) for (let i = 0; i < 12; i++) cr.push({ x: r.range(38, 72), z: -(L0 + r.range(8, 22)), rot: r() * 6.28 }); const B = this.lift.boardAt; if (!def.training) this.group.add(P.buildCrowd(T, cr.filter((p) => Math.hypot(p.x - B.x, p.z - B.z - 2) > 8 && !(Math.abs(p.x - B.x) < 5 && p.z > B.z)), def.seed));
-    this.planRamps(); this.modeGroup = null; freeze(this.group, [this.lift.group, this.mist]); onProgress(0.95, 'Ostatnie poprawki'); await tick();
+    this.modeGroup = null; freeze(this.group, [this.lift.group, this.mist]); onProgress(0.95, 'Ostatnie poprawki'); await tick();
     this.group.traverse((o) => { if (!o.isInstancedMesh && !o.isSkinnedMesh) { o.updateMatrix(); } });
   }
 
@@ -135,7 +136,7 @@ export class World {
   ground(x, z, out) {
     this.terrain.sample(x, z, out); out.ramp = null; out.add = this.rampAt(x, z, out); const c = this.course; if (c.routes.length > 1) { const q = c.closest(x, -z); out.o = x - q.x(-z); out.w = q.half(-z); } else out.w = c.half(-z);
     if (out.add > 0) {
-      const r = out.ramp, e = 0.12; out.h += out.add + (r.box ? 0 : Math.min(out.add, 0.015)); const p0 = P.rampProfile(r, Math.max(0, out.u - e), out.v), p1 = P.rampProfile(r, Math.min(r.L, out.u + e), out.v), g = (p1 - p0) / (Math.min(r.L, out.u + e) - Math.max(0, out.u - e)), s = Math.sin(r.yaw), c = Math.cos(r.yaw);
+      const r = out.ramp, e = 0.12; out.pw = out.ic = out.ru = 0; out.h += out.add + (r.box ? 0 : Math.min(out.add, 0.015)); const p0 = P.rampProfile(r, Math.max(0, out.u - e), out.v), p1 = P.rampProfile(r, Math.min(r.L, out.u + e), out.v), g = (p1 - p0) / (Math.min(r.L, out.u + e) - Math.max(0, out.u - e)), s = Math.sin(r.yaw), c = Math.cos(r.yaw);
       // nachylenie skoczni dodane do gradientu terenu
       // bok skoczni i garbu też ma swój spadek: narta zsuwa się po nim, zamiast być wyrzucana w górę
       const q = r.box ? 0 : clamp((P.rampProfile(r, out.u, out.v + 0.06) - P.rampProfile(r, out.u, out.v - 0.06)) / 0.12, -0.25, 0.25), gx = -out.nx / out.ny - s * g + c * q, gz = -out.nz / out.ny - c * g - s * q, L = Math.hypot(gx, 1, gz); out.nx = -gx / L; out.ny = 1 / L; out.nz = -gz / L;

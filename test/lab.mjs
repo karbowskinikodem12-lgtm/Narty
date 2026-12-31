@@ -5,25 +5,26 @@ import { Player } from '../src/player.js';
 import { World } from '../src/world.js';
 import { Course, Terrain } from '../src/terrain.js';
 import { rampProfile, RAMP } from '../src/props.js';
+import { layoutSnow, bumpAt } from '../src/snowmap.js';
 import { trailById } from '../src/data.js';
 
 await initPhysics();
 export const DEG = 180 / Math.PI, FRAME = 1 / 60, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const NONE = [], course = { x: () => 0, yaw: () => 0, len: 1e9, half: () => 100, slope: () => -0.2, closest: () => course, routes: [1] };
+const NONE = [], _b = {}, course = { x: () => 0, yaw: () => 0, len: 1e9, half: () => 100, slope: () => -0.2, closest: () => course, routes: [1] };
 
-/** Równy stok o nachyleniu `deg`; opcje: garby (`bump`, `wave`), pochylenie w bok (`cross`), skocznia (`ramp`, `at`). */
+/** Równy stok o nachyleniu `deg`; opcje: garby (`bump`, `wave`), pochylenie w bok (`cross`), skocznia (`ramp`, `at`), rodzaj śniegu (`pw` puch, `ic` lód, `ru` rozjeżdżony). */
 export function slope(deg, opt = {}) {
   const s = Math.tan(deg / DEG), at = opt.at || 60, r = opt.ramp ? { ...RAMP[opt.ramp], d: at, x: 0, z: -at, yaw: 0, o: 0 } : null;
   return { course, ramp: r, near: () => NONE, rampAt: () => 0, ground(x, z, o) {
     let h = z * s, gx = 0, gz = s; if (opt.bump) { const k = (2 * Math.PI) / opt.wave; h += opt.bump * Math.sin(z * k); gz += opt.bump * k * Math.cos(z * k); } if (opt.cross) { h += x * opt.cross; gx += opt.cross; }
-    o.ramp = null; o.add = 0;
+    if (opt.ru) { bumpAt(x, z, opt.ru, _b); h += _b.b; gx += _b.bx; gz += _b.bz; } o.ramp = null; o.add = 0; o.pw = opt.pw || 0; o.ic = opt.ic || 0; o.ru = opt.ru || 0;
     if (r) { const u = r.z - z; if (u >= 0 && u <= r.L && Math.abs(x) < r.W / 2 + 0.7) { const a = rampProfile(r, u, x); if (a > 0) { const u0 = Math.max(0, u - 0.12), u1 = Math.min(r.L, u + 0.12); Object.assign(o, { ramp: r, u, v: x, add: a }); h += a; gz -= (rampProfile(r, u1, x) - rampProfile(r, u0, x)) / (u1 - u0); if (!r.box) gx += (rampProfile(r, u, x + 0.06) - rampProfile(r, u, x - 0.06)) / 0.12; } } }
     const L = Math.hypot(gx, 1, gz); return Object.assign(o, { h, nx: -gx / L, ny: 1 / L, nz: -gz / L, o: x, w: 200, d: -z });
   } };
 }
 /** Prawdziwa trasa z gry: ten sam teren i te same skocznie, bez rysowania. */
 export function track(id, mode = 'trick') {
-  const def = trailById(id), w = new World({ add() {} }, {}, 'medium'); w.def = def; w.course = new Course(def); w.terrain = new Terrain(w.course, 'medium'); w.terrain.fillRows(0, 1e9); w.terrain.computeNormals(); w.lift = { lx: def.resort ? 52 : 999 }; w.planRamps(); w.ramps = w.rampSets[mode]; w.rampIdx = new Map();
+  const def = trailById(id), w = new World({ add() {} }, {}, 'medium'); w.def = def; w.course = new Course(def); w.terrain = new Terrain(w.course, 'medium'); w.terrain.fillRows(0, 1e9); w.terrain.computeNormals(); w.lift = { lx: def.resort ? 52 : 999 }; w.planRamps(); layoutSnow(w.terrain, w.course, def, Object.values(w.rampSets).flat()); w.ramps = w.rampSets[mode]; w.rampIdx = new Map();
   for (const r of w.ramps) for (let k = Math.floor((r.d - 4) / 20); k <= Math.floor((r.d + r.L + 4) / 20); k++) (w.rampIdx.get(k) || w.rampIdx.set(k, []).get(k)).push(r); return w;
 }
 /** Model bez grafiki; `see` dostaje w każdej klatce położenia i obroty 13 części ciała, dokładnie takie, jakie rysuje gra. */

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Noise, rng, clamp, sat, lerp, smooth } from './util.js';
 import { assets } from './assets.js';
+import { bumpAt } from './snowmap.js';
 
 /** Uniformy wspólne dla materiałów reagujących na porę dnia i pogodę. */
 export const shared = {
@@ -277,6 +278,7 @@ export class Terrain {
     const N = (A) => A[i] * a + A[i + 1] * b + A[j] * e + A[j + 1] * f;
     const X = N(this.nx), Y = N(this.ny), Z = N(this.nz), L = Math.hypot(X, Y, Z) || 1;
     out.nx = X / L; out.ny = Y / L; out.nz = Z / L; out.o = o; out.d = -z;
+    if (this.pw) { out.pw = N(this.pw); out.ic = N(this.ic); out.ru = N(this.ru); if (out.ru > 0.02) { bumpAt(x, z, out.ru, _bump); out.h += _bump.b; const gx = -out.nx / out.ny + _bump.bx, gz = -out.nz / out.ny + _bump.bz, l = Math.hypot(gx, 1, gz); out.nx = -gx / l; out.ny = 1 / l; out.nz = -gz / l; } } else out.pw = out.ic = out.ru = 0;
     return out;
   }
   height(x, z) { return this.sample(x, z, _tmp).h; }
@@ -315,7 +317,7 @@ export class Terrain {
     return this.group;
   }
 }
-const _tmp = {};
+const _tmp = {}, _bump = {};
 
 // ------------------------------------------------------------------ ODLEGŁE GÓRY
 /** Panorama z prawdziwego modelu terenu Alp, płynnie zszyta z krawędzią stoku. */
