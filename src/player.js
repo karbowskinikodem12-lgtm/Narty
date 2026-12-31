@@ -46,6 +46,7 @@ export class Player {
   // ---------------------------------------------------------------- PO KAŻDYM KROKU SYMULACJI
   after(h, inp) {
     const R = this.rider, B = R.B; if (this.crashed) { this.crashT += h; const sp = B.cv.length(), act = Math.hypot(inp.lx || 0, inp.ly || 0) > 0.5 || inp.crouch; if ((this.crashT > 0.9 && sp < 5 && act) || (this.crashT > 1.5 && sp < 1.6) || this.crashT > 3.4) this.recover(); return; }
+    this.bumpT = Math.max(0, (this.bumpT || 0) - h); if (Math.max(R.ski[0].load, R.ski[1].load) > 2600 && [11, 12].some((k) => this.world.rampAt(B.p[k].x, B.p[k].z) + this.world.rampAt(B.p[k].x, B.p[k].z - 0.8) > 0.12)) this.bumpT = 0.7; // zahaczenie o bok skoczni
     if (R.limp) return this.crash(this.reason());
     if (R.event === 'off') this.takeoff(); else if (R.event === 'on') this.touch();
     if (R.air) this.fly(h); else this.airT = 0; this.air = R.air && this.airT > 0.09;
@@ -127,7 +128,7 @@ export class Player {
       const flip = p ? p.flip : this.flip, tilt = p ? p.tilt : Math.acos(clamp(R.air3.u.y, -1, 1)); if (tilt > 0.5 && Math.abs(flip) > 0.7) { const n = Math.max(1, Math.round(Math.abs(flip) / TAU)); return Math.abs(flip) < n * TAU ? 'Za mało obrotu!' : 'Za dużo obrotu!'; }
       if (p && p.off > 0.6) return 'Narty w poprzek!'; if (tilt > 0.5) return 'Lądowanie na boku!'; if (p && p.vn > 9.5) return 'Za twarde lądowanie!';
     }
-    return LOST[R.lost] || LOST.side;
+    return (this.bumpT > 0 && !this.pend && R.lost !== 'front' && R.lost !== 'back' ? 'Uderzenie w skocznię!' : LOST[R.lost]) || LOST.side;
   }
   crash(why) {
     if (this.crashed) return; const R = this.rider, sp = R.B.cv.length(), air = this.pend?.air || (this.air ? this.airT : 0); if (!R.limp) { R.lost = 'hit'; R.fall(); } if (air) this.cb.air?.(air, 0, 0);
