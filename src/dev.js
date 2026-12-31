@@ -28,8 +28,8 @@ function slalom(P, c, G, d, v, i, skill) {
 }
 /** Lot: trzyma gałkę, dopóki do celu zostaje więcej, niż ciało dokręci samo, a potem puszcza i pozwala się wyrównać do lądowania. */
 export function stunt(R, P, i, f, s, g) {
-  const t = R.land.time, nf = Math.abs(f) * TAU, ns = Math.abs(s) * Math.PI, c = 0.24, go = t > 0.45;
-  if (go && f && Math.abs(P.flip) + Math.abs(P.flipV) * c < nf - 2.2) i.ry = -Math.sign(f); if (go && s && Math.abs(P.spin) + Math.abs(P.spinV) * c < ns - (f ? 0.9 : 1.1)) i.rx = Math.sign(s); if ((i.ry && Math.abs(f) > 1) || (i.rx && Math.abs(s) > 3)) i.crouch = 1; if (g && t > 0.4 && P.airT > 0.15) Object.assign(i, g);
+  const t = R.land.time, nf = Math.abs(f) * TAU, ns = Math.abs(s) * Math.PI; if (P.airT < 0.06) R.apGo = t > 0.35 + 0.6 * Math.abs(f) + 0.17 * Math.abs(s); /* z krótkiego podskoku nie rzuca się salta */ const go = R.apGo && t > 0.3, I = R.air3.I, cf = Math.min(t, (I * Math.abs(P.flipV)) / 280 + 0.05), cs = Math.min(t, (I * Math.abs(P.spinV)) / 140 + 0.05); /* tyle ciało dokręci samo po puszczeniu gałki */
+  if (go && f && Math.abs(P.flip) + Math.abs(P.flipV) * cf < nf - 0.9) i.ry = -Math.sign(f); if (go && s && Math.abs(P.spin) + Math.abs(P.spinV) * cs < ns - 0.6) i.rx = Math.sign(s); if ((i.ry && Math.abs(f) > 1) || (i.rx && Math.abs(s) > 3)) i.crouch = 1; if (g && R.apGo && t > 0.4 && P.airT > 0.15) Object.assign(i, g);
 }
 /** Symuluje cały przejazd bez rysowania i zwraca wynik. */
 export async function simulate(game, cfg, opt = {}) {
