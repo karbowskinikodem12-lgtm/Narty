@@ -18,17 +18,33 @@ let PARTS = null, INV = null, ENV = null;
 function parts() {
   if (PARTS) return PARTS; const g = assets.glb.skier, J = g.parser.json; PARTS = new Map(); g.scene.updateMatrixWorld(true);
   g.scene.traverse((o) => { if (!o.isMesh) return; const a = g.parser.associations.get(o), d = J.meshes[a.meshes]; PARTS.set(d.name, { geo: o.geometry, region: d.extras.region }); if (!INV) INV = o.skeleton.boneInverses.map((m) => m.clone()); });
-  return PARTS;
+  for (const l of ['', '@1']) wear(l); return PARTS;
+}
+/** Plecak i szelki leżą na kurtce: przejmują jej wagi kości, więc idą za plecami, a nie za jedną kością. */
+function wear(l) {
+  const J = PARTS.get('jacket' + l).geo.attributes, jp = J.position, W = new Float64Array(19);
+  for (const n of ['pack.body', 'pack.pocket', 'pack.straps']) {
+    const part = PARTS.get(n + l); if (!part) continue; const strap = n === 'pack.straps', a = part.geo.attributes, p = a.position, m = p.count, si = new Uint8Array(m * 4), sw = new Uint8Array(m * 4), near = strap ? new Int32Array(m) : null;
+    for (let i = 0; i < m; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i); W.fill(0); let best = 1e9;
+      for (let j = 0; j < jp.count; j++) { const Z = jp.getZ(j); if (!strap && Z < 0.05) continue; const dx = jp.getX(j) - x * (strap ? 1 : 0.7), dy = jp.getY(j) - y, dz = strap ? Z - z : 0, d = dx * dx + dy * dy + dz * dz; if (d < best) { best = d; if (near) near[i] = j; } if (d > (strap ? 0.004 : 0.02)) continue; const g = Math.exp(-d / (strap ? 0.0004 : 0.003)); for (let c = 0; c < 4; c++) W[J.skinIndex.getComponent(j, c)] += J.skinWeight.getComponent(j, c) * g; }
+      const q = [...W].map((w, k) => [w, k]).sort((u, v) => v[0] - u[0]).slice(0, 4), s = q.reduce((u, v) => u + v[0], 0); if (!s) { si[i * 4] = 2; sw[i * 4] = 255; continue; } let left = 255; for (let c = 3; c >= 0; c--) { const w = c ? Math.round((q[c][0] / s) * 255) : left; si[i * 4 + c] = q[c][1]; sw[i * 4 + c] = w; left -= w; }
+    }
+    PARTS.set(n + l, { ...part, si, sw, near });
+  }
 }
 /** Skleja wybrane części w jedną siatkę, dzięki czemu cała postać to jedno wywołanie rysowania. */
 function merge(list, cloth) {
   let nv = 0, ni = 0; for (const p of list) { nv += p.geo.attributes.position.count; ni += p.geo.index.count; }
   const A = { position: new Float32Array(nv * 3), normal: new Int8Array(nv * 4), uv: new Uint16Array(nv * 2), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4), rgn: new Float32Array(nv) }, I = new Uint32Array(ni), C = cloth ? new Float32Array(nv * 4) : null; let v = 0, k = 0;
-  for (const { geo, region } of list) {
+  const pack = list.some((p) => p.region === RG.pack); let vj = 0;
+  for (const { geo, region, si, sw, near } of list) {
     const a = geo.attributes, n = a.position.count, N = a.normal; A.position.set(a.position.array, v * 3);
     const src = N.isInterleavedBufferAttribute ? N.data.array : N.array, st = N.isInterleavedBufferAttribute ? N.data.stride : N.itemSize; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A.normal[(v + i) * 4 + c] = src[i * st + c];
-    A.uv.set(a.uv.array, v * 2); A.skinIndex.set(a.skinIndex.array, v * 4); A.skinWeight.set(a.skinWeight.array, v * 4); A.rgn.fill(region, v, v + n);
+    A.uv.set(a.uv.array, v * 2); A.skinIndex.set(si || a.skinIndex.array, v * 4); A.skinWeight.set(sw || a.skinWeight.array, v * 4); A.rgn.fill(region, v, v + n);
     if (cloth && region < 2) clothAttribute(geo, region, C, v);
+    if (cloth && !region) { vj = v; if (pack) for (let i = 0; i < n; i++) if (a.position.getZ(i) > 0.06 && Math.abs(a.position.getX(i)) < 0.16 && a.position.getY(i) > 1.02) C[(v + i) * 4 + 3] *= 0.2; } // plecak dociska kurtkę
+    if (cloth && near) for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) C[(v + i) * 4 + c] = C[(vj + near[i]) * 4 + c];
     const ix = geo.index.array; for (let i = 0; i < ix.length; i++) I[k++] = ix[i] + v; v += n;
   }
   const g = new THREE.BufferGeometry(), B = (n, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(A[n], s, norm)); B('position', 3); B('normal', 4, true); B('uv', 2, true); B('skinIndex', 4); B('skinWeight', 4, true); B('rgn', 1); if (C) g.setAttribute('aCl', new THREE.BufferAttribute(C, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;

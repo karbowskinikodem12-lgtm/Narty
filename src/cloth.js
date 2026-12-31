@@ -10,7 +10,7 @@ const NU = 12, H = 1 / 120, KB = 3; // cząstek w obwodzie, krok symulacji, koś
  * `out` i `inn`: ile centymetrów materiał może odstać od ciała i do niego przylgnąć, `m`: luz szwu.
  */
 const PANELS = [
-  { id: 'torso', t: [1.4, 1.27, 1.15, 1.03, 0.93, 0.84], out: [0, 0.8, 1.8, 3.2, 5, 7], inn: [0, 0.4, 0.8, 1.2, 1.4, 1.2] },
+  { id: 'torso', t: [1.4, 1.27, 1.15, 1.03, 0.93, 0.84], out: [0, 0.8, 1.8, 3.2, 5, 7], inn: [0, 0.4, 0.8, 0.8, 0.4, 0.2] },
   { id: 'armL', arm: -1, t: [0, 0.13, 0.25, 0.35, 0.45, 0.55], out: [0, 1.6, 2.6, 2.8, 2.2, 0.4], inn: [0, 0.7, 1, 1, 0.8, 0.2] },
   { id: 'armR', arm: 1, t: [0, 0.13, 0.25, 0.35, 0.45, 0.55], out: [0, 1.6, 2.6, 2.8, 2.2, 0.4], inn: [0, 0.7, 1, 1, 0.8, 0.2] },
   { id: 'legL', leg: -1, t: [0.88, 0.75, 0.62, 0.5, 0.39, 0.28, 0.18], out: [0, 1.4, 2.6, 3, 3.6, 4.2, 4.6], inn: [0, 0.8, 1.4, 1.2, 1, 0.1, 0] },
@@ -79,10 +79,10 @@ export const CLOTH_GLSL = {
   vpars: `attribute vec4 aCl; varying vec4 vFo; uniform float uCl; uniform sampler2D uClT; uniform vec3 uPom, uHair;`,
   vmain: `vFo = vec4(0.0);
     if (uCl > 0.0) {
-      if (rgn < 1.5) {
+      if (rgn < 1.5 || (rgn > 21.5 && rgn < 22.5 && aCl.w != 0.0)) {
         float w = abs(aCl.w) * uCl; vec4 o = texture2D(uClT, aCl.xy); vec3 up = normalize((skinMatrix * vec4(aCl.w < 0.0 ? vec3(-sign(position.x) * 0.43, 0.9, 0.1) : vec3(0.0, 1.0, 0.0), 0.0)).xyz), n0 = normalize(objectNormal), tu = normalize(cross(n0, up)), tv = cross(tu, n0);
         vec2 du = vec2(${(0.6 / NU).toFixed(5)}, 0.0), dv = vec2(0.0, ${(0.5 / NR).toFixed(5)}); vec3 Ou = (texture2D(uClT, aCl.xy + du).xyz - texture2D(uClT, aCl.xy - du).xyz) * w / (${(TAU * 1.2 / NU).toFixed(5)} * aCl.z), Ov = (texture2D(uClT, aCl.xy - dv).xyz - texture2D(uClT, aCl.xy + dv).xyz) * w / 0.11;
-        transformed += o.xyz * w; if (abs(rgn - 1.0) < 0.5) transformed -= n0 * 0.014 * smoothstep(0.86, 0.92, position.y);
+        transformed += o.xyz * w; if (rgn > 21.5) transformed += n0 * 0.008; if (abs(rgn - 1.0) < 0.5) transformed -= n0 * 0.02 * smoothstep(0.82, 0.88, position.y);
         vec3 nn = normalize(n0 - tu * clamp(dot(n0, Ou), -0.8, 0.8) - tv * clamp(dot(n0, Ov), -0.8, 0.8)); vNormal = normalize(normalMatrix * nn); float an = aCl.x * 6.28319; vFo = vec4(cos(an), sin(an), aCl.y * ${(NR * 0.115).toFixed(4)}, o.a * abs(aCl.w));
       } else if (rgn > 25.5 && rgn < 26.5) transformed += uPom * smoothstep(1.755, 1.815, position.y); else if (rgn > 19.5 && rgn < 20.5) transformed += uHair * pow(smoothstep(1.575, 1.27, position.y), 1.4);
     }`,
