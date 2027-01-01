@@ -51,6 +51,9 @@ function Kit.para(t: string, size: number, o: any?): any local q: any = o or {} 
 function Kit.pic(name: string, w: number, h: number, o: any?): any
 	local q: any = o or {} q.w = w q.h = h local p = Instance.new("ImageLabel") :: any base(p, q) p.ScaleType = Enum.ScaleType.Fit p.ImageColor3 = q.c or C.w local m = Kit.map[name] if m and Kit.sheet then Kit.sheet(p, m) end return p
 end
+--- Wielkie litery razem z polskimi.
+local BIG = { ["ą"] = "Ą", ["ć"] = "Ć", ["ę"] = "Ę", ["ł"] = "Ł", ["ń"] = "Ń", ["ó"] = "Ó", ["ś"] = "Ś", ["ź"] = "Ź", ["ż"] = "Ż" }
+function Kit.upper(s: string): string return (string.gsub(string.upper(s), "[\196\195\197][\128-\191]", BIG)) end
 --- Obrazek przedmiotu ze sklepu.
 function Kit.item(set: any, w: number, h: number, o: any?): any local q: any = o or {} q.w = w q.h = h local p = Instance.new("ImageLabel") base(p, q) p.ScaleType = Enum.ScaleType.Fit if set then set(p) end return p end
 --- Ścięta prawa krawędź: wąska ramka z gradientem przeciętym po przekątnej.

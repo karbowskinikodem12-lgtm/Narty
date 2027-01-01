@@ -21,7 +21,7 @@ function S.chip(U: any): any
 end
 local function header(U: any, t: string, sub: string?, back: boolean?): any
 	local left = box({ row = true, ay = 0.5, gap = 18, h = "f", if back == false then false else box({ name = "back", w = 48, h = 48, bg = C.w, a = 0.01, line = { C.w, 0.25 }, press = function() U:back() end, hot = function(on, p) p.BackgroundTransparency = if on then 0 else 0.99 local q = p:FindFirstChild("i") if q then q.ImageColor3 = if on then C.k else C.w end end, pic("back", 26, 26, { name = "i", pos = { 0.5, 0, 0.5, 0 }, at = { 0.5, 0.5 } }) }),
-		box({ col = true, gap = 2, text(string.upper(t), 52, { f = "i", h = 52 }), if sub and sub ~= "" then text(sub, 18, { c = C.g2 }) else false }) })
+		box({ col = true, gap = 2, text(Kit.upper(t), 52, { f = "i", h = 52 }), if sub and sub ~= "" then text(sub, 18, { c = C.g2 }) else false }) })
 	local p = box({ name = "head", w = "f", h = 112, bg = C.bar, a = 0.99, pad = { 0, 36, 0, 36 }, left }) if U.g.state == "menu" then local c = S.chip(U) c.AnchorPoint = Vector2.new(1, 0.5) c.Position = UDim2.fromScale(1, 0.5) c.Parent = p end return p
 end
 --- Ekran z paskiem tytułu i przewijaną treścią.

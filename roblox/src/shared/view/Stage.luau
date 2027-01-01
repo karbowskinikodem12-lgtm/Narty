@@ -85,7 +85,7 @@ end
 --- Po zmroku zapalają się okna i najbliższe latarnie.
 function Stage.night(W, n: number, pos)
 	local on = n > 0.35 if on ~= W.dark then W.dark = on for _, p in W.lit do if on then p:SetAttribute("mat", p.Material.Name) p.Material = Enum.Material.Neon elseif p:GetAttribute("mat") then p.Material = (Enum.Material :: any)[p:GetAttribute("mat")] end end end
-	local L = W.lampPos local i, d = 1, -pos.z + 12 while i < #L and -L[i].z < d do i += 1 end for k, b in W.bulbs do local l = L[i + k - 2] b[2].Brightness = if l then n * 3.2 else 0 b[2].Enabled = n > 0.02 if l then b[1].CFrame = CF(l.x * K, (l.y + 8.6) * K, l.z * K) end end
+	local L = W.lampPos local i, d = 1, -pos.z + 12 while i < #L and -L[i].z < d do i += 1 end for k, b in W.bulbs do local l = L[i + k - 2] b[2].Brightness = if l then n * 1.5 else 0 b[2].Enabled = n > 0.02 if l then b[1].CFrame = CF(l.x * K, (l.y + 8.6) * K, l.z * K) end end
 end
 function Stage.dispose(W) W.group:Destroy() for _, C in W.forest do C.near:Destroy() C.far:Destroy() end for _, f in W.modes or {} do f:Destroy() end W.group = nil end
 return Stage
