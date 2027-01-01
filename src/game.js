@@ -44,8 +44,8 @@ export class Game {
 
   /** Przełącza między pojedynczymi trasami a otwartym masywem; oba światy korzystają z tego samego lasu, śniegu i narciarza. */
   use(w) { if (this.world === w) return; if (this.world.group) this.world.dispose(); this.world = this.crowd.world = w; if (this.player) this.player.world = w; }
-  async loadTrail(id, progress, at) {
-    this.loadingTrail = true; this.crowd.clear(); this.use(id === 'massif' ? this.massif : this.alps); await this.world.build(trailById(id), progress, at); this.trail = trailById(id); this.env.thin = this.world.open ? 0.42 : 1; this.fogLevel(); this.world.setMode('freeride'); this.modeSet = 'freeride';
+  async loadTrail(id, progress, at, mode = 'race') {
+    const t = trailById(id), M = this.massif; this.loadingTrail = true; this.crowd.clear(); if (t.area) M.want = t.way ? [t, mode] : null; if (t.area && this.world === M && M.ready(t.area)) { M.lay(); await M.moveTo(t.way ? M.trackSpot(M.relief, t) : at, progress); } else { this.use(t.area ? M : this.alps); await this.world.build(t.way ? trailById(t.area) : t, progress, t.way ? null : at); } this.trail = t; this.env.thin = this.world.open ? 0.42 : 1; this.fogLevel(); this.world.setMode('freeride'); this.modeSet = 'freeride';
     this.player ||= new Player(this.world, this.skier, this.callbacks()); this.player.spawn(0, 0); for (const t of this.tracks) t.clear(); this.loadingTrail = false; this.camYaw = 0; await this.warm();
   }
   /** Kompiluje shadery w tle, dla tego samego celu renderowania, w którym będą użyte: bez zacięć w pierwszych klatkach. */
@@ -53,16 +53,21 @@ export class Game {
   /** Poziom, poniżej którego zalega mgła: dno najbliższej doliny. */
   fogLevel() { this.env.valley = this.world.course.y(this.world.course.len) - 6; }
   get free() { return FREE(this.run?.mode); }
+  /** Położenie gracza na trasie i jej długość: na pojedynczej trasie wzdłuż osi świata, na torze zawodów wzdłuż jego linii. */
+  get dist() { return this.world.track ? this.world.track.d : -this.player.pos.z; }
+  get len() { return this.world.track ? this.world.track.len : this.trail.len; }
+  /** Swobodna jazda po otwartym świecie, bez toru zawodów. */
+  get roaming() { return this.world.open && !this.world.track; }
 
   showMenu(view = 'main') {
-    const still = view === 'shop'; if (this.state !== 'menu') { this.run = null; this.state = 'menu'; this.input.enabled = false; this.ts = 1; this.leaveLift(); this.crowd.clear(); this.crowd.addLeisure(Math.min(8, this.trail.npc), 10); this.env.speed = 0; this.env.dynamic = false; this.env.set(this.trail.hour, this.trail.weather); if (this.modeSet !== 'freeride') { this.world.setMode('freeride'); this.modeSet = 'freeride'; } for (const t of this.tracks) t.clear(); this.audio.playSong('menu'); this.redress(); this.view.blur = this.view.streak = 0; this.menuView = null; }
+    const still = view === 'shop'; if (this.state !== 'menu') { this.run = null; this.state = 'menu'; this.input.enabled = false; this.ts = 1; this.leaveLift(); this.crowd.clear(); if (this.world.open) { this.world.want = null; this.world.lay(); } this.crowd.addLeisure(Math.min(8, this.trail.npc), 10); this.env.speed = 0; this.env.dynamic = false; this.env.set(this.trail.hour, this.trail.weather); if (this.modeSet !== 'freeride') { this.world.setMode('freeride'); this.modeSet = 'freeride'; } for (const t of this.tracks) t.clear(); this.audio.playSong('menu'); this.redress(); this.view.blur = this.view.streak = 0; this.menuView = null; }
     if (still !== (this.menuView === 'shop') || !this.menuView) { this.camSnap = true; if (still) { this.player.spawn(this.trail.resort ? 4 : 58, 0); this.player.yaw += 1.95; this.player.park('still'); this.player.present(0.016); this.spin = 0; } else this.demo.start(); }
     this.menuView = view;
   }
 
   // ---------------------------------------------------------------- START PRZEJAZDU
   async start(cfg, progress) {
-    this.state = 'loading'; this.input.enabled = false; this.audio.playSong(null); const trail = trailById(cfg.trail); if (this.trail !== trail) await this.loadTrail(cfg.trail, progress, cfg.spot); else if (cfg.spot) { await this.world.moveTo(cfg.spot, progress); this.fogLevel(); }
+    this.state = 'loading'; this.input.enabled = false; this.audio.playSong(null); const trail = trailById(cfg.trail); if (this.trail !== trail || trail.way) await this.loadTrail(cfg.trail, progress, cfg.spot, cfg.mode); else if (cfg.spot) { await this.world.moveTo(cfg.spot, progress); this.fogLevel(); }
     this.cfg = cfg; if (this.modeSet !== cfg.mode) { this.world.setMode(cfg.mode); this.modeSet = cfg.mode; }
     this.env.set(cfg.hour ?? trail.hour, cfg.weather ?? trail.weather); this.env.speed = FREE(cfg.mode) ? 1 / 38 : 1 / 240; this.env.dynamic = cfg.mode === 'freeride' && !!cfg.dynamic; this.env.nextChange = 50; this.redress(); this.begin();
   }
@@ -71,13 +76,13 @@ export class Game {
     P.setSkis(profile.d.equip.skis); P.assist = ASSIST[S.assist] ?? ASSIST.medium; P.sens = S.sens; P.trickSens = S.trickSens; P.cheer = 0; this.leaveLift(); this.ts = 1; const z0 = mode === 'park' ? PARK_ZONES[this.cfg.zone || 0].d - 50 : FREE(mode) ? 1 : 0.5; P.spawn(z0, 0);
     this.drop = this.cfg.spot && !this.cfg.spot.used ? { t: 0 } : null; if (this.cfg.spot) this.cfg.spot = { ...this.cfg.spot, used: true };
     for (const k of this.tracks) k.lift(); const target = this.cfg.event ? eventTarget(this.cfg.event) : t.gold[mode];
-    this.run = { mode, target, t: 0, score: 0, crystals: 0, tricks: 0, best: null, bestTrick: 0, bestName: '', gate: 0, missed: 0, hit: 0, pen: 0, split: 0, splits: [], rec: [], recT: 0, top: 0, dist: 0, laps: 0, crashes: 0, clean: true, flips: 0, over: false, endT: 0, pos: 1, lastD: 0, airSum: 0, bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, slides: 0, lifts: 0, slowT: 0, stopT: 0, zone: this.cfg.zone || 0 };
+    this.world.track?.reset(); this.run = { mode, target, cps: this.world.track ? this.world.track.cps : [0.25, 0.5, 0.75].map((k) => this.world.course.len * k), solo: !!this.cfg.event?.solo, t: 0, score: 0, crystals: 0, tricks: 0, best: null, bestTrick: 0, bestName: '', gate: 0, missed: 0, hit: 0, pen: 0, split: 0, splits: [], rec: [], recT: 0, top: 0, dist: 0, laps: 0, crashes: 0, clean: true, flips: 0, over: false, endT: 0, pos: 1, lastD: 0, airSum: 0, bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, slides: 0, lifts: 0, slowT: 0, stopT: 0, zone: this.cfg.zone || 0 };
     this.record = profile.best(mode, tid);
-    if (mode === 'race') { this.crowd.addRivals([target * 0.985, target * 1.05, target * 1.12, target * 1.2, target * 1.31]); const gh = profile.d.ghosts[tid]; if (gh) this.crowd.addGhost(this.outfit(), gh); }
+    if (mode === 'race') { if (!this.cfg.event?.solo) this.crowd.addRivals([target * 0.985, target * 1.05, target * 1.12, target * 1.2, target * 1.31]); const gh = profile.d.ghosts[tid]; if (gh) this.crowd.addGhost(this.outfit(), gh); }
     else this.crowd.addLeisure(FREE(mode) ? t.npc : Math.round(t.npc * (mode === 'slalom' ? 0 : 0.35)), 60);
     this.count = FREE(mode) ? 0.6 : 3.8; this.lastBeep = 4; this.state = 'countdown'; this.input.clear(); this.input.enabled = FREE(mode); this.orb.y = this.orb.p = 0; this.camYaw = P.yaw; this.camSnap = true; this.shake = 0; this.audio.playSong('ride'); this.ui.rideStart(this);
   }
-  restart() { if (!this.run || !['ride', 'countdown', 'paused', 'results', 'finish'].includes(this.state)) return; this.ui.hideOverlays(); if (!this.world.open) return this.begin(); this.state = 'loading'; const s = this.cfg.spot || this.world.home; this.ui.fade(() => this.world.moveTo(s).then(() => { if (this.state === 'loading') this.begin(); })); }
+  restart() { if (!this.run || !['ride', 'countdown', 'paused', 'results', 'finish'].includes(this.state)) return; this.ui.hideOverlays(); if (!this.world.open) return this.begin(); this.state = 'loading'; const s = this.world.track ? this.world.trackSpot(this.world.relief, this.trail) : this.cfg.spot || this.world.home; this.ui.fade(() => this.world.moveTo(s).then(() => { if (this.state === 'loading') this.begin(); })); }
   /** Przenosi trwający przejazd w inne miejsce masywu: wynik i odkrycia zostają. */
   async jumpTo(s, progress) {
     const P = this.player, r = this.run; this.state = 'loading'; P.bank(); this.leaveLift(); await this.world.moveTo(s, progress); this.fogLevel(); if (this.run !== r) return; this.cfg = { ...this.cfg, spot: s }; P.place(s.x, s.z, s.yaw, 0); for (const t of this.tracks) t.clear(); this.field?.clear(); this.crowd.clear(); this.crowd.addLeisure(this.trail.npc, 60);
@@ -140,26 +145,34 @@ export class Game {
     }
     const go = (this.state !== 'countdown' || FREE(m)) && !this.drop; P.update(dt, go ? inp : { hold: 1, rx: inp.rx, ry: inp.ry, crouch: inp.crouch });
     this.skier.view.dist = this.camera.position.distanceTo(P.pos) * (this.camera.fov / 60); this.skier.view.lo = this.quality === 'low';
-    this.crowd.update(dt, this.state === 'countdown' ? -1 : r.t + (r.over ? r.endT : 0), -P.pos.z, this.camera.position, this.spray, go); this.bump();
-    const d = -P.pos.z; if (this.state === 'countdown') { this.ui.hud(this); return; }
+    const T = this.world.track; T?.follow(P.pos.x, P.pos.z); this.crowd.focus = P.pos; this.crowd.update(dt, this.state === 'countdown' ? -1 : r.t + (r.over ? r.endT : 0), this.dist, this.camera.position, this.spray, go); this.bump();
+    const d = this.dist; if (this.state === 'countdown') { this.ui.hud(this); return; }
     if (!r.over) {
       r.t += dt; r.dist += P.speed * dt; if (!P.air) r.top = Math.max(r.top, P.kmh); else r.top = Math.max(r.top, Math.min(P.kmh, r.top + dt * 20));
       const got = this.world.crystals.collect(P.pos); for (let i = 0; i < got.length; i++) { this.audio.crystal(r.crystals++); r.score += 25; } if (got.length) this.ui.crystal(r.crystals);
-      if (m === 'race') { this.recordGhost(dt); r.pos = this.crowd.position(d); const k = [0.25, 0.5, 0.75][r.split]; if (k && d >= c.len * k) { r.splits.push(r.t); const old = profile.d.splits[this.cfg.trail]?.[r.split]; this.ui.split(r.split + 1, r.t, old != null ? r.t - old : null); this.audio.gate(true); r.split++; } }
-      if (m === 'slalom') this.slalom(r, d);
+      if (m === 'race') { this.recordGhost(dt); r.pos = this.crowd.position(d); while (r.split < r.cps.length && d >= r.cps[r.split]) { if (T) this.checkpoint(r, T); r.splits.push(r.t); const old = profile.d.splits[this.cfg.trail]?.[r.split]; this.ui.split(r.split + 1, r.t, old != null ? r.t - old : null); this.audio.gate(true); r.split++; } }
+      if (m === 'slalom') this.slalom(r, d); if (T) this.onTrack(dt, r, P, T);
       const oob = Math.abs(P.g.o) > (this.trail.resort ? 230 : 420) || (this.trail.open && Math.sign(P.g.o) === this.trail.open && P.pos.y < c.y(d) - 85) || d < -90 || d > c.len + (this.trail.resort ? 235 : 215); if (oob && !P.crashed && !this.world.open) { P.recover(); P.spawn(clamp(d, 2, c.len + 60), 0); this.camSnap = true; this.ui.pop('Poza terenem ośrodka', 'Powrót na trasę', 'bad'); }
       if (m === 'park') { let z = 0; PARK_ZONES.forEach((q, i) => { if (d > q.d - 55) z = i; }); if (z !== r.zone) { r.zone = z; this.ui.zone(PARK_ZONES[z]); } }
-      if (this.world.open) this.roam(dt); if (FREE(m)) this.liftCheck(dt, d, c);
-      else if (d >= c.len && !P.crashed) this.end(true); else if (m === 'trick' && r.t >= TRICK_TIME) { r.t = TRICK_TIME; this.end(false); }
+      if (this.roaming) this.roam(dt); if (FREE(m)) this.liftCheck(dt, d, c);
+      else if (d >= (T ? T.len : c.len) && !P.crashed) { if (T && Math.abs(T.o) > T.half(d) + T.slack) { r.pen += 5; this.ui.pop('Meta z boku', '+5 s', 'bad'); } this.end(true); } else if (m === 'trick' && r.t >= TRICK_TIME) { r.t = TRICK_TIME; this.end(false); }
     } else { r.endT += dt; if (r.endT > (r.crossed ? 2.6 : 1.6) && this.state === 'finish' && !r.shown) this.finish(false); if (r.shown) P.cheer = r.medal > 0 ? 1 : 0; }
     r.lastD = d; this.ui.hud(this);
   }
   slalom(r, d) {
     const G = this.world.gates, P = this.player; let g;
-    while ((g = G.list[r.gate]) && d >= g.d) { const k = sat((g.d - r.lastD) / Math.max(0.01, d - r.lastD)), x = P.pos.x - P.vel.x * 0.016 * (1 - k), o = Math.abs(x - g.x); if (o < g.half + 0.35) { r.hit++; this.audio.gate(true); this.ui.gate(r.hit, r.missed, true); } else { r.missed++; r.pen += 2; r.clean = false; this.audio.gate(false); this.ui.gate(r.hit, r.missed, false); } r.gate++; G.next = r.gate; }
+    while ((g = G.list[r.gate]) && d >= g.d) { const k = sat((g.d - r.lastD) / Math.max(0.01, d - r.lastD)), x = P.pos.x - P.vel.x * 0.016 * (1 - k), o = this.world.track ? Math.abs(this.world.track.o - g.o) : Math.abs(x - g.x); if (o < g.half + 0.35) { r.hit++; this.audio.gate(true); this.ui.gate(r.hit, r.missed, true); } else { r.missed++; r.pen += 2; r.clean = false; this.audio.gate(false); this.ui.gate(r.hit, r.missed, false); } r.gate++; G.next = r.gate; }
     for (const i of [r.gate - 1, r.gate]) if (i >= 0 && G.list[i]) for (const e of [0, 1]) { const p = G.pos[i * 2 + e]; if (Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 0.62 && P.pos.y < p.y + 1.8 && Math.abs(G.bend[i * 2 + e]) < 0.2) { G.hit(i * 2 + e, P.speed); this.audio.pole(); this.spray.burst(p, 6, 2, 0.3); } }
   }
-  recordGhost(dt) { const r = this.run, P = this.player; r.recT -= dt; if (r.recT <= 0) { r.recT += 0.1; const f = (v) => Math.round(v * 100) / 100; r.rec.push(f(P.pos.x), f(P.pos.y), f(P.pos.z), f(P.yaw)); } }
+  recordGhost(dt) { const r = this.run, P = this.player; r.recT -= dt; if (r.recT <= 0) { r.recT += 0.1; const f = (v) => Math.round(v * 100) / 100; const R = this.world.open ? this.world.relief : null; r.rec.push(f(P.pos.x + (R ? R.ox : 0)), f(P.pos.y), f(P.pos.z + (R ? R.oz : 0)), f(P.yaw)); } }
+  /** Punkt kontrolny toru: trzeba przejechać w bramie albo tuż obok niej, inaczej rośnie kara. */
+  checkpoint(r, T) { const d = r.cps[r.split]; if (Math.abs(T.o) < T.half(d) + T.slack) return; r.pen += 5; r.missed++; r.clean = false; this.ui.pop(`Ominięty punkt ${r.split + 1}`, '+5 s', 'bad'); }
+  /** Zasady toru w otwartym terenie: po upadku albo zbłądzeniu narciarz wraca na trasę w tym samym miejscu, nigdy na początek. */
+  onTrack(dt, r, P, T) {
+    if (r.lifting) return; const o = Math.abs(T.o), h = T.half(T.d); if (P.crashed || P.rider.rise) r.fell = true; else if (r.fell) { r.fell = false; if (o > h + 5) return this.backOn(r, P, T, 'Powrót na trasę'); }
+    r.stopT = P.speed < 1.2 && !P.air && r.t > 4 ? r.stopT + dt : 0; if (r.stopT > 4) { r.stopT = 0; if (o > h) return this.backOn(r, P, T, 'Powrót na trasę'); } if (o > 240 && !P.air && !P.crashed) this.backOn(r, P, T, 'Za daleko od trasy');
+  }
+  backOn(r, P, T, why) { r.lifting = true; this.ui.fade(() => { if (this.run !== r) return; const d = clamp(T.d, 2, T.len - 5), p = T.at(d); P.place(p.x, p.z, p.yaw, 3); P.safeT = 1.5; T.follow(p.x, p.z); for (const t of this.tracks) t.lift(); this.camSnap = true; this.input.clear(); r.lifting = false; this.ui.pop(why, 'Jedź dalej'); }); }
   /** Zderzenia z innymi narciarzami. */
   bump() {
     const P = this.player; if (P.crashed || P.safeT > 0 || this.state === 'countdown') return;
@@ -191,24 +204,35 @@ export class Game {
     const r = this.run, P = this.player, W = this.world; if (!W.relief.inside(P.pos.x, P.pos.z) && !r.lifting) { r.lifting = true; P.bank(); this.ui.pop('Koniec masywu', 'Powrót na ostatni punkt', 'bad'); this.ui.fade(() => { if (this.run !== r) return; P.spawn(0, 0); this.camSnap = true; r.lifting = false; }); return; }
     this.discover(dt, r, P, W); if ((r.homeT = (r.homeT || 0) + dt) > 4 && !P.air && !P.crashed && P.g.ny > 0.85 && W.relief.inside(P.pos.x, P.pos.z, 60)) { r.homeT = 0; W.home = { x: P.pos.x, z: P.pos.z, yaw: P.yaw }; }
   }
-  /** Odkrycia: szczyt, strefa freeride, żleb albo snowpark zalicza się, gdy gracz naprawdę tam dojedzie. */
+  /** Odkrycia: szczyt, strefa freeride, żleb, snowpark albo sekretna trasa zalicza się, gdy gracz naprawdę tam dojedzie. */
   discover(dt, r, P, W) {
-    if ((r.seeT = (r.seeT || 0) - dt) > 0) return; r.seeT = 0.4; if (r.dist - (r.seenD || 0) < 60 || P.crashed) return; const R = W.relief, x = P.pos.x, z = P.pos.z, q = R.near(x, z), w = q.way && q.t < 0 && (q.way.kind === 'chute' || q.way.kind === 'park') ? q.way : null, p = R.peaks.find((k) => Math.hypot(k.x - x, k.z - z) < 28), Z = R.zoneAt(x, z), F = profile.d.found;
-    for (const [kind, id, name, what, c] of [w && [w.kind, w.id, w.name, w.kind === 'park' ? 'Snowpark' : 'Ukryty żleb', w.kind === 'park' ? 60 : 150], p && ['peak', p.name, p.name, 'Szczyt', 120], Z && ['zone', Z.id, Z.name, 'Strefa freeride', 80]].filter(Boolean)) { const k = `${kind}:${id}`; if (F.includes(k)) continue; F.push(k); profile.d.coins += c; profile.save(); this.audio.gate(true); this.ui.toast(`Odkryto: ${name}`, `${what}, +${c} monet`); }
+    if ((r.seeT = (r.seeT || 0) - dt) > 0) return; r.seeT = 0.3; if (r.dist - (r.seenD || 0) < 60 || P.crashed) return; const R = W.relief, x = P.pos.x, z = P.pos.z, q = R.near(x, z), c = q.ch && q.ce < 1 ? q.ch : null, w = c?.kind === 'chute' ? c : q.way && q.t < 0 && q.way.kind === 'park' ? q.way : null, p = R.peaks.find((k) => Math.hypot(k.x - x, k.z - z) < 28);
+    this.secrets(r, x, z, R, c?.kind === 'secret' ? c : null, q.cs); const Z = R.zoneAt(x, z);
+    for (const [kind, id, name, what, n] of [w && [w.kind, w.id, w.name, w.kind === 'park' ? 'Snowpark' : 'Ukryty żleb', w.kind === 'park' ? 60 : 150], p && ['peak', p.name, p.name, 'Szczyt', 120], Z && ['zone', Z.id, Z.name, 'Strefa freeride', 80]].filter(Boolean)) if (this.find(`${kind}:${id}`, n)) this.ui.toast(`Odkryto: ${name}`, `${what}, +${n} monet`);
+  }
+  /** Zapisuje odkrycie z nagrodą; zwraca false, gdy miejsce było już znane. */
+  find(key, coins, xp = 0) { const F = profile.d.found; if (F.includes(key)) return false; F.push(key); profile.d.coins += coins; const up = xp ? profile.addXp(xp) : null; this.seen(profile.checkAchievements(), up); profile.save(); this.audio.gate(true); return true; }
+  seen(ach, up) { for (const a of ach) this.ui.toast(`Osiągnięcie: ${a.name}`, `+${a.coins} monet`); if (up) this.ui.levelToasts(up); }
+  /** Sekretne trasy: najpierw trop w okolicy, potem odkrycie po wjechaniu na trasę, a na końcu skrzynia za cały przejazd. */
+  secrets(r, x, z, R, w, s) {
+    const D = profile.d; let near = null; for (const k of R.ways) if (k.kind === 'secret') { const d = Math.hypot(k.X[1] - x, k.Z[1] - z); if (d > 900) continue; const known = D.found.includes(`secret:${k.id}`); if (!known && !D.clues.includes(k.id)) { D.clues.push(k.id); profile.save(); this.audio.beep(false); this.ui.toast('Masz trop', 'W pobliżu jest ukryta trasa. Szukaj dymu ogniska'); } if (!known && (!near || d < near.d)) near = { d }; }
+    r.near = near && near.d < 620 ? Math.round(near.d / 10) * 10 : 0; const c = r.sec; if (!w) { if (c && (c.out = (c.out || 0) + 1) > 14) r.sec = null; return; } if (!c || c.w !== w) { r.sec = { w, a: s, t: r.t, falls: r.crashes }; return; } c.out = 0;
+    const S = w.def; if (s - c.a > 45 && this.find(`secret:${S.id}`, S.coins, S.coins)) { this.audio.fanfare?.(1); this.ui.found(S); } if (c.a > 110 || c.done || s < w.len - 24) return; c.done = true; const t = r.t - c.t, old = D.secrets[S.id], first = !old; D.secrets[S.id] = { t: first ? t : Math.min(t, old.t), n: (old?.n || 0) + 1 }; const q = this.world.openChest(w); if (q) this.spray.burst(_t.set(q.x, q.y + 0.8, q.z), 30, 4, 0.4);
+    const prize = first ? S.coins : 40; D.coins += prize; r.score += 250; this.seen(profile.checkAchievements(), profile.addXp(first ? S.coins * 0.8 : 30)); profile.save(); this.audio.fanfare?.(first ? 3 : 2); this.ui.toast(first ? `Skrzynia: ${S.name}` : S.name, `${fmtTime(t)}${!first && t < old.t ? ', nowy rekord' : ''}, +${prize} monet`);
   }
   /** Trening: powrót na początek ostatniej strefy bez kończenia sesji. */
   rewind() { const r = this.run; if (!r || r.mode !== 'park' || r.onLift || r.lifting || this.state !== 'ride') return; r.lifting = true; this.player.bank(); this.ui.fade(() => { if (this.run !== r) return; this.player.spawn(PARK_ZONES[r.zone].d - 50, 0); for (const t of this.tracks) t.clear(); this.input.clear(); this.camSnap = true; r.lifting = false; }); }
 
-  end(crossed) { const r = this.run; if (!this.player.crashed) this.player.bank(); r.over = true; r.crossed = crossed; this.state = 'finish'; this.player.finished = true; this.input.enabled = false; if (r.mode === 'race') r.pos = 1 + this.crowd.rivals.filter((p) => p.finish < r.t).length; this.audio.beep(true); this.ui.count(crossed ? 'META!' : 'KONIEC CZASU'); this.ui.trickLive(''); if (crossed) for (let i = 0; i < 3; i++) setTimeout(() => this.world.group && this.spray.burst(_t.set(this.player.pos.x + (i - 1) * 5, this.player.pos.y + 1, this.player.pos.z - 6), 40, 5, 0.6), i * 180); }
+  end(crossed) { const r = this.run; if (!this.player.crashed) this.player.bank(); r.over = true; r.crossed = crossed; this.state = 'finish'; this.player.finished = true; this.input.enabled = false; if (r.mode === 'race') r.pos = 1 + this.crowd.rivals.filter((p) => p.finish < r.t + r.pen).length; this.audio.beep(true); this.ui.count(crossed ? 'META!' : 'KONIEC CZASU'); this.ui.trickLive(''); if (crossed) for (let i = 0; i < 3; i++) setTimeout(() => this.world.group && this.spray.burst(_t.set(this.player.pos.x + (i - 1) * 5, this.player.pos.y + 1, this.player.pos.z - 6), 40, 5, 0.6), i * 180); }
 
   commitStats(done) { const s = profile.d.stats, r = this.run; if (!r || r.saved) return; r.saved = true; s.km += r.dist / 1000; s.topSpeed = Math.max(s.topSpeed, Math.floor(r.top)); s.tricks += r.tricks; s.flips += r.flips; s.crystals += r.crystals; s.crashes += r.crashes; s.points += r.score; s.airTime += r.airSum; s.gates += r.hit; s.slides += r.slides; s.lifts += r.lifts; s.bestScore = Math.max(s.bestScore, r.score); profile.top('score', r.score, `${MODES[r.mode].name}, ${this.trail.name}`); if (done) s.runs++; }
 
   finish(quit) {
-    const r = this.run, { mode, trail: tid, event } = this.cfg, s = profile.d.stats; r.shown = true; const val = mode === 'race' ? r.t : mode === 'slalom' ? r.t + r.pen : r.score, medal = FREE(mode) ? 0 : medalOf(mode, this.trail, val, r.target); r.medal = medal;
+    const r = this.run, { mode, trail: tid, event } = this.cfg, s = profile.d.stats; r.shown = true; const val = mode === 'race' || mode === 'slalom' ? r.t + r.pen : r.score, medal = FREE(mode) ? 0 : medalOf(mode, this.trail, val, r.target); r.medal = medal;
     this.commitStats(!quit); const rec = profile.submit(mode, tid, val), isRec = rec.first || rec.better;
     if (mode === 'race' && isRec) { profile.d.ghosts[tid] = r.rec; profile.d.splits[tid] = r.splits; }
-    if (medal) s.medals++; if (medal === 3) s.golds++; if (mode === 'slalom' && r.missed === 0) s.cleanSlaloms++; if (mode === 'race' && r.pos === 1) s.wins++;
-    const rows = [], add = (n, c, x) => { if (c || x) rows.push([n, Math.round(c), Math.round(x)]); }; add(`Kryształy × ${r.crystals}`, r.crystals * 4, r.crystals * 2); add('Dystans', r.dist / 35, r.dist / 22); add('Punkty za triki', Math.min(900, r.score / 45), Math.min(1400, r.score / 28)); if (medal) add(['', 'Brązowy medal', 'Srebrny medal', 'Złoty medal'][medal], [0, 60, 120, 220][medal], [0, 60, 120, 200][medal]); if (isRec && !FREE(mode)) add('Nowy rekord', 60, 50); if (mode === 'race' && r.pos === 1) add('Zwycięstwo', 100, 60);
+    if (medal) s.medals++; if (medal === 3) s.golds++; if (mode === 'slalom' && r.missed === 0) s.cleanSlaloms++; if (mode === 'race' && r.pos === 1 && !r.solo) s.wins++;
+    const rows = [], add = (n, c, x) => { if (c || x) rows.push([n, Math.round(c), Math.round(x)]); }; add(`Kryształy × ${r.crystals}`, r.crystals * 4, r.crystals * 2); add('Dystans', r.dist / 35, r.dist / 22); add('Punkty za triki', Math.min(900, r.score / 45), Math.min(1400, r.score / 28)); if (medal) add(['', 'Brązowy medal', 'Srebrny medal', 'Złoty medal'][medal], [0, 60, 120, 220][medal], [0, 60, 120, 200][medal]); if (isRec && !FREE(mode)) add('Nowy rekord', 60, 50); if (mode === 'race' && r.pos === 1 && !r.solo) add('Zwycięstwo', 100, 60);
     let newStars = 0; if (event) { const old = profile.d.career[event.id] || 0; newStars = Math.max(0, medal - old); if (newStars) { profile.d.career[event.id] = medal; add(`Kariera: +${newStars} ★`, newStars * 150, newStars * 90); } }
     const coins = rows.reduce((a, x) => a + x[1], 0), xp = rows.reduce((a, x) => a + x[2], 0), before = { level: profile.level, k: profile.levelProgress.k }; profile.d.coins += coins; const up = profile.addXp(xp), ach = profile.checkAchievements(); profile.save();
     this.state = 'results'; this.input.enabled = false; if (medal) this.audio.fanfare(medal); this.ui.results({ mode, val, medal, rec, isRec, run: r, rows, coins, xp, before, up, ach, event, newStars, targets: FREE(mode) ? null : medalTargets(mode, this.trail, r.target), trail: this.trail, quit });

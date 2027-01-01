@@ -174,7 +174,7 @@ export const GLSL_ROCK = `vec4 rockTri(vec3 p, vec3 n, float k){ vec3 w = pow(ab
 function alpsMaterial(A, treeline) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: { value: snowNoiseTexture() }, uRockT: { value: assets.tex.rock }, uMN: { value: assets.tex.massifN }, uA: { value: new THREE.Vector2(A.ax, A.ay) }, uR: { value: new THREE.Vector2(A.rx, A.ry) }, uTree: { value: treeline } });
+    Object.assign(s.uniforms, { uNoise: { value: snowNoiseTexture() }, uRockT: { value: assets.tex.rock }, uMN: { value: assets.far.massif.n }, uA: { value: new THREE.Vector2(A.ax, A.ay) }, uR: { value: new THREE.Vector2(A.rx, A.ry) }, uTree: { value: treeline } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aData; varying float vK; varying vec3 vWP; varying vec3 vWN;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvK = aData.y; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         uniform sampler2D uNoise, uRockT, uMN; uniform vec2 uA, uR; uniform float uTree; varying float vK; varying vec3 vWP; varying vec3 vWN; ${GLSL_ROCK} float gRock; vec3 gN;`)
@@ -198,8 +198,6 @@ function alpsMaterial(A, treeline) {
 }
 
 // ------------------------------------------------------------------ MASYW: WYGLĄD Z DALEKA
-/** Zakres map masywu w komórkach mapy wysokości: [u0, v0, szerokość, wysokość]. */
-export const MAP = [0, 0, 1872, 960];
 /** Dalekie zbocza masywu: z bliska normalne z samej siatki, dalej normalne i cień z map policzonych z tej samej rzeźby, po której się jeździ, oraz prawdziwy zasięg lasów. Za brzegiem mapa odbija się jak w lustrze. */
 export const GLSL_FAR = `uniform sampler2D uMN, uMC; uniform vec4 uMR; uniform vec2 uNear; vec3 fN, fC; float fRock;
   float fh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030) + 0.137); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -215,10 +213,10 @@ export const GLSL_FAR = `uniform sampler2D uMN, uMC; uniform vec4 uMR; uniform v
     vec3 snowC = vec3(0.940, 0.952, 0.968) * (0.985 + 0.03 * t2.b); snowC = mix(snowC, vec3(0.885, 0.915, 0.945), mc.g * 0.9); fC = mix(snowC, rockC, fRock) * mix(vec3(0.76, 0.80, 0.87), vec3(1.0), ao);
     if (wood > 0.0) { vec3 tc = mix(vec3(0.016, 0.030, 0.022), vec3(0.085, 0.118, 0.088), smoothstep(0.26, 0.74, crown)) * (0.75 + 0.7 * t1.a); tc = mix(tc, vec3(0.62, 0.68, 0.74), smoothstep(0.58, 0.84, crown) * 0.50); fC = mix(fC, tc, wood * 0.95); } fRock = max(fRock, wood * 0.8);
     fN = normalize(wn + det * fRock * (1.0 - wood) + vec3(t2.r - 0.5, 0.0, t2.g - 0.5) * (0.16 + wood * 0.9)); }`;
-export const farUniforms = () => ({ uMN: { value: assets.tex.massifN }, uMC: { value: assets.tex.massifC }, uMR: farMap, uNear: farNear });
+export const farUniforms = () => ({ uMN: { value: assets.far[AREA.id].n }, uMC: { value: assets.far[AREA.id].c }, uMR: farMap, uNear: farNear });
 /** `farMap`: położenie map względem punktu zero świata; `farNear`: odległości, między którymi normalne z siatki ustępują mapie. */
 const farMap = { value: new THREE.Vector4() }, farNear = { value: new THREE.Vector2() };
-export function placeFar(r0, r1) { farMap.value.set(AREA.uc - MAP[0], AREA.vc - MAP[1], 1 / MAP[2], 1 / MAP[3]); farNear.value.set(r0, r1); }
+export function placeFar(r0, r1) { farMap.value.set(AREA.uc, AREA.vc, 1 / AREA.w, 1 / AREA.h); farNear.value.set(r0, r1); }
 export function massifFar(range, near) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 });
   m.onBeforeCompile = (s) => {

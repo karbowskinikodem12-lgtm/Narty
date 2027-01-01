@@ -1,5 +1,5 @@
 // Profil gracza w localStorage: postęp, zakupy, rekordy, statystyki, ustawienia.
-import { TRAILS, SHOP, CAREER, CAREER_EVENTS, CHAPTER_STARS, ACHIEVEMENTS, DAILIES, MISSIONS, RATING, rankOf, levelFromXp, levelXp } from './data.js';
+import { TRAILS, TRACKS, SHOP, CAREER, CAREER_EVENTS, CHAPTER_STARS, ACHIEVEMENTS, DAILIES, MISSIONS, RATING, rankOf, levelFromXp, levelXp } from './data.js';
 import { rng, hashStr } from './util.js';
 
 const KEY = 'peakline-v2', OLD = 'extreme-ski-resort-v1'; // stary klucz: tylko do przeniesienia zapisu
@@ -12,7 +12,7 @@ const fresh = () => ({
   look: { skin: 1, hair: 'none', hairColor: 1, body: 'norm', jacket: null, pants: null, gear: null, ski: null, helmet: null, lens: null },
   records: {}, ghosts: {}, splits: {}, career: {}, achieved: [],
   stats: { runs: 0, topSpeed: 0, tricks: 0, flips: 0, maxSpin: 0, maxAir: 0, golds: 0, medals: 0, cleanSlaloms: 0, wins: 0, crystals: 0, km: 0, crashes: 0, maxCombo: 0, points: 0, airTime: 0, gates: 0, bestScore: 0, bestTrick: 0, bestTrickName: '', bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, lifts: 0, slides: 0, grabs: 0 },
-  top: { score: [], trick: [], combo: [] }, missions: [], mission: null, found: [],
+  top: { score: [], trick: [], combo: [] }, missions: [], mission: null, found: [], clues: [], secrets: {}, outfits: [],
   daily: { day: '', base: {}, claimed: [] },
   settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', camDist: 1, camHeight: 1, sens: 1, trickSens: 1, deadzone: 0.06, stickCurve: 1.2, stickMode: 'float', stickSide: 'left', stickSize: 1, assist: 'medium', slowmo: false, feel: 2, touch: 'auto', speedFx: true, shake: true, dynamic: true, fps: false, physView: false },
   seenHelp: false,
@@ -44,9 +44,13 @@ class Profile {
   get levelProgress() { const l = this.level, a = levelXp(l), b = levelXp(l + 1); return { have: this.d.xp - a, need: b - a, k: (this.d.xp - a) / (b - a) }; }
   get stars() { return CAREER_EVENTS.reduce((s, e) => s + (this.d.career[e.id] || 0), 0); }
   trailUnlocked(t) { return this.level >= t.unlock.level || this.stars >= t.unlock.stars; }
-  chapterUnlocked(i) { return this.stars >= CHAPTER_STARS[i]; }
+  /** Gwiazdki zdobyte na jednej mapie kariery: każda mapa ma własne progi. */
+  starsOn(map) { return CAREER_EVENTS.reduce((s, e) => s + (CAREER[e.chapter].map === map ? this.d.career[e.id] || 0 : 0), 0); }
+  chapterUnlocked(i) { const c = CAREER[i]; return this.starsOn(c.map) >= (c.need ?? CHAPTER_STARS[i]); }
+  /** Odkryte sekretne trasy. */
+  get secretCount() { return this.d.found.filter((k) => k.startsWith('secret:')).length; }
   eventUnlocked(e) {
-    if (!this.chapterUnlocked(e.chapter)) return false;
+    if (e.secret) return this.d.found.includes(`secret:${e.secret}`); if (!this.chapterUnlocked(e.chapter)) return false;
     const list = CAREER[e.chapter].events, i = list.findIndex((x) => x.id === e.id);
     return i === 0 || (this.d.career[list[i - 1].id] || 0) > 0;
   }
@@ -69,7 +73,7 @@ class Profile {
 
   /** Dodaje XP i zwraca listę nowych poziomów oraz odblokowanych tras. */
   addXp(n) {
-    const before = this.level, locked = TRAILS.filter((t) => !this.trailUnlocked(t));
+    const before = this.level, locked = [...TRAILS, ...TRACKS].filter((t) => !this.trailUnlocked(t));
     this.d.xp += Math.round(n);
     const ups = [];
     for (let l = before + 1; l <= this.level; l++) { const bonus = 100 + l * 50; this.d.coins += bonus; ups.push({ level: l, bonus }); }
@@ -117,13 +121,14 @@ class Profile {
 
   /** Sprawdza osiągnięcia; nowe dopisuje i wypłaca nagrodę. */
   checkAchievements() {
-    const ctx = { owned: this.d.owned, trailCount: TRAILS.filter((t) => this.trailUnlocked(t)).length, starCount: this.stars };
+    const ctx = this.context;
     const got = [];
     for (const a of ACHIEVEMENTS) if (!this.d.achieved.includes(a.id) && a.v(this.d.stats, ctx) >= a.goal) { this.d.achieved.push(a.id); this.d.coins += a.coins; got.push(a); }
     if (got.length) this.save();
     return got;
   }
-  achievementProgress(a) { return a.v(this.d.stats, { owned: this.d.owned, trailCount: TRAILS.filter((t) => this.trailUnlocked(t)).length, starCount: this.stars }); }
+  achievementProgress(a) { return a.v(this.d.stats, this.context); }
+  get context() { return { owned: this.d.owned, trailCount: TRAILS.filter((t) => this.trailUnlocked(t)).length, starCount: this.stars, secretCount: this.secretCount, secretDone: Object.keys(this.d.secrets).length, oberland: this.starsOn('oberland') }; }
 }
 
 export const profile = new Profile();

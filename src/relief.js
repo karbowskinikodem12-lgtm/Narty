@@ -2,19 +2,22 @@
 // a wszystko, po czym czuć jazdę (fale, żebra skalne, progi, muldy, nawiane skocznie), dokłada się na niej z szumu o stałym ziarnie.
 // Z tej samej funkcji korzystają siatka terenu, fizyka, las, mapa i testy, dlatego nic się nie rozjeżdża.
 import { Noise, clamp, sat, lerp, smooth, rng } from './util.js';
-import { AREA, altitude, REGIONS, PISTES, PARKS, LIFTS, ZONES, CHUTES, PEAKS, HUTS, VILLAGES } from './massif-data.js';
+import { AREA, altitude, REGIONS, PISTES, PARKS, LIFTS, ZONES, CHUTES, LINES, PEAKS, HUTS, VILLAGES } from './massif-data.js';
+import { SECRETS } from './secrets.js';
 
 export const CELL = 53.1072;
 /** Mapa ↔ świat: północ leży po stronie +Z, więc słońce świeci od południa (−Z), jak w prawdziwych Alpach. */
-export const toX = (u) => (AREA.uc - u) * CELL, toZ = (v) => (AREA.vc - v) * CELL, toU = (x) => AREA.uc - x / CELL, toV = (z) => AREA.vc - z / CELL;
-const STEP = 6, HC = 64, FADE = 14, ZC = 256, KC = 96, GRID = 768, UC = AREA.uc, VC = AREA.vc; // GRID: wspólna wielokrotność wszystkich kratek
+export const toX = (u) => (AREA.uc - u) * CELL, toZ = (v) => (AREA.vc - v) * CELL; // według regionu bieżącego
+export const toU = (x) => AREA.uc - x / CELL, toV = (z) => AREA.vc - z / CELL;
+export const STEP = 6;
+const HC = 64, FADE = 14, ZC = 256, KC = 96, GRID = 768; // GRID: wspólna wielokrotność wszystkich kratek
 const key = (i, j) => (i + 4096) * 8192 + j + 4096;
 /** Jak daleko punkt leży od łamanej [x0, z0, x1, z1…]. */
 const poly = (P, x, z) => { let m = 1e9; for (let i = 0; i + 3 < P.length; i += 2) { const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], t = sat(((x - P[i]) * dx + (z - P[i + 1]) * dz) / (dx * dx + dz * dz || 1)), q = Math.hypot(x - P[i] - dx * t, z - P[i + 1] - dz * t); if (q < m) m = q; } return m; };
 
 /** Przygotowana trasa, park albo żleb: oś w terenie z własnym profilem wysokości. Odległość `s` liczy się wzdłuż osi, `o` w prawo od niej. */
 export class Way {
-  constructor(def, kind, P, wid) { Object.assign(this, { def, kind, id: def.id, name: def.name, wid, X: P.map((p) => p[0]), Z: P.map((p) => p[1]), n: P.length }); this.len = (this.n - 1) * STEP; }
+  constructor(def, kind, P, wid) { Object.assign(this, { def, kind, wild: kind !== 'piste' && kind !== 'park', id: def.id, name: def.name, wid, X: P.map((p) => p[0]), Z: P.map((p) => p[1]), n: P.length }); this.len = (this.n - 1) * STEP; }
   /** Połowa szerokości w danym miejscu. */
   half(s) { const f = clamp(s / STEP, 0, this.n - 1.001), i = f | 0; return this.hw[i] + (this.hw[i + 1] - this.hw[i]) * (f - i); }
   at(s, o = 0, out = {}) { const f = clamp(s / STEP, 0, this.n - 1.001), i = f | 0, t = f - i, { X, Z } = this, yaw = this.yaw(s); out.x = X[i] + (X[i + 1] - X[i]) * t + Math.cos(yaw) * o; out.z = Z[i] + (Z[i + 1] - Z[i]) * t - Math.sin(yaw) * o; out.yaw = yaw; return out; }
@@ -29,28 +32,32 @@ const spline = (C) => { // krzywa Catmulla-Roma przez punkty mapy, podzielona na
 
 export class Relief {
   constructor(alps) {
-    this.D = alps; this.N = new Noise(4518); this.cells = new Map(); this.E = []; this.zc = new Map(); this.ox = this.oz = 0; this.kick = new Map(); this.pads = new Map(); this.padL = []; this.b = this.bx = this.bz = 0; this.q = { K: 0, h: 0, t: 1e9, o: 0, s: 0, w: 0, way: null, lift: 1e9 }; this.J = []; this.W = []; this.ways = [];
+    this.area = AREA.id; this.UC = this.uc = AREA.uc; this.VC = this.vc = AREA.vc; this.box = { ...AREA }; this.rocks = new Map(); this.regions = [...REGIONS]; this.villages = [...VILLAGES]; this.D = alps; this.N = new Noise(4518); this.cells = new Map(); this.E = []; this.zc = new Map(); this.ox = this.oz = 0; this.kick = new Map(); this.pads = new Map(); this.padL = []; this.b = this.bx = this.bz = 0; this.q = { K: 0, h: 0, t: 1e9, o: 0, s: 0, w: 0, way: null, lift: 1e9 }; this.J = []; this.W = []; this.ways = [];
     this.zones = ZONES.map((z) => { const P = []; for (let i = 0; i < z.pts.length; i += 2) P.push(toX(z.pts[i]), toZ(z.pts[i + 1])); return { ...z, P }; });
     for (const z of this.zones) { const R = z.r + 130, X = z.P.filter((_, i) => i % 2 === 0), Z = z.P.filter((_, i) => i % 2); for (let i = Math.floor((Math.min(...X) - R) / ZC); i <= Math.floor((Math.max(...X) + R) / ZC); i++) for (let j = Math.floor((Math.min(...Z) - R) / ZC); j <= Math.floor((Math.max(...Z) + R) / ZC); j++) { const k = key(i, j); if (!this.zc.has(k)) this.zc.set(k, []); this.zc.get(k).push(z); } }
     for (const p of PISTES) { const C = []; for (let i = 0; i < p.pts.length; i += 2) C.push([toX(p.pts[i]), toZ(p.pts[i + 1])]); this.way(new Way(p, 'piste', spline(C), p.half)); }
     for (const p of PARKS) { const a = (p.dir * Math.PI) / 180, x = toX(p.at[0]), z = toZ(p.at[1]), C = []; for (let s = 0; s <= p.len + 0.01; s += STEP) C.push([x - Math.cos(a) * s, z - Math.sin(a) * s]); this.way(new Way(p, 'park', C, p.half)); }
     for (const c of CHUTES) this.way(new Way(c, 'chute', this.descend(toX(c.at[0]), toZ(c.at[1]), c.len), c.half));
+    for (const c of SECRETS) if (c.area === this.area) { const w = this.way(new Way(c, 'secret', this.descend(toX(c.at[0]), toZ(c.at[1]), c.len), c.half)); w.kicks = (c.kicks || []).map(([s, o, H, drop = 0]) => ({ s, o, H, drop, L: drop ? 20 : 9 + H * 2.6, W: drop ? 60 : 3.4 + H })); }
+    for (const c of LINES) { const C = []; for (let i = 0; i < c.pts.length; i += 2) C.push([toX(c.pts[i]), toZ(c.pts[i + 1])]); this.way(new Way(c, 'line', spline(C), c.half)); }
     this.lifts = LIFTS.map((l) => ({ ...l, x0: toX(l.top[0]), z0: toZ(l.top[1]), x1: toX(l.bottom[0]), z1: toZ(l.bottom[1]) }));
     for (const l of this.lifts) { const L = Math.hypot(l.x1 - l.x0, l.z1 - l.z0), n = Math.ceil(L / 24); l.len = L; l.yaw = Math.atan2(-(l.x1 - l.x0), -(l.z1 - l.z0)); for (let i = 0; i < n; i++) this.put([l, -1, lerp(l.x0, l.x1, i / n), lerp(l.z0, l.z1, i / n), lerp(l.x0, l.x1, (i + 1) / n), lerp(l.z0, l.z1, (i + 1) / n)], 24); this.pad(l.x0, l.z0, 12, 12); this.pad(l.x1, l.z1, 12, 12); }
     this.huts = this.houses(); this.peaks = PEAKS.map(([name, u, v, alt]) => { let m = -1e9, a = 0, b = 0; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { const h = this.base(toX(u + i / 3), toZ(v + j / 3)); if (h > m) { m = h; a = toX(u + i / 3); b = toZ(v + j / 3); } } return { name, x: a, z: b, alt }; });
   }
   /** Przenosi punkt (0, 0) świata w okolicę miejsca na mapie. Fizyka i grafika liczą w 32 bitach, więc 50 km od zera narty by drgały. Rzeźba, las i skały zostają dokładnie te same. */
   rebase(u, v) {
-    const ox = Math.round(((UC - u) * CELL) / GRID) * GRID, oz = Math.round(((VC - v) * CELL) / GRID) * GRID, dx = ox - this.ox, dz = oz - this.oz; if (!dx && !dz) return false; this.ox = ox; this.oz = oz; AREA.uc = UC - ox / CELL; AREA.vc = VC - oz / CELL;
+    const ox = Math.round(((this.UC - u) * CELL) / GRID) * GRID, oz = Math.round(((this.VC - v) * CELL) / GRID) * GRID, dx = ox - this.ox, dz = oz - this.oz; if (!dx && !dz) return false; this.ox = ox; this.oz = oz; this.enter();
     for (const e of this.E) { e[2] -= dx; e[3] -= dz; e[4] -= dx; e[5] -= dz; } for (const w of this.ways) for (let i = 0; i < w.n; i++) { w.X[i] -= dx; w.Z[i] -= dz; } for (const q of this.zones) for (let i = 0; i < q.P.length; i += 2) { q.P[i] -= dx; q.P[i + 1] -= dz; }
     for (const l of this.lifts) { l.x0 -= dx; l.x1 -= dx; l.z0 -= dz; l.z1 -= dz; } for (const L of [this.padL, this.huts, this.peaks]) for (const p of L) { p.x -= dx; p.z -= dz; } this.kick.clear(); return true;
   }
+  /** Ustawia przelicznik mapa ↔ świat według tego regionu. */
+  enter() { this.uc = this.UC - this.ox / CELL; this.vc = this.VC - this.oz / CELL; if (AREA.id === this.area) { AREA.uc = this.uc; AREA.vc = this.vc; } }
   /** Numer kratki o boku `c`, niezależny od położenia punktu zero. */
   cell(x, z, c) { return key(Math.floor((x + this.ox) / c), Math.floor((z + this.oz) / c)); }
 
   /** Mapa wysokości wygładzona splajnem trzeciego stopnia; zapisuje też spadek. Poza krawędzią odbija się jak w lustrze. */
   base(x, z) {
-    const { h, w, n } = this.D, u = AREA.uc - x / CELL, v = AREA.vc - z / CELL, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+    const { h, w, n } = this.D, u = this.uc - x / CELL, v = this.vc - z / CELL, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
     const a2 = a * a, a3 = a2 * a, b2 = b * b, b3 = b2 * b, X = WX, Y = WY, dX = DX, dY = DY;
     X[0] = (1 - 3 * a + 3 * a2 - a3) / 6; X[1] = (4 - 6 * a2 + 3 * a3) / 6; X[2] = (1 + 3 * a + 3 * a2 - 3 * a3) / 6; X[3] = a3 / 6; dX[0] = (-1 + 2 * a - a2) / 2; dX[1] = (-4 * a + 3 * a2) / 2; dX[2] = (1 + 2 * a - 3 * a2) / 2; dX[3] = a2 / 2;
     Y[0] = (1 - 3 * b + 3 * b2 - b3) / 6; Y[1] = (4 - 6 * b2 + 3 * b3) / 6; Y[2] = (1 + 3 * b + 3 * b2 - 3 * b3) / 6; Y[3] = b3 / 6; dY[0] = (-1 + 2 * b - b2) / 2; dY[1] = (-4 * b + 3 * b2) / 2; dY[2] = (1 + 2 * b - 3 * b2) / 2; dY[3] = b2 / 2;
@@ -66,14 +73,14 @@ export class Relief {
   put(e, R) { const [, , x0, z0, x1, z1] = e; this.E.push(e); for (let i = Math.floor((Math.min(x0, x1) - R) / HC); i <= Math.floor((Math.max(x0, x1) + R) / HC); i++) for (let j = Math.floor((Math.min(z0, z1) - R) / HC); j <= Math.floor((Math.max(z0, z1) + R) / HC); j++) { const k = key(i, j); let c = this.cells.get(k); if (!c) this.cells.set(k, (c = [])); c.push(e); } }
   /** Dokłada trasę: profil wysokości bez podejść, pochylenie w bok i spis odcinków w pobliżu każdego miejsca. */
   way(w) {
-    const { X, Z, n } = w, Y = new Float64Array(n), T = (w.T = new Float32Array(n)), park = w.kind === 'park', chute = w.kind === 'chute', R = park ? 14 : chute ? 3 : 8, wob = w.id.length * 17.3 + w.wid;
+    const { X, Z, n } = w, Y = new Float64Array(n), T = (w.T = new Float32Array(n)), park = w.kind === 'park', chute = w.kind === 'chute' || w.kind === 'secret' || w.kind === 'line', R = park ? 14 : w.kind === 'chute' ? 3 : 8, wob = w.id.length * 17.3 + w.wid;
     for (let i = 0; i < n; i++) { Y[i] = this.base(X[i], Z[i]); const yaw = w.yaw(i * STEP), c = this.bx * Math.cos(yaw) - this.bz * Math.sin(yaw); T[i] = park || chute ? 0 : clamp(c * 0.3, -0.13, 0.13); }
     const lo = Float64Array.from(Y), hi = Float64Array.from(Y), m = (w.kind === 'piste' ? 0.045 : 0.02) * STEP; for (let i = 1; i < n; i++) lo[i] = Math.min(lo[i], lo[i - 1] - m); for (let i = n - 2; i >= 0; i--) hi[i] = Math.max(hi[i], hi[i + 1] + m); for (let i = 0; i < n; i++) Y[i] = (lo[i] + hi[i]) / 2;
-    if (w.kind === 'piste') { // ściana na trasie dostaje najwyżej ok. 34°: pół skarpy jest ścięte, a pół podsypane
-      const C = Float64Array.from(Y), F = Float64Array.from(Y), t = 0.67 * STEP; for (let i = n - 2; i >= 0; i--) C[i] = Math.min(C[i], C[i + 1] + t); for (let i = 1; i < n; i++) F[i] = Math.max(F[i], F[i - 1] - t); for (let i = 0; i < n; i++) Y[i] += clamp((C[i] + F[i]) / 2 - Y[i], -42, 42);
+    if (w.kind === 'piste' || w.kind === 'line') { // ściana na trasie dostaje najwyżej ok. 34°: pół skarpy jest ścięte, a pół podsypane; linia freeride może być bardziej stroma
+      const C = Float64Array.from(Y), F = Float64Array.from(Y), wild = w.kind === 'line', t = (wild ? 0.92 : 0.67) * STEP, lim = wild ? 16 : 42; for (let i = n - 2; i >= 0; i--) C[i] = Math.min(C[i], C[i + 1] + t); for (let i = 1; i < n; i++) F[i] = Math.max(F[i], F[i - 1] - t); for (let i = 0; i < n; i++) Y[i] += clamp((C[i] + F[i]) / 2 - Y[i], -lim, lim);
     }
     for (let p = 0; p < 2; p++) { const S = Float64Array.from(Y), Q = Float32Array.from(T); for (let i = 0; i < n; i++) { const r = Math.min(R, i, n - 1 - i); let s = 0, q = 0; for (let k = -r; k <= r; k++) { s += S[i + k]; q += Q[i + k]; } Y[i] = s / (2 * r + 1); T[i] = q / (2 * r + 1); } }
-    w.Y = Y; if (!park) for (let i = 0; i < n; i++) { const e = smooth(0, 40, i) * smooth(0, 40, n - 1 - i), s = i * STEP; Y[i] += chute ? -2.2 * e : (this.N.fbm(s / 62, wob, 2) * 1.5 + this.N.get(s / 21, wob + 9) * 0.28) * e; }
+    w.Y = Y; if (!park) for (let i = 0; i < n; i++) { const e = smooth(0, 40, i) * smooth(0, 40, n - 1 - i), s = i * STEP; Y[i] += chute ? (w.kind === 'line' ? 0 : w.kind === 'secret' ? -1.5 : -2.2) * e : (this.N.fbm(s / 62, wob, 2) * 1.5 + this.N.get(s / 21, wob + 9) * 0.28) * e; }
     w.hw = new Float32Array(n); for (let i = 0; i < n; i++) w.hw[i] = park ? w.wid : w.wid * (1 + (chute ? 0.3 : 0.45) * this.N.fbm(i / 19, wob + 31, 2));
     for (let i = 0; i < n - 1; i++) this.put([w, i, X[i], Z[i], X[i + 1], Z[i + 1]], w.wid * 1.25 + (chute ? 34 : park ? 30 : FADE + 12)); this.ways.push(w); return w;
   }
@@ -89,7 +96,7 @@ export class Relief {
     }
     let sw = 0, sh = 0;
     for (let k = 0; k < m; k++) {
-      const r = J[k], w = W[k], i = r.i, t = r.t, a = Math.sqrt(r.d), o = a * -r.side, hw = w.hw[i] + (w.hw[i + 1] - w.hw[i]) * t, e = a - hw; if (w.kind === 'chute') { if (!q.ch || e < q.ce) { q.ch = w; q.ce = e; q.cs = (i + t) * STEP; q.cy = w.Y[i] + (w.Y[i + 1] - w.Y[i]) * t; q.ca = a; q.cw = hw; } continue; }
+      const r = J[k], w = W[k], i = r.i, t = r.t, a = Math.sqrt(r.d), o = a * -r.side, hw = w.hw[i] + (w.hw[i + 1] - w.hw[i]) * t, e = a - hw; if (w.wild) { if (!q.ch || e < q.ce) { q.ch = w; q.ce = e; q.co = o; q.cs = (i + t) * STEP; q.cy = w.Y[i] + (w.Y[i + 1] - w.Y[i]) * t; q.ca = a; q.cw = hw; } continue; }
       const fade = w.kind === 'park' ? 26 : FADE, K = 1 - smooth(0, fade, e), y = w.Y[i] + (w.Y[i + 1] - w.Y[i]) * t + clamp(o, -hw - 9, hw + 9) * (w.T[i] + (w.T[i + 1] - w.T[i]) * t); if (K > q.K) q.K = K; const g = K * (0.04 + sat(-e / hw)) * (w.kind === 'park' ? 3 : 1); sw += g; sh += g * y;
       if (e < q.t) { q.t = e; q.o = o; q.s = (i + t) * STEP; q.w = hw; q.way = w; }
     }
@@ -129,7 +136,8 @@ export class Relief {
       const mm = Math.max(mog, smooth(0.66, 0.8, N.get(X / 230 + 60, Z / 230 + 8) + 0.5)) * smooth(0.2, 0.3, g) * (1 - smooth(0.56, 0.72, g)); if (mm > 0) { const wx = N.get(X / 45, Z / 45) * 2.4, wz = N.get(X / 45 + 19, Z / 45) * 2.4; d += mm * 0.52 * Math.sin(X * 0.72 + wx) * Math.sin(Z * 0.72 + wz); } // muldy co ok. 9 m
       const c = kc; if (c) { const dx = x - c.x, dz = z - c.z, u = dx * c.sx + dz * c.sz, v = Math.abs(dz * c.sx - dx * c.sz); if (u > -c.L && u < 4 && v < c.W + 3.5) { const k = u < 0 ? (1 + u / c.L) ** 2 : 1 - smooth(0, 3.6, u); d += c.H * k * (1 - smooth(c.W * 0.55, c.W + 3.5, v)); } if (u > -32 && u < 55 && v < c.W + 7) open = 0; }
       h = b + d;
-      if (q.ch) { const e = q.ce, en = smooth(0, 70, q.cs) * smooth(0, 90, q.ch.len - q.cs); if (en > 0) { const fl = q.cy + (q.ca / q.cw) ** 2 * 0.9, k = (1 - smooth(-1, 7, e)) * en; h += 7.5 * smooth(1, 8, e) * (1 - smooth(15, 32, e)) * en * smooth(0.3, 0.55, g); h = lerp(h, fl, k); if (e < 9) open = 0; } } // żleb: równe dno, ściany po bokach
+      if (q.ch && q.ch.kind !== 'chute') { const w = q.ch, e = q.ce; if (e < 7) open = 0; if (w.kind === 'line') h = lerp(h, q.cy + (h - b) * 0.3, 0.8 * (1 - smooth(0, 22, e)) * smooth(0, 60, q.cs) * smooth(0, 60, w.len - q.cs)); if (w.kind === 'secret') { const en = smooth(0, 60, q.cs) * smooth(0, 80, w.len - q.cs); h += 2.6 * smooth(1, 7, e) * (1 - smooth(12, 26, e)) * en * smooth(0.2, 0.45, g); h = lerp(h, q.cy + (q.ca / q.cw) ** 2 * 1.1, (1 - smooth(-2, 9, e)) * en); for (const k of w.kicks) { const u = q.cs - k.s, v = Math.abs(q.co - k.o); if (u < -k.L || u > 4 || v > k.W + 3) continue; h += k.H * (u < 0 ? (k.drop ? smooth(-k.L, -3, u) : (1 + u / k.L) ** 2) : 1 - smooth(0, k.drop ? 2 : 3.6, u)) * (k.drop ? 1 - smooth(0, 10, e) : 1 - smooth(k.W * 0.55, k.W + 3, v)); } } } // sekretna trasa: płytka rynna w terenie, z nawianymi skoczniami i progami; linia zawodów tylko łagodzi progi i fałdy
+      else if (q.ch) { const e = q.ce, en = smooth(0, 70, q.cs) * smooth(0, 90, q.ch.len - q.cs); if (en > 0) { const fl = q.cy + (q.ca / q.cw) ** 2 * 0.9, k = (1 - smooth(-1, 7, e)) * en; h += 7.5 * smooth(1, 8, e) * (1 - smooth(15, 32, e)) * en * smooth(0.3, 0.55, g); h = lerp(h, fl, k); if (e < 9) open = 0; } } // żleb: równe dno, ściany po bokach
     }
     if (K > 0) h = lerp(h, q.h, K) + (K < 1 ? 0.5 * smooth(0, 5, q.t) * (1 - smooth(7, 14, q.t)) : 0);
     const Ps = this.pads.get(this.cell(x, z, HC)); let pk = 0; if (Ps) for (const p of Ps) { const e = Math.hypot(x - p.x, z - p.z); if (e < p.r + p.f) { const k = 1 - smooth(p.r, p.r + p.f, e); h = lerp(h, p.h, k); pk = Math.max(pk, k); } }
@@ -149,8 +157,8 @@ export class Relief {
   height(x, z) { _o.full = false; return this.at(x, z, _o).h; }
   /** Kurs prosto w dół stoku. */
   down(x, z) { this.base(x, z); return Math.atan2(this.bx, this.bz); }
-  region(x, z) { const u = toU(x), v = toV(z); let m = 1e9, r = REGIONS[0]; for (const R of REGIONS) for (const [a, b] of R.at) { const d = (a - u) ** 2 + (b - v) ** 2; if (d < m) { m = d; r = R; } } return r; }
-  inside(x, z, pad = 0) { const u = toU(x), v = toV(z), p = pad / CELL; return u > AREA.u0 + p && u < AREA.u1 - p && v > AREA.v0 + p && v < AREA.v1 - p; }
+  region(x, z) { const u = this.uc - x / CELL, v = this.vc - z / CELL; let m = 1e9, r = this.regions[0]; for (const R of this.regions) for (const [a, b] of R.at) { const d = (a - u) ** 2 + (b - v) ** 2; if (d < m) { m = d; r = R; } } return r; }
+  inside(x, z, pad = 0) { const u = this.uc - x / CELL, v = this.vc - z / CELL, p = pad / CELL, B = this.box; return u > B.u0 + p && u < B.u1 - p && v > B.v0 + p && v < B.v1 - p; }
   zoneAt(x, z) { const Zs = this.zc.get(this.cell(x, z, ZC)); if (Zs) for (const q of Zs) if (poly(q.P, x, z) < q.r) return q; return null; }
 }
 const VS = AREA.vs, VK = VS / CELL, mm0 = (t) => 0.45 * (1 - smooth(1, 7, t));

@@ -1,6 +1,7 @@
 // Masyw: jeden otwarty świat 99 × 51 km. Składa teren z kafli, las, skały, snowparki, wyciągi i zabudowę, a wszystko poza rzeźbą powstaje dopiero w pobliżu narciarza.
 import * as THREE from 'three';
 import { World } from './world.js';
+import { Track } from './track.js';
 import { Relief, toX, toZ, toU, toV } from './relief.js';
 import { SPOT_AT } from './massif-spots.js';
 import { Tiles, Patch } from './tiles.js';
@@ -8,15 +9,15 @@ import { snowMaterial } from './snow.js';
 import { rockGeometries, rockGeometriesFar, rockMaterial, treeU, TREE } from './flora.js';
 import { bake, place } from './crags.js';
 import { shared } from './terrain.js';
-import { assets } from './assets.js';
+import { assets, loadArea } from './assets.js';
 import * as P from './props.js';
-import { AREA, altitude, PARKS, COLORS, VILLAGES, SUMMIT_STARTS } from './massif-data.js';
+import { AREA, altitude, useArea, COLORS, SUMMIT_STARTS } from './massif-data.js';
 import { rng, T as M4, clamp, sat, lerp, smooth, disposeTree, freeze } from './util.js';
 
 const CH = 64, SB = 256, CELLT = 7.1, tick = () => new Promise((r) => setTimeout(r)), _o = { full: true }, _v = new THREE.Vector3(), _p = {}, NONE = [];
-let RELIEF = null;
-/** Rzeźba jest jedna na całą grę: korzysta z niej świat i mapa wyboru startu. */
-export const relief = () => (RELIEF ||= new Relief(assets.alps));
+const RELIEF = {};
+/** Rzeźba bieżącego regionu: jedna na całą grę, korzysta z niej świat i mapa wyboru startu. Podany region staje się bieżący. */
+export function relief(id = AREA.id) { if (useArea(id) || !RELIEF[id]) { if (RELIEF[id]) RELIEF[id].enter(); else RELIEF[id] = new Relief(assets.dem[id]); SPOTS[id]?.forEach(settle); } return RELIEF[id]; }
 
 /** Zjazd z punktu wzdłuż spadku: zwraca kurs startowy i ocenę (im niżej, tym lepiej). Narty muszą od razu stać w linii spadku, a stok nie może zaraz wypłaszczyć się ani przechodzić w urwisko. */
 function runout(R, x, z) {
@@ -26,12 +27,11 @@ function runout(R, x, z) {
 /** Wolne miejsce w pobliżu punktu, z którego da się od razu zjechać: bez drzew, skał, budynków i skoczni. Zwraca [x, z, kurs]. */
 export function safeSpot(R, x, z, rough = 1) {
   let best = null, m = 1e9; for (let k = 0; k < 130; k++) {
-    const r = Math.sqrt(k) * 6, a = k * 2.4, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!R.inside(X, Z, 20)) continue; const o = R.at(X, Z, _o); let s = Math.max(0, o.g - 0.74 * rough) * 5 + o.f * 2 + r * 0.006; if (R.q.ch && Math.abs(R.q.ce) < 2) s += 1; if (s >= m) continue; if (R.huts.some((q) => Math.hypot(q.x - X, q.z - Z) < q.r + 8)) continue; if (R.lifts.some((l) => Math.hypot(l.x0 - X, l.z0 - Z) < 11 || Math.hypot(l.x1 - X, l.z1 - Z) < 11)) continue; if (rocky(X, Z)) s += 2; if (o.alt < 2350 && o.f > 0.02) s += 0.6;
+    const r = Math.sqrt(k) * 6, a = k * 2.4, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!R.inside(X, Z, 20)) continue; const o = R.at(X, Z, _o); let s = Math.max(0, o.g - 0.74 * rough) * 5 + o.f * 2 + r * 0.006; if (R.q.ch && Math.abs(R.q.ce) < 2) s += 1; if (s >= m) continue; if (R.huts.some((q) => Math.hypot(q.x - X, q.z - Z) < q.r + 8)) continue; if (R.lifts.some((l) => Math.hypot(l.x0 - X, l.z0 - Z) < 11 || Math.hypot(l.x1 - X, l.z1 - Z) < 11)) continue; if (rocky(R, X, Z)) s += 2; if (o.alt < 2350 && o.f > 0.02) s += 0.6;
     if (s >= m) continue; const [yaw, q] = runout(R, X, Z); s += q; if (s < m) { m = s; best = [X, Z, yaw]; } if (s < 0.06) break; } return best || [x, z, R.down(x, z)];
 }
 /** Czy w polu 64 × 64 m wylosowano w tym miejscu skałę (te same liczby, których użyje las i skały). */
-const ROCKS = new Map();
-function rocky(x, z) { const R = relief(), ci = Math.floor(x / CH), cj = Math.floor(-z / CH); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = (ci + i) * 8192 + cj + j; let L = ROCKS.get(k); if (!L) { if (ROCKS.size > 400) ROCKS.clear(); ROCKS.set(k, (L = rockSpots(R, ci + i, cj + j))); } for (const o of L) if (Math.hypot(o.x - x, o.z - z) < o.s + 3.5) return true; } return false; }
+function rocky(R, x, z) { const C = R.rocks, ci = Math.floor(x / CH), cj = Math.floor(-z / CH); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = (ci + i) * 8192 + cj + j; let L = C.get(k); if (!L) { if (C.size > 400) C.clear(); C.set(k, (L = rockSpots(R, ci + i, cj + j))); } for (const o of L) if (Math.hypot(o.x - x, o.z - z) < o.s + 3.5) return true; } return false; }
 function rockSpots(R, ci, cj) {
   const r = rng(((ci + R.ox / CH) * 374761393) ^ ((cj - R.oz / CH) * 668265263) ^ 1409), x0 = ci * CH, d0 = cj * CH; R.base(x0 + CH / 2, -d0 - CH / 2); const g0 = Math.hypot(R.bx, R.bz) / AREA.vs, q = R.zoneAt(x0 + CH / 2, -d0 - CH / 2), rk = q?.feat.rock || 0, n = Math.floor(0.35 + 5 * smooth(0.45, 0.85, g0) + rk * 3.5 + r() * 1.4), L = [];
   for (let i = 0; i < n; i++) { const x = x0 + r() * CH, z = -d0 - r() * CH, s = r.range(0.7, 2.1) * (r() < 0.3 ? r.range(1, 2.6) : 1), e = { x, z, s, sy: s * r.range(0.8, 1.3), ry: r() * 6.28, t1: r.range(-0.2, 0.2) }, flat = r() < 0.6, o = R.at(x, z, _o), ch = R.q.ch && R.q.ce < 1.5 + s; if (o.t < 6 + s || ch || (o.g < 0.3 && flat) || o.g > 1.3 || R.q.lift < 200) continue; e.h = o.h; L.push(e); } return L;
@@ -58,21 +58,21 @@ const settle = (s) => { if (s.u !== undefined) { s.x = toX(s.u); s.z = toZ(s.v);
 /** Kurs na starcie trasy: prosto w dół zbocza, ale najwyżej 30° od osi. Ustawiony w poprzek narciarz po kilku metrach by się zatrzymał. */
 function aim(R, x, z, yaw) { const d = 4, a = Math.atan2(R.height(x + d, z) - R.height(x - d, z), R.height(x, z + d) - R.height(x, z - d)) - yaw, k = Math.atan2(Math.sin(a), Math.cos(a)); return yaw + Math.max(-0.52, Math.min(0.52, k)); }
 /** Wszystkie punkty startu na mapie. Gotowe położenia są w massif-spots.js, bo szukanie zjazdu z 200 miejsc trwałoby na telefonie kilka sekund; `search` liczy je od nowa. */
-let SPOTS = null;
+const SPOTS = {};
 export function startSpots(R = relief(), search = false) {
-  if (SPOTS && !search) return SPOTS; const L = [], known = (kind, id, f) => { const a = !search && SPOT_AT[`${kind}:${id}`]; return a ? [toX(a[0]), toZ(a[1]), a[2]] : f(); }, add = (kind, id, name, [x, z, yaw], text, extra) => L.push(spotAt(R, kind, id, name, x, z, yaw, text, extra));
+  if (SPOTS[R.area] && !search) return SPOTS[R.area]; const L = [], known = (kind, id, f) => { const a = !search && SPOT_AT[R.area]?.[`${kind}:${id}`]; return a ? [toX(a[0]), toZ(a[1]), a[2]] : f(); }, add = (kind, id, name, [x, z, yaw], text, extra) => L.push(spotAt(R, kind, id, name, x, z, yaw, text, extra));
   for (const l of R.lifts) add('lift', l.id, `Wyciąg ${l.name}`, known('lift', l.id, () => { const q = R.near(l.x0, l.z0), W = q.way?.kind === 'piste' && q.t < 60 && q.s < 160 ? q.way : null; if (!W) return safeSpot(R, l.x0 - Math.sin(l.yaw) * 20, l.z0 - Math.cos(l.yaw) * 20); const p = W.at(Math.max(wayStart(W), q.s), -W.wid * 0.45); return [p.x, p.z, aim(R, p.x, p.z, p.yaw)]; }), 'Górna stacja wyciągu');
-  for (const w of R.ways) {
-    const P = known(w.kind, w.id, () => { const p = w.at(w.kind === 'park' ? 3 : wayStart(w), 0); return [p.x, p.z, w.kind === 'piste' ? aim(R, p.x, p.z, p.yaw) : p.yaw]; }), E = { len: Math.round(w.len), drop: Math.round((w.y(0) - w.y(w.len)) / AREA.vs) };
-    if (w.kind === 'chute') add('chute', w.id, w.name, P, 'Ukryty żleb między skałami', E); else add(w.kind, w.id, w.name, P, w.kind === 'park' ? w.def.text : `${COLORS[w.def.color][0]} trasa`, { ...E, color: w.def.color, diff: w.def.diff });
+  for (const w of R.ways) if (w.kind !== 'line') {
+    const P = known(w.kind, w.id, () => { const p = w.at(w.kind === 'park' || w.kind === 'secret' ? 3 : wayStart(w), 0); return [p.x, p.z, w.kind === 'piste' ? aim(R, p.x, p.z, p.yaw) : p.yaw]; }), E = { len: Math.round(w.len), drop: Math.round((w.y(0) - w.y(w.len)) / AREA.vs) };
+    if (w.kind === 'chute') add('chute', w.id, w.name, P, 'Ukryty żleb między skałami', E); else if (w.kind === 'secret') add('secret', w.id, w.name, P, w.def.text, { ...E, diff: w.def.diff, type: w.def.type }); else add(w.kind, w.id, w.name, P, w.kind === 'park' ? w.def.text : `${COLORS[w.def.color][0]} trasa`, { ...E, color: w.def.color, diff: w.def.diff });
   }
   for (const q of R.zones) add('zone', q.id, q.name, known('zone', q.id, () => { let a = q.P[0], b = q.P[1]; if (q.feat.tree) for (let i = 0; i < 30 && altitude(R.base(a, b)) > 2230; i++) { const t = (i / 30) * (q.P.length / 2 - 1), k = Math.floor(t) * 2; a = lerp(q.P[k], q.P[k + 2], t % 1); b = lerp(q.P[k + 1], q.P[k + 3], t % 1); } return safeSpot(R, a, b); }), q.text, { diff: q.diff, type: q.kind });
   for (const p of R.peaks) add('peak', p.name, p.name, known('peak', p.name, () => { const e = R.down(p.x, p.z); return safeSpot(R, p.x - Math.sin(e) * 14, p.z - Math.cos(e) * 14, 1.25); }), 'Szczyt', { start: SUMMIT_STARTS.includes(p.name), top: p.alt });
-  for (const V of VILLAGES) add('village', V.name, V.name, known('village', V.name, () => safeSpot(R, toX(V.at[0]), toZ(V.at[1]))), 'Wioska w dolinie');
-  return search ? L : (SPOTS = L);
+  for (const V of R.villages) add('village', V.name, V.name, known('village', V.name, () => safeSpot(R, toX(V.at[0]), toZ(V.at[1]))), 'Wioska w dolinie');
+  return search ? L : (SPOTS[R.area] = L);
 }
 /** Przenosi punkt zero świata w okolicę miejsca startu. */
-export function rebase(R, s) { if (s.u !== undefined && R.rebase(s.u, s.v)) { ROCKS.clear(); if (SPOTS) SPOTS.forEach(settle); } return settle(s); }
+export function rebase(R, s) { if (s.u !== undefined && R.rebase(s.u, s.v)) { R.rocks.clear(); SPOTS[R.area]?.forEach(settle); } return settle(s); }
 
 /** Wyciąg krzesełkowy ustawiony pod dowolnym kątem: wewnątrz pracuje ten sam wyciąg co na innych trasach. */
 class SlantLift {
@@ -92,13 +92,13 @@ export class Massif extends World {
   constructor(scene, forest, quality) { super(scene, forest, quality); this.open = true; this.rockR = { low: 45, medium: 70, high: 100 }[quality] || 135; this.near0 = quality === 'low' ? 250 : quality === 'medium' ? 390 : quality === 'high' ? 640 : 800; }
   async build(def, onProgress = () => {}, at = null) {
     this.dispose(); this.def = def; this.cells.clear(); this.nets = null; this.gates = null; this.mist = null; this.models = []; this.chimneys = []; this.lampPos = []; this.huts = []; const q = this.quality; onProgress(0.04, 'Wypiętrzanie masywu'); await tick();
-    const R = (this.relief = relief()); at ||= startSpots(R)[0]; rebase(R, at); onProgress(0.12, 'Wypiętrzanie masywu'); await tick(); this.group = new THREE.Group(); this.scene.add(this.group); const T = (this.terrain = this.tiles = new Tiles(R, q, !!this.field)); this.scene.add(T.group); this.snow = snowMaterial({ field: !!this.field });
-    let low = 1e9; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) low = Math.min(low, R.base(at.x + i * 900, at.z + j * 900)); this.course = { def, len: 1e9, d0: -1e9, d1: 1e9, routes: [1], x: () => 0, y: () => low + 60, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, closest() { return this; } }; this.lift = IDLE; this.lifts = []; this.sb = new Map(); this.ch = new Map(); this.sites = []; this.hash = new Map(); this.siteT = 0; this.ramps = []; this.rampSets = {}; treeU.uTreeD.value = this.near0; this.scene.add(this.forest.group); this.plan();
+    await loadArea(def.area || 'massif'); const R = (this.relief = relief(def.area || 'massif')); at ||= this.want ? this.trackSpot(R, this.want[0]) : startSpots(R)[0]; rebase(R, at); onProgress(0.12, 'Wypiętrzanie masywu'); await tick(); this.track = null; this.trackSites = []; this.group = new THREE.Group(); this.scene.add(this.group); const T = (this.terrain = this.tiles = new Tiles(R, q, !!this.field)); this.scene.add(T.group); this.snow = snowMaterial({ field: !!this.field });
+    let low = 1e9; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) low = Math.min(low, R.base(at.x + i * 900, at.z + j * 900)); this.course = { def, len: 1e9, d0: -1e9, d1: 1e9, routes: [1], x: () => 0, y: () => low + 60, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, closest() { return this; } }; this.lift = IDLE; this.lifts = []; this.sb = new Map(); this.ch = new Map(); this.sites = []; this.hash = new Map(); this.siteT = 0; this.ramps = []; this.rampSets = {}; treeU.uTreeD.value = this.near0; this.scene.add(this.forest.group); this.plan(); this.lay();
     await this.moveTo(at, (k) => onProgress(0.15 + k * 0.8, k < 0.5 ? 'Rzeźbienie zboczy' : 'Sadzenie lasu'));
   }
   /** Przygotowuje okolicę punktu, zanim pojawi się tam narciarz. Dalekie miejsce dostaje nowy świat z punktem zero w pobliżu (`keep`: bez tego, na przykład na szczycie wyciągu). */
   async moveTo(s, onProgress = () => {}, keep = false) {
-    const R = this.relief; settle(s); if (!keep && Math.hypot(s.x, s.z) > 9000) return this.build(this.def, onProgress, s);
+    const R = relief(this.relief.area); settle(s); if (!keep && Math.hypot(s.x, s.z) > 9000) return this.build(this.def, onProgress, s);
     const eye = _v.set(s.x, R.height(s.x, s.z) + 4, s.z).clone(); this.home = { x: s.x, z: s.z, u: s.u, v: s.v, yaw: s.yaw }; for (const [a, b] of CORNERS) this.tiles.ensure(s.x + a * 45, s.z + b * 45);
     await this.tiles.prime(eye, tick, (k) => onProgress(k * 0.6)); for (let i = 0; i < 400 && this.woods(eye, 24); i++) { onProgress(0.6 + 0.3 * sat(i / 30)); await tick(); } this.siteT = 0; for (let i = 0; i < 60 && this.stream(eye); i++) { onProgress(0.9 + 0.1 * sat(i / 20)); await tick(); }
     if (this.field && !this.patch) { this.patch = new Patch(this.tiles); this.patch.move(s.x, s.z); this.field.attach(this.patch, { far: this.tiles.range[2] }); } this.follow(s.x, s.z); onProgress(1);
@@ -106,23 +106,28 @@ export class Massif extends World {
   /** Spadek w kierunku jazdy, wygładzony: według niego ustawia się kamera. */
   pitch(x, z, yaw) { const R = this.relief, s = Math.sin(yaw), c = Math.cos(yaw), a = this.tiles.height(x, z), b = R.height(x - s * 26, z - c * 26), e = R.height(x - s * 12, z - c * 12); return clamp((a - b) / 26 * 0.6 + (a - e) / 12 * 0.4, -0.35, 1.15); }
   setMode(mode) { this.mode = mode; }
+  /** Czy region jest już zbudowany i wystarczy się w nim przenieść. */
+  ready(area) { return !!this.group && this.relief?.area === area; }
   follow(x, z) { if (!this.patch) return; const m = this.patch.move(x, z); if (m) this.field.shift(m); }
 
   // ---------------------------------------------------------------- ROZKŁAD OBIEKTÓW
   plan() {
     const R = this.relief; this.parks = [];
     for (const w of R.ways) if (w.kind === 'park') {
-      const list = w.def.set.map(([d, o, type, rot = 0]) => { const p = w.at(d, o), r = { ...P.RAMP[type], type, d, o, x: p.x, z: p.z, yaw: p.yaw + rot, park: w.id }; this.ramps.push(r); const s = Math.sin(r.yaw), c = Math.cos(r.yaw), K = new Set(); for (let u = -1; u <= r.L + 1.5; u += 2.5) for (let v = -r.W / 2 - 1; v <= r.W / 2 + 1; v += Math.min(2.5, r.W / 2)) K.add(hk(r.x - s * u + c * v, r.z - c * u - s * v)); for (const k of K) { if (!this.hash.has(k)) this.hash.set(k, []); this.hash.get(k).push(r); } return r; });
+      const list = w.def.set.map((q) => this.ramp(w, q));
       this.parks.push({ w, list }); const m = w.at(w.len / 2); this.sites.push({ x: m.x, z: m.z, R: w.len / 2, make: (g, S) => this.park(w, list, g, S) });
     }
     for (const w of R.ways) if (w.kind === 'piste') for (let s = 0; s < w.len - 60; s += 480) { const e = Math.min(w.len, s + 480), m = w.at((s + e) / 2); this.sites.push({ x: m.x, z: m.z, R: 250, make: (g, S) => this.piste(w, s, e, g, S) }); }
     for (const w of R.ways) if (w.kind === 'chute') { const p = w.at(0); this.sites.push({ x: p.x, z: p.z, R: 20, make: (g) => this.board(g, p.x + Math.cos(p.yaw) * (w.wid + 3), p.z - Math.sin(p.yaw) * (w.wid + 3), p.yaw, w.name.toUpperCase(), 'ukryty żleb') }); }
+    for (const w of R.ways) if (w.kind === 'secret') { for (const q of w.def.set) this.ramp(w, q); for (let s = 0; s < w.len - 60; s += 480) { const e = w.len - s < 540 ? w.len : s + 480, m = w.at((s + e) / 2); this.sites.push({ x: m.x, z: m.z, R: 260, make: (g, S) => this.secret(w, s, e, g, S) }); if (e === w.len) break; } }
     for (const q of R.zones) { const s = startSpots(R).find((a) => a.kind === 'zone' && a.id === q.id), c = Math.cos(s.yaw), n = Math.sin(s.yaw); this.sites.push({ x: s.x, z: s.z, R: 20, make: (g) => this.board(g, s.x + c * 7 - n * 9, s.z - n * 7 - c * 9, s.yaw, q.name.toUpperCase(), `${q.kind} · ${q.diff}`) }); }
     for (const p of R.peaks) this.sites.push({ x: p.x, z: p.z, R: 10, make: (g) => this.summit(p, g) });
     for (const l of R.lifts) this.sites.push({ x: l.x1, z: l.z1, x2: l.x0, z2: l.z0, R: 20, make: (g, S) => { const L = new SlantLift(this.tiles, l, this.quality === 'low' ? 400 : this.quality === 'medium' ? 520 : 700); g.add(L.group); S.lift = L; this.lifts.push(L); for (const o of L.obst) this.pin(o, S); this.lamp(L.W(7, l.len + 6), l.yaw, g, S); this.lamp(L.W(-7, -5), l.yaw, g, S); if (this.quality !== 'low') { const c = []; for (let i = 0; i < 7; i++) { const [x, z] = L.W(9 + (i % 4) * 2.1, l.len + 2 + i * 1.4); c.push({ x, z, rot: i * 1.7 }); } g.add(P.buildCrowd(this.tiles, c, l.id.length * 31)); } } });
-    const big = R.huts.filter((h) => h.name), vil = VILLAGES.map((V) => { const X = toX(V.at[0]), Z = toZ(V.at[1]); return { V, X, Z, L: R.huts.filter((h) => !h.name && Math.hypot(h.x - X, h.z - Z) < V.r + 60) }; }); for (const h of big) this.sites.push({ x: h.x, z: h.z, R: 20, make: (g, S) => this.houses([h], g, S) }); for (const v of vil) this.sites.push({ x: v.X, z: v.Z, R: v.V.r, make: (g, S) => { this.houses(v.L, g, S); for (const h of v.L.filter((_, i) => i % 2 === 0)) this.lamp([h.x + Math.cos(h.yaw) * 9 + Math.sin(h.yaw) * 6, h.z - Math.sin(h.yaw) * 9 + Math.cos(h.yaw) * 6], h.yaw, g, S); } });
+    const big = R.huts.filter((h) => h.name), vil = R.villages.map((V) => { const X = toX(V.at[0]), Z = toZ(V.at[1]); return { V, X, Z, L: R.huts.filter((h) => !h.name && Math.hypot(h.x - X, h.z - Z) < V.r + 60) }; }); for (const h of big) this.sites.push({ x: h.x, z: h.z, R: 20, make: (g, S) => this.houses([h], g, S) }); for (const v of vil) this.sites.push({ x: v.X, z: v.Z, R: v.V.r, make: (g, S) => { this.houses(v.L, g, S); for (const h of v.L.filter((_, i) => i % 2 === 0)) this.lamp([h.x + Math.cos(h.yaw) * 9 + Math.sin(h.yaw) * 6, h.z - Math.sin(h.yaw) * 9 + Math.cos(h.yaw) * 6], h.yaw, g, S); } });
     this.crystals = { collect: (p) => { let out = NONE; for (const s of this.sites) if (s.cr && Math.hypot(s.x - p.x, s.z - p.z) < s.R + 60) { const g = s.cr.collect(p); if (g.length) out = out.length ? out.concat(g) : g; } return out; }, reset: () => { for (const s of this.sites) s.cr?.reset(); } };
   }
+  /** Skocznia, rail albo box z listy [s, o, rodzaj, obrót] w układzie trasy. */
+  ramp(w, [d, o, type, rot = 0]) { const p = w.at(d, o), r = { ...P.RAMP[type], type, d, o, x: p.x, z: p.z, yaw: p.yaw + rot, park: w.id }; this.ramps.push(r); const s = Math.sin(r.yaw), c = Math.cos(r.yaw), K = new Set(); for (let u = -1; u <= r.L + 1.5; u += 2.5) for (let v = -r.W / 2 - 1; v <= r.W / 2 + 1; v += Math.min(2.5, r.W / 2)) K.add(hk(r.x - s * u + c * v, r.z - c * u - s * v)); for (const k of K) { if (!this.hash.has(k)) this.hash.set(k, []); this.hash.get(k).push(r); } return r; }
   face(x, z, yaw) { return { x: () => x, yaw: () => yaw, half: () => 10 }; }
   pin(o, S) { this.obstacle(o); (S.obst ||= []).push(o); }
   lamp([x, z], rot, g, S) { const y = this.tiles.height(x, z), l = { x, y, z, rot }; if (this.near(x, z).some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) return; (S.lamps ||= []).push(l); this.lampPos.push(l); g.add(P.buildLamps(this.tiles, null, [l])); this.pin({ x, z, r: 0.25, top: y + 9, msg: 'Latarnia!' }, S); }
@@ -138,6 +143,31 @@ export class Massif extends World {
     const r = rng(a * 7 + w.id.length * 131); for (let s = a + 90; s < b - 50; s += 180) { const u = r.range(-0.55, 0.55), v = r.range(-0.55, 0.55); for (let i = 0; i < 5; i++) { const q = w.at(s + i * 7, lerp(u, v, i / 4) * w.half(s)); c.push({ x: q.x, z: q.z }); } } if (c.length) { S.cr = new P.Crystals(T, c, (x, z) => T.height(x, z)); g.add(S.cr.mesh); }
     if (!a) { const a0 = wayStart(w) + 24, p = w.at(a0), q = w.at(a0 + 6, w.half(a0) + 3.5); g.add(P.buildArch(T, this.face(p.x, p.z, p.yaw), -p.z, w.name.toUpperCase(), '', col, Math.min(15, w.half(a0) * 0.95), false)); g.add(P.buildTrailSign(T, q.x, q.z, q.yaw - 0.35, { color: col, name: w.name, diff: COLORS[w.def.color][0], len: Math.round(w.len) })); }
   }
+  /** Sekretna trasa: ognisko i kopczyk przy wejściu (jedyny znak w terenie), skalne bramy, głazy, pnie i kryształy po drodze, a na końcu skrzynia. */
+  secret(w, a, b, g, S) {
+    const T = this.tiles, D = w.def, inn = (s) => s >= a && s < b, c = [], crag = [], put = (name, p, h, k, yaw, sink) => { const q = place(name, p.x, T.height(p.x, p.z) - sink, p.z, h, k, yaw); crag.push(q.e); for (const o of q.obst) this.pin(o, S); };
+    for (const s of D.gates) if (inn(s)) { const p = w.at(s); put('arch', p, 9.5, D.half * 1.75, p.yaw, 0.5); } D.rocks.forEach(([s, o], i) => { if (inn(s)) { const p = w.at(s, o); put(i % 2 ? 'slab' : 'tower', p, 2.3 + (i % 3) * 0.5, 0.72, p.yaw + i, 0.3); } }); if (crag.length) { const o = new THREE.Vector3(crag[0].x, T.height(crag[0].x, crag[0].z), crag[0].z); g.add(bake(crag, this.quality !== 'low', o)); }
+    for (const s of this.ramps) if (s.park === w.id && inn(s.d)) P.buildRamp(T, s, this.snow, g);
+    for (const k of w.kicks) if (inn(k.s)) for (let i = 0; i < 4; i++) { const p = w.at(k.s + 4 + i * 4.5, k.o); c.push({ x: p.x, z: p.z, up: k.H * 0.8 + 1.6 + [0, 0.9, 0.9, 0.2][i] }); } const r = rng(a * 11 + w.id.length * 97); for (let s = a + 70; s < b - 40; s += 130) if (!w.kicks.some((k) => Math.abs(k.s - s) < 46)) for (let i = 0; i < 4; i++) { const p = w.at(s + i * 6, r.range(-0.3, 0.3) * D.half); c.push({ x: p.x, z: p.z }); } if (c.length) { S.cr = new P.Crystals(T, c, (x, z) => T.height(x, z)); g.add(S.cr.mesh); }
+    if (!a) { const p = w.at(9, D.half + 2.6), y = T.height(p.x, p.z), q = w.at(6, D.half + 5), v = new THREE.Vector3(q.x, T.height(q.x, q.z) + 0.5, q.z); g.add(P.buildCairn(p.x, y, p.z, p.yaw), P.buildCampfire(q.x, v.y - 0.5, q.z)); this.pin({ x: p.x, z: p.z, r: 0.8, top: y + 1.5, msg: 'Kopczyk!' }, S); this.pin({ x: q.x, z: q.z, r: 0.7, top: y + 0.6, msg: 'Ognisko!' }, S); this.chimneys.push(v); (S.smoke ||= []).push(v); }
+    if (b === w.len) { const p = w.at(w.len - 14, D.half * 0.55), y = T.height(p.x, p.z), e = w.at(w.len - 10), s = P.buildSign(D.name.toUpperCase(), 4.2, 0.95, `koniec trasy, ${Math.round(w.len)} m`), h = (S.chest = P.buildChest(p.x, y, p.z, p.yaw + Math.PI)); g.add(h); this.pin({ x: p.x, z: p.z, r: 0.9, top: y + 1, msg: 'Skrzynia!' }, S); const n = w.at(w.len - 8, -D.half - 2), yn = T.height(n.x, n.z); s.position.set(n.x, yn + 2.3, n.z); s.rotation.y = e.yaw; g.add(s, P.buildPosts(n.x, yn, n.z, e.yaw, 1.7)); this.lamp([w.at(w.len - 16, D.half + 2).x, w.at(w.len - 16, D.half + 2).z], e.yaw, g, S); }
+  }
+  /** Otwiera skrzynię na końcu sekretnej trasy i zwraca jej położenie. */
+  openChest(w) { const p = w.at(w.len - 14); for (const s of this.sites) if (s.chest && Math.hypot(s.chest.position.x - p.x, s.chest.position.z - p.z) < 40) { s.chest.open(); return s.chest.position; } return null; }
+
+  // ---------------------------------------------------------------- ZAWODY
+  /** Punkt startu toru, niezależny od bieżącego punktu zero. */
+  trackSpot(R, def) { const w = R.ways.find((q) => q.id === def.way), from = def.from ?? (w.kind === 'park' ? 3 : wayStart(w)), p = w.at(from + 1); w.from = from; return spotAt(R, 'track', def.id, def.name, p.x, p.z, aim(R, p.x, p.z, p.yaw), ''); }
+  /** Rozstawia tor zawodów z `this.want` ([opis, tryb]) albo zdejmuje poprzedni: start, punkty pomiaru, oznaczenia, bramki i metę. */
+  lay() {
+    const [def, mode] = this.want || NONE; if (this.track && this.track.def === def && this.track.mode === mode) { this.track.reset(); return; } for (const s of this.trackSites || NONE) { const i = this.sites.indexOf(s); if (i < 0) continue; if (s.group) this.raze(s); this.sites.splice(i, 1); } this.trackSites = []; if (this.gates) { disposeTree(this.gates.group); this.gates = null; } this.track = null; if (!def) return;
+    const R = this.relief, w = R.ways.find((q) => q.id === def.way); if (w.from === undefined) this.trackSpot(R, def); const t = (this.track = new Track(w, def, mode, w.from)), T = this.tiles, col = def.color, add = (d, r, make) => { const p = t.at(d), s = { x: p.x, z: p.z, R: r, make }; this.sites.push(s); this.trackSites.push(s); };
+    const arch = (d, text, sub, c, solid, h) => add(d, 20, (g, S) => { const p = t.at(d), H = Math.min(solid ? 15 : 19, h); g.add(P.buildArch(T, this.face(p.x, p.z, p.yaw), -p.z, text, sub, c, H, solid)); if (solid) for (const s of [-1, 1]) { const q = t.at(d, s * H); this.pin({ x: q.x, z: q.z, r: 0.6, top: T.height(q.x, q.z) + 7, msg: 'Słup bramy!' }, S); } });
+    arch(9, 'START', def.name.toUpperCase(), '#15181f', true, t.half(9) + 1); arch(t.len, 'META', def.name.toUpperCase(), '#e4002b', true, t.half(t.len) + 2); if (mode === 'race') t.cps.forEach((d, i) => arch(d, `${i + 1}`, `do mety ${Math.round(t.len - d)} m`, col, false, t.half(d) + 1.5));
+    add(t.len + 14, 30, (g) => { const L = [], F = [], C = ['#e4002b', '#ffffff', '#1769d2', '#f4b400']; for (const s of [-1, 1]) for (let i = 0; i < (this.quality === 'low' ? 4 : 10); i++) { const q = t.at(t.len - 8 + i * 2.6, s * (t.half(t.len) + 3.4 + (i % 3) * 1.3)); L.push({ x: q.x, z: q.z, rot: q.yaw + s * Math.PI * 0.5 }); if (i < 4) { const f = t.at(t.len - 14 + i * 9, s * (t.half(t.len) + 2.4)); F.push({ x: f.x, z: f.z, y: T.height(f.x, f.z), color: C[(i + (s > 0 ? 1 : 0)) % 4] }); } } g.add(P.buildCrowd(T, L, def.id.length * 53), P.buildFlags(F)); });
+    if (t.wild) for (let a = 20; a < t.len - 20; a += 420) add(a + 210, 220, (g) => { const L = []; for (let d = a; d < Math.min(a + 420, t.len - 10); d += 35) for (const s of [-1, 1]) { const q = t.at(d, s * (t.half(d) + 1)); L.push(M4(q.x, T.height(q.x, q.z), q.z, 0, q.yaw, s * -0.05)); } g.add(P.poles(L, col)); });
+    if (mode === 'slalom') { this.gates = new P.Gates(T, t, def.id.length * 37); this.group.add(this.gates.group); }
+  }
   summit(p, g) { const y = this.tiles.height(p.x, p.z), yaw = this.relief.down(p.x, p.z); g.add(P.buildCross(p.x, y, p.z, yaw)); const s = P.buildSign(p.name.toUpperCase(), 2.2, 0.55, `${p.alt} m`); s.position.set(p.x, y + 1.5, p.z); s.rotation.y = yaw; s.translateZ(0.25); g.add(s); }
   houses(L, g, S) {
     const T = this.tiles, sets = {}; for (const h of L) { const y = T.height(h.x, h.z) - 0.05, m = M4(h.x, y, h.z, 0, h.yaw, 0); (sets[h.model] ||= []).push({ m }); this.pin({ x: h.x, z: h.z, r: 5.4, top: y + 7, msg: 'Domek!' }, S); const c = new THREE.Vector3(...{ chalet_a: [1.6, 9.6, 1.2], chalet_b: [1.8, 10.1, 1.2], chalet_c: [1.4, 8.2, 1] }[h.model]).applyMatrix4(m); this.chimneys.push(c); (S.smoke ||= []).push(c); if (h.name) { const s = P.buildSign(h.name, 4, 0.75); s.applyMatrix4(m.clone().multiply(M4(0, 3.35, 6.05))); g.add(s); } }
@@ -150,7 +180,7 @@ export class Massif extends World {
     let b = null, m = 950; for (const s of this.sites) { let d = Math.hypot(s.x - p.x, s.z - p.z); if (s.x2 !== undefined) { const dx = s.x2 - s.x, dz = s.z2 - s.z, t = sat(((p.x - s.x) * dx + (p.z - s.z) * dz) / (dx * dx + dz * dz)); d = Math.hypot(p.x - s.x - dx * t, p.z - s.z - dz * t); } d -= s.R; s.d = d; if (!s.group && d < m) { m = d; b = s; } else if (s.group && d > 1400 && !s.lift?.held) this.raze(s); }
     if (!b) return false; const g = (b.group = new THREE.Group()); b.make(g, b); freeze(g); this.group.add(g); g.updateMatrixWorld(true); if (b.cr) b.cr.mesh.matrixWorldNeedsUpdate = true; this.pick(p); return true;
   }
-  raze(s) { disposeTree(s.group); s.group = s.cr = null; if (s.obst) this.unpin(s.obst); s.obst = null; for (const l of s.lamps || NONE) this.lampPos.splice(this.lampPos.indexOf(l), 1); for (const c of s.smoke || NONE) this.chimneys.splice(this.chimneys.indexOf(c), 1); for (const o of s.models || NONE) this.models.splice(this.models.indexOf(o), 1); if (s.lift) { this.lifts.splice(this.lifts.indexOf(s.lift), 1); if (this.lift === s.lift) this.lift = IDLE; } s.lamps = s.smoke = s.models = s.lift = null; }
+  raze(s) { disposeTree(s.group); s.group = s.cr = null; if (s.obst) this.unpin(s.obst); s.obst = s.chest = null; for (const l of s.lamps || NONE) this.lampPos.splice(this.lampPos.indexOf(l), 1); for (const c of s.smoke || NONE) this.chimneys.splice(this.chimneys.indexOf(c), 1); for (const o of s.models || NONE) this.models.splice(this.models.indexOf(o), 1); if (s.lift) { this.lifts.splice(this.lifts.indexOf(s.lift), 1); if (this.lift === s.lift) this.lift = IDLE; } s.lamps = s.smoke = s.models = s.lift = null; }
   unpin(L) { const S = new Set(L), K = new Set(); for (const o of L) for (let i = Math.floor((o.x - o.r - 2) / 8); i <= Math.floor((o.x + o.r + 2) / 8); i++) for (let j = Math.floor((o.z - o.r - 2) / 8); j <= Math.floor((o.z + o.r + 2) / 8); j++) K.add(i * 100003 + j); for (const k of K) { const c = this.cells.get(k); if (!c) continue; const n = c.filter((o) => !S.has(o)); if (n.length) this.cells.set(k, n); else this.cells.delete(k); } }
   /** Wyciąg, do którego najbliżej: on obsługuje wsiadanie. */
   pick(p) { if (this.lift.held) return; let b = IDLE, m = 1e9; for (const L of this.lifts) { const d = Math.hypot(L.boardAt.x - p.x, L.boardAt.z - p.z); if (d < m) { m = d; b = L; } } this.lift = b; }
@@ -200,7 +230,7 @@ export class Massif extends World {
 
   update(dt, focus, spray, eye = focus) {
     this.t += dt; const T = this.tiles; for (const [a, b] of CORNERS) T.ensure(focus.x + a * 40, focus.z + b * 40); T.update(eye, this.quality === 'low' ? 2.5 : 3.5); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.root(this.grow(Math.floor(focus.x / CH) + i, Math.floor(-focus.z / CH) + j)); this.woods(focus, 1.6); if (Math.hypot(focus.x - (this.siftX ?? 1e9), focus.z - this.siftZ) > 9) { this.siftX = focus.x; this.siftZ = focus.z; for (const s of this.sb.values()) { if (s.mesh) this.sift(s, focus); if (s.cm) this.carve(s, focus); } } if ((this.siteT -= dt) <= 0) this.siteT = this.stream(focus) ? 0.05 : 0.5;
-    if (((this.n = (this.n || 0) + 1) & 15) === 0) this.pick(focus); for (const L of this.lifts) if (!L.held) L.update(dt, focus); this.forest.update(focus); for (const m of this.models) m.update(focus);
+    this.gates?.update(dt, this.t, this); if (((this.n = (this.n || 0) + 1) & 15) === 0) this.pick(focus); for (const L of this.lifts) if (!L.held) L.update(dt, focus); this.forest.update(focus); for (const m of this.models) m.update(focus);
     if (this.field && this.patch) { this.follow(focus.x, focus.z); const on = eye.distanceTo(focus) < T.range[0] * 0.45; if (on !== !this.field.off) { this.field.off = !on; if (on) this.field.key = ''; else this.patch.show(); } }
     if (spray) for (const c of this.chimneys) if (Math.hypot(c.z - focus.z, c.x - focus.x) < 260 && Math.random() < dt * 9) spray.emit(c.x, c.y, c.z, 0.5 + shared.uWind.value * 2, 3.8 + Math.random() * 1.6, 0.3, 1.3, 3.4, 0.24);
   }

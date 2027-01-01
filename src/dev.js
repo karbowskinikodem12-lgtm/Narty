@@ -26,6 +26,13 @@ function slalom(P, c, G, d, v, i, skill) {
   const D = clamp(v * 1.1, 6, 28), e = wrapPi(Math.atan2(X(d + D) - P.pos.x, D) - Math.atan2(P.vel.x, -P.vel.z)); i.lx = clamp((((2 * Math.sin(e)) / D) * 0.85 + cur(d + v * 0.45) * 0.35) * v * v * 0.115 + e * 0.3, -1, 1); i.vm = vm;
   if (v > vm) { const k = clamp((v - vm) * 0.45, 0.2, 1); if (Math.abs(i.lx) < 0.15) i.ly = -k; else i.ly = -(0.5 + k * 0.25); } else if (v < 7) i.ly = 1; return i;
 }
+/** Tor w otwartym świecie: patrzy na oś przed sobą (albo na środek bramki), zwalnia przed łukiem i na zbyt dużej prędkości. */
+export function trackPilot(T, P, { gates = null, vmax = T.wild ? 21 : 31, skill = 1 } = {}) {
+  T.follow(P.pos.x, P.pos.z); const d = T.d, v = P.speed, i = idle(); if (P.rider.air) return i; if (P.crashed) { i.ly = 1; return i; } const off = (s) => { if (!gates) return 0; const k = gates.findIndex((q) => q.d > s), b = gates[k], a = gates[k - 1] || { d: 0, o: 0 }; if (!b) return gates[gates.length - 1].o * 0.5; return a.o + (b.o - a.o) * (0.5 - Math.cos(((s - a.d) / (b.d - a.d)) * Math.PI) / 2); };
+  const cur = (s) => (T.dx(s + 9) - T.dx(s - 9)) / 18 + (off(s + 5) - 2 * off(s) + off(s - 5)) / 25; let vm = vmax; for (let s = d; s < d + v * 2.6; s += 5) vm = Math.min(vm, Math.sqrt((5.2 * skill) / Math.max(Math.abs(cur(s)), 0.004)) + Math.max(0, s - d - v * 0.3) * 0.09);
+  const D = clamp(v * (gates ? 0.95 : 1.15), 7, 34), q = T.at(d + D, off(d + D)), e = wrapPi(Math.atan2(-P.vel.x, -P.vel.z) - Math.atan2(-(q.x - P.pos.x), -(q.z - P.pos.z))); i.lx = clamp((((2 * Math.sin(e)) / D) * 0.85 + cur(d + v * 0.45) * 0.35) * v * v * 0.115 + e * 0.3, -1, 1);
+  if (v > vm) { const k = clamp((v - vm) * 0.4, 0.2, 1); if (Math.abs(i.lx) < 0.15 && v < 20) i.ly = -k; else { i.ly = -(0.5 + k * 0.4); if (v > vm + 3) i.lx = clamp(i.lx * 1.4 || 0.4, -1, 1); } } else if (v < 7) i.ly = 1; return i;
+}
 /** Lot: trzyma gałkę, dopóki do celu zostaje więcej, niż ciało dokręci samo, a potem puszcza i pozwala się wyrównać do lądowania. */
 export function stunt(R, P, i, f, s, g) {
   const t = R.land.time, nf = Math.abs(f) * TAU, ns = Math.abs(s) * Math.PI; if (P.airT < 0.06) R.apGo = t > 0.35 + 0.6 * Math.abs(f) + 0.17 * Math.abs(s); /* z krótkiego podskoku nie rzuca się salta */ const go = R.apGo && t > 0.3, I = R.air3.I, cf = Math.min(t, (I * Math.abs(P.flipV)) / 280 + 0.05), cs = Math.min(t, (I * Math.abs(P.spinV)) / 140 + 0.05); /* tyle ciało dokręci samo po puszczeniu gałki */

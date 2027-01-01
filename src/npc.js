@@ -37,40 +37,41 @@ export class Crowd {
   off(p) { const w = (p.path || this.world.course).half(p.d) - 1.8; return clamp(p.base + Math.sin((p.d / p.wave) * 6.283 + p.ph) * p.amp, -0.95, 0.95) * w; }
   /** Rywale: profil czasu z fizyki stoku przeskalowany do czasu docelowego. */
   addRivals(times) {
-    const c = this.world.course, N = Math.floor(c.len + 160), T = new Float32Array(N); let v = 1, t = 0;
+    const c = this.course, N = Math.floor(c.len + 160), T = new Float32Array(N); let v = 1, t = 0;
     for (let d = 1; d < N; d++) { const a = 9.81 * c.slope(d) - 0.42 - v * v * 0.0031 - Math.abs(c.dx(d + 5) - c.dx(d - 5)) * v * 0.55 + (v < 8 ? 3 : 0) - (d > c.len + 20 ? 4.5 : 0); v = Math.max(1.5, Math.sqrt(Math.max(1, v * v + 2 * a))); t += 1 / v; T[d] = t; }
     this.prof = T; const tot = T[Math.floor(c.len)];
-    times.forEach((time, i) => { const p = new Npc(this.world, 900 + this.world.def.seed + i * 13); p.name = RIVALS[i]; p.k = time / tot; p.finish = time; p.lane = [-0.8, 0.52, -0.52, 0.8, -0.27][i % 5]; p.d = 0; p.sp = 0; p.amp = p.r.range(0.08, 0.2); p.wave = p.r.range(110, 170); p.tr = new Track(this.scene, 260); this.scene.add(p.sk.root); p.place(1, this.lane(p), 0, 0, FAR); this.rivals.push(p); });
+    times.forEach((time, i) => { const p = new Npc(this.world, 900 + this.world.def.seed + i * 13); p.name = RIVALS[i]; p.path = this.world.track; p.k = time / tot; p.finish = time; p.lane = [-0.8, 0.52, -0.52, 0.8, -0.27][i % 5]; p.d = 0; p.sp = 0; p.amp = p.r.range(0.08, 0.2); p.wave = p.r.range(110, 170); p.tr = new Track(this.scene, 260); this.scene.add(p.sk.root); p.place(1, this.lane(p), 0, 0, FAR); this.rivals.push(p); });
   }
-  lane(p) { const w = this.world.course.half(p.d) - 2, k = sat(p.d / 160), o = lerp(p.lane, p.lane * 0.45 + Math.sin((p.d / p.wave) * 6.283 + p.ph) * p.amp - clamp(this.world.course.dx(p.d + 25) - this.world.course.dx(p.d), -0.5, 0.5) * -0.8, k); return clamp(o, -0.9, 0.9) * w; }
+  lane(p) { const c = this.course, w = c.half(p.d) - 2, k = sat(p.d / 160), o = lerp(p.lane, p.lane * 0.45 + Math.sin((p.d / p.wave) * 6.283 + p.ph) * p.amp - clamp(c.dx(p.d + 25) - c.dx(p.d), -0.5, 0.5) * -0.8, k); return clamp(o, -0.9, 0.9) * w; }
+  /** Tor, którym jadą rywale: linia zawodów w otwartym świecie albo cała pojedyncza trasa. */
+  get course() { return this.world.track || this.world.course; }
   addGhost(cfg, data) { const sk = new Skier(cfg, { ghost: true }); this.scene.add(sk.root); this.ghost = { sk, data }; }
   /** Otwarty świat: narciarze jeżdżą trasami i parkami w okolicy gracza; z dala od tras jest pusto. */
   roam(dt, cam, spray) {
     const R = this.world.relief, at = this.focus || cam;
     for (const p of this.list) {
       const W = p.path, q = Math.hypot(p.x - at.x, p.z - at.z); if (W && p.d < W.len - 12 && q < 460) { if (p.fall > 0) { p.fall -= dt; p.sp = damp(p.sp, 0, 3, dt); } else p.sp = damp(p.sp, p.v * clamp(0.55 + W.slope(p.d) * 1.7, 0.45, 1.5) * (1 + Math.sin(p.d / 40 + p.ph) * 0.12), 0.8, dt); p.d += p.sp * 0.95 * dt; const o = this.off(p); p.place(p.d, o + this.dodge(W, p.d, o), p.sp, dt, cam, spray); this.trail(p); continue; }
-      p.path = null; p.sk.root.visible = false; p.x = p.z = 1e9; p.tr?.lift(); if ((p.wait -= dt) > 0) continue; p.wait = 1 + p.r() * 2; const a = p.r() * 6.28, r = p.r.range(90, 330), n = R.near(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r), w = n.way; if (!w || w.kind === 'chute' || n.t > 70) continue; const s = n.s + p.r.range(-30, 30); if (s < 15 || s > w.len - 80) continue;
+      p.path = null; p.sk.root.visible = false; p.x = p.z = 1e9; p.tr?.lift(); if ((p.wait -= dt) > 0) continue; p.wait = 1 + p.r() * 2; const a = p.r() * 6.28, r = p.r.range(90, 330), n = R.near(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r), w = n.way; if (!w || n.t > 70) continue; const s = n.s + p.r.range(-30, 30); if (s < 15 || s > w.len - 80) continue;
       const e = w.at(s, 0, _at); if (Math.hypot(e.x - at.x, e.z - at.z) < 70) continue; p.path = w; p.d = s; p.base = p.r.range(-0.7, 0.7); p.amp = p.r.range(0.12, 0.42); p.wave = p.r.range(36, 62); p.v = p.r.range(8, 14); p.sp = p.v; p.fall = 0; p.air = false; p.vyG = undefined; p.place(p.d, this.off(p), 0, 0, FAR);
     }
   }
   /** Omija elementy snowparku, po których jeździ gracz. */
   dodge(W, d, o) { if (W.kind !== 'park') return 0; for (const [s, c, type] of W.def.set) if (d > s - 22 && d < s + 30 && type !== 'pipe' && Math.abs(o - c) < 7) return (o < c ? -1 : 1) * (7 - Math.abs(o - c)) * smooth(s - 22, s - 4, d); return 0; }
   update(dt, t, playerD, cam, spray, racing) {
-    if (this.world.open) return this.roam(dt, cam, spray);
-    for (const p of this.list) {
+    if (this.world.open) this.roam(dt, cam, spray); else for (const p of this.list) {
       if (p.d > this.world.course.len + 25 || p.d < playerD - 170 || p.d > playerD + 620) { const ahead = playerD + p.r.range(180, 420); if (ahead < this.world.course.len - 60) this.respawn(p, ahead); else if (p.d > this.world.course.len + 25) this.respawn(p, p.r.range(10, Math.max(30, this.world.course.len * 0.4))); }
       if (p.fall > 0) { p.fall -= dt; p.sp = damp(p.sp, 0, 3, dt); } else p.sp = damp(p.sp, p.v * (0.8 + Math.sin(p.d / 40 + p.ph) * 0.12 + this.world.course.slope(p.d) * 0.9), 0.8, dt);
       p.d += p.sp * 0.92 * dt; p.place(p.d, this.off(p), p.sp, dt, cam, spray); this.trail(p);
     }
     for (const p of this.rivals) {
-      if (racing) { const T = this.prof; let i = Math.floor(p.d); while (i < T.length - 2 && T[i + 1] * p.k < t) i++; const a = T[i] * p.k, b = T[i + 1] * p.k, d = Math.min(T.length - 2, i + sat((t - a) / (b - a))); p.sp = dt > 0 ? lerp(p.sp, (d - p.d) / dt, 0.2) : 0; p.d = d; p.brake = d > this.world.course.len + 30 && p.sp > 1 ? 1 : 0; p.cheer = d > this.world.course.len + 100 ? 1 : 0; }
+      if (racing) { const T = this.prof; let i = Math.floor(p.d); while (i < T.length - 2 && T[i + 1] * p.k < t) i++; const a = T[i] * p.k, b = T[i + 1] * p.k, d = Math.min(T.length - 2, i + sat((t - a) / (b - a))); p.sp = dt > 0 ? lerp(p.sp, (d - p.d) / dt, 0.2) : 0; p.d = d; p.brake = d > this.course.len + 30 && p.sp > 1 ? 1 : 0; p.cheer = d > this.course.len + 90 ? 1 : 0; }
       p.place(p.d, this.lane(p), p.sp, dt, cam, spray); this.trail(p);
     }
-    if (this.ghost) { const { sk, data } = this.ghost, i = t * 10, k = Math.floor(i); if (t < 0 || (k + 1) * 4 + 3 >= data.length) sk.root.visible = false; else { sk.root.visible = true; const f = i - k, a = k * 4, y = data[a + 3], yy = data[a + 7]; sk.root.position.set(lerp(data[a], data[a + 4], f), lerp(data[a + 1], data[a + 5], f), lerp(data[a + 2], data[a + 6], f)); sk.root.rotation.set(-0.25, y + Math.atan2(Math.sin(yy - y), Math.cos(yy - y)) * f, 0, 'YXZ'); sk.pose(dt, { lean: clamp((yy - y) * 3, -0.7, 0.7), tuck: 0.6 }, 20); } }
+    if (this.ghost) { const { sk, data } = this.ghost, R = this.world.open ? this.world.relief : ZERO, i = t * 10, k = Math.floor(i); if (t < 0 || (k + 1) * 4 + 3 >= data.length) sk.root.visible = false; else { sk.root.visible = true; const f = i - k, a = k * 4, y = data[a + 3], yy = data[a + 7]; sk.root.position.set(lerp(data[a], data[a + 4], f) - R.ox, lerp(data[a + 1], data[a + 5], f), lerp(data[a + 2], data[a + 6], f) - R.oz); sk.root.rotation.set(-0.25, y + Math.atan2(Math.sin(yy - y), Math.cos(yy - y)) * f, 0, 'YXZ'); sk.pose(dt, { lean: clamp((yy - y) * 3, -0.7, 0.7), tuck: 0.6 }, 20); } }
   }
   trail(p) { if (!p.tr) return; if (p.air || p.sp < 0.5) return p.tr.lift(); const c = Math.cos(p.yaw), s = Math.sin(p.yaw); p.tr.add(p.x, p.y, p.z, c, 0, -s, 0.2 + Math.abs(p.lean) * 0.12, 0.7); }
   /** Miejsce gracza wśród rywali według dystansu. */
   position(d) { return 1 + this.rivals.filter((p) => p.d > d).length; }
   setLight(l) { for (const n of this.list) n.sk.setLight(l); for (const n of this.rivals) n.sk.setLight(l); }
 }
-const FAR = new THREE.Vector3(0, 1e5, 1e6);
+const ZERO = { ox: 0, oz: 0 }, FAR = new THREE.Vector3(0, 1e5, 1e6);

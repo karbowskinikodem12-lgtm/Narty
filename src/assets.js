@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 
-export const assets = { tex: {}, glb: {}, alps: null, near: null };
+/** `dem`, `far`: mapy wysokości i wyglądu z daleka dla każdego regionu otwartego świata. */
+export const assets = { tex: {}, glb: {}, dem: {}, far: {}, near: null };
 const GLB = { skier: 'skier.glb', resort: 'resort.glb' };
-const TEX = { skier: ['skier.webp'], snow: ['snow.webp', 'r'], rock: ['rock.webp', 'r'], wood: ['wood.webp', 'rs'], woodN: ['wood_n.webp', 'r'], boulder: ['boulder.webp', 's'], boulderN: ['boulder_n.webp'], massifN: ['massif_n.webp'], massifC: ['massif_c.webp'] };
-export const ASSET_FILES = [...Object.values(GLB), ...Object.values(TEX).map((t) => t[0]), 'alps_h.webp'];
+const TEX = { skier: ['skier.webp'], snow: ['snow.webp', 'r'], rock: ['rock.webp', 'r'], wood: ['wood.webp', 'rs'], woodN: ['wood_n.webp', 'r'], boulder: ['boulder.webp', 's'], boulderN: ['boulder_n.webp'] };
+/** Region: wysokości, normalne z cieniem, las z trasami i obraz mapy do menu. Drugi region wczytuje się dopiero przy pierwszym otwarciu. */
+const AREA = { massif: ['alps_h.webp', 'massif_n.webp', 'massif_c.webp', 'massif_map.webp'], oberland: ['oberland_h.webp', 'oberland_n.webp', 'oberland_c.webp', 'oberland_map.webp'] };
 
 async function bytes(f) {
   const p = globalThis.__PACK?.[f];
@@ -16,22 +18,24 @@ const bitmap = async (f) => createImageBitmap(new Blob([await bytes(f)], { type:
 async function texture([f, flags = '']) {
   const t = new THREE.Texture(await bitmap(f)); t.flipY = false; t.colorSpace = flags.includes('s') ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (flags.includes('r')) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
-/** Mapa wysokości prawdziwych Alp, 1872 × 960 komórek po 53,1 m: 16 bitów w kanałach R i G, 1/4 m na jednostkę. */
-async function heights() {
-  const b = await bitmap('alps_h.webp'), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data, h = new Float32Array(c.width * c.height);
+/** Mapa wysokości prawdziwych Alp, komórki po 53,1 m: 16 bitów w kanałach R i G, 1/4 m na jednostkę. */
+async function heights(f) {
+  const b = await bitmap(f), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data, h = new Float32Array(c.width * c.height);
   for (let i = 0; i < h.length; i++) h[i] = (d[i * 4] * 256 + d[i * 4 + 1]) / 4; return { h, w: c.width, n: c.height };
 }
+const areas = {};
+export const loadArea = (id) => (areas[id] ||= (async () => { const [h, n, c] = AREA[id], [H, N, C] = await Promise.all([heights(h), texture([n]), texture([c])]); assets.dem[id] = H; assets.far[id] = { n: N, c: C }; })().catch((e) => { delete areas[id]; throw e; }));
 /** Kwadratowy wycinek mapy: panorama za pojedynczymi trasami. */
 function cut({ h, w }, u, v, n) { const o = new Float32Array(n * n); for (let j = 0; j < n; j++) o.set(h.subarray((v + j) * w + u, (v + j) * w + u + n), j * n); return { h: o, n }; }
 export async function loadAssets(onProgress = () => {}) {
   const L = new GLTFLoader(), jobs = [], n = Object.keys(GLB).length + Object.keys(TEX).length + 1; let k = 0; const done = () => onProgress(++k / n);
   for (const id in GLB) jobs.push(bytes(GLB[id]).then((b) => L.parseAsync(b, '')).then((g) => { assets.glb[id] = g; done(); }));
-  for (const id in TEX) jobs.push(texture(TEX[id]).then((t) => { assets.tex[id] = t; done(); })); jobs.push(heights().then((h) => { assets.alps = h; assets.near = cut(h, 960, 0, 768); done(); }));
+  for (const id in TEX) jobs.push(texture(TEX[id]).then((t) => { assets.tex[id] = t; done(); })); jobs.push(loadArea('massif').then(() => { assets.near = cut(assets.dem.massif, 960, 0, 768); done(); }));
   await Promise.all(jobs); return assets;
 }
-/** Obraz mapy masywu do menu, wczytywany dopiero przy pierwszym otwarciu mapy. */
-let mapImg = null;
-export const mapImage = () => (mapImg ||= bitmap('massif_map.webp').catch((e) => { mapImg = null; throw e; }));
+/** Obraz mapy regionu do menu, wczytywany dopiero przy pierwszym otwarciu mapy. */
+const mapImg = {};
+export const mapImage = (id) => (mapImg[id] ||= bitmap(AREA[id][3]).catch((e) => { mapImg[id] = null; throw e; }));
 const cache = new Map();
 /** Prymitywy modelu z resort.glb: [{material, geometry}] */
 export function model(name) {

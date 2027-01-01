@@ -283,7 +283,7 @@ export class Gates {
     const flag = new Geo().box(0.85, 0.75, 0.03, 0, 1.55, 0, 0xffffff).build(); this.flags = new THREE.InstancedMesh(flag, mk(), n);
     this.bend = new Float32Array(n); this.vel = new Float32Array(n); this.pos = [];
     L.forEach((g, k) => {
-      g.yaw = course.yaw(g.d); g.x = course.x(g.d) + g.o; g.z = -g.d; const c = Math.cos(g.yaw), s = Math.sin(g.yaw);
+      const q = course.at ? course.at(g.d, g.o) : { x: course.x(g.d) + g.o, z: -g.d }; g.yaw = course.yaw(g.d); g.x = q.x; g.z = q.z; const c = Math.cos(g.yaw), s = Math.sin(g.yaw);
       for (const e of [0, 1]) { const v = (e ? 1 : -1) * g.half, x = g.x + c * v, z = g.z - s * v, id = k * 2 + e; this.pos.push({ x, y: terrain.height(x, z), z, yaw: g.yaw, v: e ? 1 : -1 }); const C = col(g.red ? '#e4002b' : '#1769d2'); this.poles.setColorAt(id, C); this.flags.setColorAt(id, C); this.place(id); }
     });
     for (const m of [this.poles, this.flags]) { m.castShadow = true; m.frustumCulled = false; this.group.add(m); }
@@ -300,6 +300,28 @@ export class Gates {
     if (dirty) this.poles.instanceMatrix.needsUpdate = this.flags.instanceMatrix.needsUpdate = true;
     const g = this.list[this.next]; this.arrow.visible = !!g; if (g) this.arrow.position.set(g.x, terrain.height(g.x, g.z) + 3.4 + Math.sin(t * 5) * 0.25, g.z), this.arrow.rotation.y = t * 2;
   }
+}
+
+// ------------------------------------------------------------------ SEKRETNE TRASY
+/** Kopczyk z kamieni i skrzyżowane stare narty z czerwoną wstążką: wejście na sekretną trasę. */
+export function buildCairn(x, y, z, yaw) {
+  const g = new Geo(), r = rng(Math.round(x * 3 + z)); let h = -0.15; for (let i = 0; i < 7; i++) { const s = 0.62 - i * 0.075, a = r() * 6.28; g.add(new THREE.DodecahedronGeometry(s, 0), { m: T(x + Math.cos(a) * 0.06 * i, y + h + s * 0.42, z + Math.sin(a) * 0.06 * i, r() * 0.3, a, r() * 0.3, 1, 0.55, 0.92), color: i % 2 ? '#6f7076' : '#87888c', snow: i > 4 ? 0.6 : 2 }); h += s * 0.66; }
+  const c = Math.cos(yaw), s = Math.sin(yaw), G = new Geo(); for (const k of [-1, 1]) { const m = T(x + c * k * 0.34, y + 0.85, z - s * k * 0.34, 0, yaw, 0).multiply(T(0, 0, -0.62, -0.12, 0, k * 0.34)); G.add(new THREE.BoxGeometry(0.085, 2.3, 0.022), { m, color: k > 0 ? '#8d5a2b' : '#7a4a22' }); G.add(new THREE.BoxGeometry(0.1, 0.2, 0.06), { m: m.clone().multiply(T(0, -0.1, 0.03)), color: '#2b2622' }); }
+  G.add(new THREE.BoxGeometry(0.62, 0.11, 0.05), { m: T(x - s * 0.66, y + 1.28, z - c * 0.66, 0, yaw, 0.1), color: '#e4002b' }); G.add(new THREE.BoxGeometry(0.1, 0.62, 0.03), { m: T(x - s * 0.7 + c * 0.16, y + 0.98, z - c * 0.7 - s * 0.16, 0, yaw, 0.16), color: '#c40024' });
+  const o = new THREE.Group(); o.add(shadow(new THREE.Mesh(g.build(), mats.vc)), shadow(new THREE.Mesh(G.build(), mats.vc))); return o;
+}
+/** Małe ognisko: krąg kamieni, polana i żar. Dym dokłada świat, tak jak z kominów. */
+export function buildCampfire(x, y, z) {
+  const g = new Geo(); for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; g.add(new THREE.DodecahedronGeometry(0.17, 0), { m: T(x + Math.cos(a) * 0.55, y + 0.06, z + Math.sin(a) * 0.55, a, a * 2, 0), color: '#6b6c72' }); } for (let i = 0; i < 4; i++) g.add(new THREE.CylinderGeometry(0.06, 0.07, 0.8, 7), { m: T(x, y + 0.16, z, 1.25, i * 0.79, 0), color: '#4a2f1b' });
+  const o = new THREE.Group(), e = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 7), new THREE.MeshBasicMaterial({ color: 0xff8a2e })); e.position.set(x, y + 0.34, z); o.add(shadow(new THREE.Mesh(g.build(), mats.vc)), e); return o;
+}
+/** Okuta skrzynia z wiekiem na zawiasach; `open()` podnosi wieko i odsłania kryształy. */
+export function buildChest(x, y, z, yaw) {
+  const o = new THREE.Group(), lid = new THREE.Group(), b = new Geo(), l = new Geo(), W = '#7a4a22', D = '#5d3616', M = '#d9a53a'; o.position.set(x, y, z); o.rotation.y = yaw;
+  b.box(1.3, 0.62, 0.1, 0, 0.31, 0.37, W).box(1.3, 0.62, 0.1, 0, 0.31, -0.37, D).box(0.1, 0.62, 0.74, -0.6, 0.31, 0, W).box(0.1, 0.62, 0.74, 0.6, 0.31, 0, W).box(1.2, 0.08, 0.7, 0, 0.05, 0, D); for (const k of [-0.42, 0.42]) b.box(0.1, 0.64, 0.86, k, 0.31, 0, M); b.box(0.2, 0.22, 0.06, 0, 0.5, 0.44, M);
+  l.add(new THREE.CylinderGeometry(0.42, 0.42, 1.3, 16, 1, false, 0, Math.PI), { m: T(0, 0, 0.42, 0, 0, Math.PI / 2).multiply(T(0, 0, 0, 0, Math.PI, 0)), color: W }); for (const k of [-0.42, 0.42]) l.add(new THREE.CylinderGeometry(0.44, 0.44, 0.1, 16, 1, false, 0, Math.PI), { m: T(k, 0, 0.42, 0, 0, Math.PI / 2).multiply(T(0, 0, 0, 0, Math.PI, 0)), color: M });
+  lid.position.set(0, 0.62, -0.42); lid.add(shadow(new THREE.Mesh(l.build(), mats.vc))); const gem = new Geo(); for (let i = 0; i < 9; i++) gem.add(new THREE.OctahedronGeometry(0.15), { m: T(-0.42 + (i % 5) * 0.21, 0.44 + (i % 2) * 0.1, i < 5 ? -0.12 : 0.14, i, i * 2, 0), color: 0xffffff }); const c = new THREE.Mesh(gem.build(), new THREE.MeshStandardMaterial({ color: 0x35c8ff, emissive: 0x1590e0, emissiveIntensity: 1.1, roughness: 0.1 }));
+  o.add(shadow(new THREE.Mesh(b.build(), mats.vc)), lid, c); let on = false; o.open = () => { if (on) return; on = true; const t0 = performance.now(), f = () => { const k = Math.min(1, (performance.now() - t0) / 700); lid.rotation.x = -1.9 * k * (2 - k); lid.updateMatrix(); lid.updateMatrixWorld(true); if (k < 1 && o.parent) requestAnimationFrame(f); }; f(); }; return o;
 }
 
 // ------------------------------------------------------------------ KRYSZTAŁY

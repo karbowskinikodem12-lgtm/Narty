@@ -74,9 +74,9 @@ export function pilot(world, v, { y = 0, p = 0 }, { assist = 0, skill = true, la
 }
 
 /** Otwarty masyw bez rysowania: ta sama rzeźba, kafle, drzewa, skały i skocznie co w grze. */
-export async function massif() {
-  const { Massif, relief, rebase } = await import('../src/massif.js'), { Tiles } = await import('../src/tiles.js'), { assets } = await import('../src/assets.js'), { demo } = await import('./alps.mjs'); assets.alps = demo();
-  const w = new Massif({ add() {} }, { addBlock() {}, dropBlock() {}, update() {} }, 'low'); w.relief = relief(); const fresh = () => { w.cells.clear(); w.tiles = w.terrain = new Tiles(w.relief, 'low', false); Object.assign(w, { nets: null, gates: null, lift: { boardAt: {} }, lifts: [], sb: new Map(), ch: new Map(), sites: [], hash: new Map(), ramps: [], lampPos: [], chimneys: [], models: [] }); w.plan(); }; w.course = { x: () => 0, y: () => 0, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, len: 1e9, routes: [1], closest() { return this; } }; fresh();
+export async function massif(area = 'massif') {
+  const { Massif, relief, rebase } = await import('../src/massif.js'), { Tiles } = await import('../src/tiles.js'), { assets } = await import('../src/assets.js'), { demo } = await import('./alps.mjs'); assets.dem[area] = demo(area);
+  const w = new Massif({ add() {} }, { addBlock() {}, dropBlock() {}, update() {} }, 'low'); w.relief = relief(area); const fresh = () => { w.cells.clear(); w.tiles = w.terrain = new Tiles(w.relief, 'low', false); Object.assign(w, { nets: null, gates: null, lift: { boardAt: {} }, lifts: [], sb: new Map(), ch: new Map(), sites: [], hash: new Map(), ramps: [], lampPos: [], chimneys: [], models: [], track: null, trackSites: [] }); w.plan(); w.lay(); }; w.course = { x: () => 0, y: () => 0, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, len: 1e9, routes: [1], closest() { return this; } }; fresh();
   /** Przenosi punkt zero świata do miejsca startu, tak jak gra przed każdym dalekim skokiem. */
   w.go = (s) => { const { ox, oz } = w.relief; rebase(w.relief, s); if (ox !== w.relief.ox || oz !== w.relief.oz) fresh(); return s; };
   /** Doczytuje okolicę punktu tak jak gra w każdej klatce. */

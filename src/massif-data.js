@@ -1,8 +1,10 @@
 // Wielkie Alpy: jeden świat z prawdziwej rzeźby gór od Mont Blanc po Weissmies (99 × 51 km). Współrzędne [u, v] to komórki mapy wysokości po 53,1 m: u rośnie na wschód, v na południe.
 // Kształt gór, nazwy i wysokości szczytów są prawdziwe; przebieg tras, parki i część nazw są wymyślone na potrzeby gry. Ten plik powstaje z planera tras, który szuka stromych linii bez podejść.
 
+import { OBERLAND } from './oberland-data.js';
+
 /** Obszar jazdy i punkt (0, 0) świata gry (`uc`, `vc` przenoszą się w okolicę startu). `sea`: wysokość n.p.m. poziomu zero, `vs`: o ile góry są bardziej strome niż w rzeczywistości. */
-export const AREA = { u0: 12, v0: 12, u1: 1859, v1: 947, uc: 1504, vc: 392, sea: 2200, vs: 1.35 };
+export const AREA = { id: 'massif', u0: 12, v0: 12, u1: 1859, v1: 947, uc: 1504, vc: 392, sea: 2200, vs: 1.35, w: 1872, h: 960 };
 /** Wysokość nad poziomem morza dla wysokości `y` świata gry. */
 export const altitude = (y) => y / AREA.vs + AREA.sea;
 
@@ -263,3 +265,11 @@ export const VILLAGES = [
 
 /** Szczyty widoczne na mapie także z daleka. */
 export const SUMMIT_STARTS = ['Mont Blanc', 'Aiguille du Midi', 'Grandes Jorasses', 'Aiguille Verte', 'Grand Combin', 'Mont Fort', 'Pigne d’Arolla', 'Matterhorn', 'Dent Blanche', 'Weisshorn', 'Dufourspitze', 'Liskamm', 'Breithorn', 'Dom', 'Allalinhorn', 'Weissmies'];
+
+/** Linie zawodów freeride w naturalnym terenie (w Wielkich Alpach nie ma zawodów, więc lista jest pusta). */
+export const LINES = [];
+
+// Gra ma dwa regiony z tym samym silnikiem. Wszystkie listy powyżej opisują region bieżący: `useArea` podmienia ich zawartość w miejscu, więc rzeźba, mapa i budynki nie muszą wiedzieć, który to region.
+const LISTS = { REGIONS, PISTES, PARKS, LIFTS, ZONES, CHUTES, PEAKS, HUTS, VILLAGES, SUMMIT_STARTS, LINES };
+export const AREAS = { massif: { AREA: { ...AREA }, ...Object.fromEntries(Object.entries(LISTS).map(([k, v]) => [k, [...v]])) }, oberland: OBERLAND };
+export function useArea(id) { if (AREA.id === id) return false; const S = AREAS[id]; Object.assign(AREA, S.AREA); for (const k in LISTS) LISTS[k].splice(0, LISTS[k].length, ...S[k]); return true; }

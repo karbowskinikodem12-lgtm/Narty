@@ -1,4 +1,6 @@
 // Cała zawartość gry: trasy, pogoda, sklep, kariera, osiągnięcia, wyzwania.
+import { TRACKS, SECRET_TRACKS, OBERLAND_CAREER, SECRET_CAREER } from './tracks.js';
+export { TRACKS, SECRET_TRACKS };
 
 // Kurort Kleinalp: jeden teren, trzy trasy (route) i działający wyciąg.
 const ALP = { resort: true, len: 1280, width: 20, steep: 20.5, vary: 3, curves: [[15, 560], [5, 230]], valley: 0.55, open: 0, trees: 1.35, rocks: 0.9, hills: 0.75, drops: 0, seed: 23, hour: 10.6, weather: 'alpine', unlock: { level: 1, stars: 0 }, npc: 14, huts: 0, alps: [1076.68, 1003.81, 167.474, 2575] };
@@ -63,8 +65,12 @@ export const PARK_ZONES = [
   { d: 1130, name: 'Strefa freestyle', text: 'Hopy, raile i muldy obok siebie. Łącz triki bez końca.' },
 ];
 /** Otwarty świat: cały masyw z mapą startów. */
-export const MASSIF = { id: 'massif', open: 0, resort: false, massif: true, name: 'Wielkie Alpy', diff: 'Freeride', color: '#35a7d6', seed: 4518, len: 1e9, steep: 18, hour: 10.4, weather: 'clear', npc: 12, unlock: { level: 1, stars: 0 }, gold: {}, desc: 'Prawdziwe Alpy od Mont Blanc po Monte Rosę: 24 regiony, 40 szczytów, lodowce, doliny, lasy i ściany. Sam wybierasz miejsce startu i linię zjazdu.' };
-export const trailById = (id) => (id === 'trickpark' ? PARK : id === 'massif' ? MASSIF : TRAILS.find((t) => t.id === id));
+export const MASSIF = { id: 'massif', area: 'massif', open: 0, resort: false, massif: true, name: 'Wielkie Alpy', diff: 'Freeride', color: '#35a7d6', seed: 4518, len: 1e9, steep: 18, hour: 10.4, weather: 'clear', npc: 12, unlock: { level: 1, stars: 0 }, gold: {}, desc: 'Prawdziwe Alpy od Mont Blanc po Monte Rosę: 24 regiony, 40 szczytów, lodowce, doliny, lasy i ściany. Sam wybierasz miejsce startu i linię zjazdu.' };
+/** Drugi region: otwarty tak samo jak Wielkie Alpy, a do tego mapa kariery, wyścigów i zawodów freeride. */
+export const OBERLAND = { ...MASSIF, id: 'oberland', area: 'oberland', name: 'Alpy Berneńskie', seed: 2117, hour: 10, desc: 'Eiger, Mönch, Jungfrau i największy lodowiec Alp: 10 regionów, 13 tras, 3 snowparki i 9 linii freeride.' };
+export const REGION_MAPS = [MASSIF, OBERLAND];
+const BY_ID = Object.fromEntries([...TRAILS, PARK, MASSIF, OBERLAND, ...TRACKS, ...SECRET_TRACKS].map((t) => [t.id, t]));
+export const trailById = (id) => BY_ID[id];
 
 export const WEATHERS = {
   clear: { name: 'Słonecznie', cloud: 0.22, snow: 0, fog: 0.00011, wind: 0.25, sun: 1, amb: 1 },
@@ -132,6 +138,9 @@ export const CAREER = [
     ev('c18', 'orla', 'race', 'Finał Peakline Cup', 'Ostatni wyścig sezonu. Zwycięzca zostaje legendą kurortu.', { k: 0.98 }),
   ] },
 ];
+/** Mapy kariery: kurort z pierwszych sezonów, nowy region i wyzwania na odkrytych sekretnych trasach. */
+export const CAREER_MAPS = [{ id: 'kleinalp', name: 'Kleinalp', text: 'Kurort, w którym wszystko się zaczęło' }, { id: 'oberland', name: 'Alpy Berneńskie', text: 'Nowy region pod Eigerem: wyścigi, freeride, slalomy i czasówki' }, { id: 'secret', name: 'Sekretne', text: 'Zawody na trasach, które trzeba najpierw odkryć' }];
+for (const c of CAREER) c.map = 'kleinalp'; CAREER.push(...OBERLAND_CAREER.map((c) => ({ ...c, map: 'oberland' })), { ...SECRET_CAREER, map: 'secret' });
 export const CAREER_EVENTS = CAREER.flatMap((c, i) => c.events.map((e) => ({ ...e, chapter: i })));
 export const CHAPTER_STARS = [0, 3, 7, 12, 18, 25];
 export const eventTarget = (e) => {
@@ -211,6 +220,10 @@ export const ACHIEVEMENTS = [
   { id: 'a17', name: 'Garderoba', text: 'Kup 8 przedmiotów w sklepie', goal: 8, coins: 700, v: (s, p) => p.owned.length - 4 },
   { id: 'a18', name: 'Odkrywca', text: 'Odblokuj wszystkie trasy', goal: 9, coins: 1500, v: (s, p) => p.trailCount },
   { id: 'a19', name: 'Seria marzeń', text: 'Osiągnij mnożnik ×5', goal: 5, coins: 500, v: (s) => s.maxCombo },
+  { id: 'a21', name: 'Tropiciel', text: 'Odkryj pierwszą sekretną trasę', goal: 1, coins: 200, v: (s, p) => p.secretCount },
+  { id: 'a22', name: 'Kartograf', text: 'Odkryj 15 sekretnych tras', goal: 15, coins: 1500, v: (s, p) => p.secretCount },
+  { id: 'a23', name: 'Strażnik tajemnic', text: 'Przejedź od początku do końca 25 sekretnych tras', goal: 25, coins: 4000, v: (s, p) => p.secretDone },
+  { id: 'a24', name: 'Mistrz Oberlandu', text: 'Zdobądź 60 gwiazdek w Alpach Berneńskich', goal: 60, coins: 5000, v: (s, p) => p.oberland },
   { id: 'a20', name: 'Legenda', text: 'Zdobądź 54 gwiazdki w karierze', goal: 54, coins: 6000, v: (s, p) => p.starCount },
 ];
 
