@@ -68,6 +68,11 @@ function Kit.opt(t: string, on: any, press: () -> (), o: any?): any
 	local q: any = o or {} local l = Kit.text(t, q.size or 18, { f = "b", c = if on then C.k else q.c or C.w }) local h = q.h or 42
 	return Kit.box({ name = "opt", h = h, w = q.w, row = true, ay = 0.5, ax = 0.5, pad = { 0, q.px or 14 }, bg = if on then C.w else C.k, a = if on then 1 else 0.01, line = { C.w, if on then 1 else 0.2 }, press = press, off = q.off, hot = function(h2, p) if not on then p.UIStroke.Transparency = if h2 then 0 else 0.8 end end, l })
 end
+--- Kreska pod napisem, zawsze tak szeroka jak on (`add`: o ile szersza). Szerokość „na całość” w pudełku dopasowanym do treści rozciągała się na cały ekran.
+function Kit.under(l: any, h: number, show: boolean?, add: number?): any
+	local u = Kit.box({ w = 0, h = h, bg = C.ice, a = if show == false then 0 else 1 }) local function fit() u.Size = UDim2.fromOffset(l.AbsoluteSize.X + px(add or 0), math.max(1, px(h))) end
+	l:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) task.defer(fit) return u
+end
 --- Wiersz z podkreśleniem.
 function Kit.rule(a: number?): any return Kit.box({ w = "f", h = { 0, 1 }, bg = C.w, a = a or 0.13 }) end
 --- Pasek postępu; `k` od 0 do 1.
