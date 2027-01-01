@@ -91,7 +91,7 @@ export class Player {
   track() { for (const [a, v, s, step] of [['flip', this.flipV, 'f0', TAU], ['spin', this.spinV, 'sp0', PI]]) { const d = this[a] - this[s]; if (d * v < 0 && Math.abs(v) > 1.4 && Math.abs(d) > step * 0.85) { const n = Math.round(Math.abs(d) / step); this.segs.push([a, Math.sign(d), n]); this[s] += Math.sign(d) * n * step; } } }
   /** `half`: czy narty wylądowały odwrócone względem wybicia – rozstrzyga między parzystą a nieparzystą liczbą półobrotów. */
   describe(live, half) {
-    const sum = { 'flip1': 0, 'flip-1': 0, 'spin1': 0, 'spin-1': 0 }; for (const [a, d, n] of this.segs) sum[a + d] += n; const odd = this.segs.reduce((a, s) => a + (s[0] === 'spin' ? s[2] : 0), 0);
+    const sum = { 'flip1': 0, 'flip-1': 0, 'spin1': 0, 'spin-1': 0 }; for (const [a, d, n] of this.segs) sum[`${a}${d}`] += n; const odd = this.segs.reduce((a, s) => a + (s[0] === 'spin' ? s[2] : 0), 0);
     const df = this.flip - this.f0, ds = this.spin - this.sp0, F = Math.abs(df) / TAU, S = Math.abs(ds) / PI; let nf = live ? Math.floor(F + 0.12) : Math.round(F), ns = live ? Math.floor(S + 0.2) : Math.round(S); if (!live && half != null && S > 0.45 && (ns + odd) % 2 !== (half ? 1 : 0)) ns = S > ns ? ns + 1 : ns - 1;
     if (!live && !nf && !this.segs.length && this.inv && F > 0.38) nf = 1; /* głowa była w dole, a narciarz wylądował na nartach: to był pełny obrót przez głowę, także skośny */ sum['flip' + (df < 0 ? -1 : 1)] += nf; sum['spin' + (ds < 0 ? -1 : 1)] += Math.max(0, ns);
     const mul = ['', '', 'Double ', 'Triple ', 'Quad '], back = sum.flip1, front = sum['flip-1'], flips = back + front, L = sum.spin1, Rt = sum['spin-1'], deg = Math.max(L, Rt) * 180, fl = [], sp = []; let pts = 0;

@@ -69,7 +69,7 @@ end
 local function hexC(h: number): Color3 return Color3.fromRGB(bit32.rshift(h, 16), bit32.band(bit32.rshift(h, 8), 255), bit32.band(h, 255)) end
 --- Nieruchome siatki trasy i modele ustawione wiele razy.
 function Bake.props(D: any, S: any, parent: Instance)
-	local V, b = D.meta, D.blob local tex = {} for i, t in V.tex do tex[i] = Mesh.image(`{V.id}_t{i}`, t.w, t.h, Blob.bytes(b, t.d)) end local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
+	local V, b = D.meta, D.blob local tex = {} for i, t in V.tex do Mesh.job(function() tex[i] = Mesh.image(`{V.id}_t{i}`, t.w, t.h, Blob.bytes(b, t.d)) end, if t.w * t.h > 400000 then 2 else 1) end Mesh.wait() local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
 	local twin = {} for _, s in V.stat do if s.mode == "freeride" then twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] = s end end local same, all = 0, 0 for _, s in V.stat do if s.mode == "trick" then all += 1 end if s.mode == "trick" and twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] then twin[s] = true same += 1 end end if same < all then twin = {} same = 0 end
 	local iseen = {} for _, q in V.inst do if q.mode == "freeride" then iseen[q.g * 1000 + q.n] = true end end
 	for i, s in V.stat do if twin[s] then continue end local home = dir(s.mode) Mesh.job(function() local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = home end) end if same > 0 then parent:SetAttribute("same", same) end
@@ -116,12 +116,13 @@ function Bake.far(D: any, parent: Instance)
 	local function raw(r, a) local i = (r * A + a % A) * 3 return V3(p[i + 1], p[i + 2], p[i + 3]) end
 	local pos = table.create(f.R * A) for r = 0, f.R - 1 do for a = 0, A - 1 do local q = raw(r, a) - mid local d = math.sqrt(q.X * q.X + q.Z * q.Z) local e = if d > NEAR then (NEAR + SOFT * (1 - math.exp((NEAR - d) / SOFT))) / d else 1 pos[r * A + a + 1] = (q * e + mid) * K end end
 	local function pt(r, a) return pos[r * A + a % A + 1] end
-	for _, t in f.tex do local im = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) local n, s0 = 0, t.s * 85
+	local pics = {} for i, t in f.tex do Mesh.job(function() pics[i] = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) end) end Mesh.wait()
+	for i, t in f.tex do local im = pics[i] local n, s0 = 0, t.s * 85 local eu, ev = 0.5 / t.w, 0.5 / t.h
 		local function cut(r0: number, r1: number, a0: number, a1: number)
 			local lo, hi = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9) for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) lo = lo:Min(q) hi = hi:Max(q) end end local e = hi - lo
 			if max(e.X, e.Y, e.Z) > LIMIT and (r1 - r0 > 1 or a1 - a0 > 1) then local w, h = (pt(r1, a1) - pt(r1, a0)).Magnitude, (pt(r1, a0) - pt(r0, a0)).Magnitude if (w > h and a1 - a0 > 1) or r1 - r0 < 2 then local m = (a0 + a1) // 2 cut(r0, r1, a0, m) cut(r0, r1, m, a1) else local m = (r0 + r1) // 2 cut(r0, m, a0, a1) cut(m, r1, a0, a1) end return end
 			local P, N, U, I, c = {}, {}, {}, {}, 0 local w = a1 - a0 + 1
-			for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) P[c * 3 + 1] = q.X P[c * 3 + 2] = q.Y P[c * 3 + 3] = q.Z local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit N[c * 3 + 1] = m.X N[c * 3 + 2] = m.Y N[c * 3 + 3] = m.Z U[c * 2 + 1] = (a - s0) / 85 U[c * 2 + 2] = (r - t.r0) / (t.r1 - t.r0) c += 1 end end
+			for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) P[c * 3 + 1] = q.X P[c * 3 + 2] = q.Y P[c * 3 + 3] = q.Z local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit N[c * 3 + 1] = m.X N[c * 3 + 2] = m.Y N[c * 3 + 3] = m.Z U[c * 2 + 1] = eu + (a - s0) / 85 * (1 - 2 * eu) U[c * 2 + 2] = ev + (r - t.r0) / (t.r1 - t.r0) * (1 - 2 * ev) c += 1 end end
 			local q = pt(r0, a0) local up = (pt(r0, a0 + 1) - q):Cross(pt(r0 + 1, a0) - q).Y > 0 for r = 0, r1 - r0 - 1 do for a = 1, w - 1 do local i = r * w + a local j, l, m = i + 1, i + w, i + w + 1 for _, v in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = v end end end
 			n += 1 local nm = `{D.meta.id}_far{t.r0}_{t.s}_{n}` Mesh.job(function() local o = Mesh.build(nm, { P = P, N = N, U = U, I = I }) Mesh.paint(o, im) o.CastShadow = false o.Parent = parent end)
 		end
@@ -135,7 +136,7 @@ function Bake.trail(D: any, V: any, S: any, parent: Instance, log: any?): Instan
 end
 --- Grafiki interfejsu: logo, ikony, mapki i rysunki na wspólnych arkuszach.
 function Bake.ui(data: any, parent: Instance)
-	local F = folder("ui", parent) for i, d in data.meta.sheets do local im = Mesh.image("ui" .. i, 1024, 1024, Blob.bytes(data.blob, d)) local t = Instance.new("Decal") :: any t.Name = "ui" .. i pcall(function() t.TextureContent = im.content end) t:SetAttribute("tex", im.name) t.Parent = F end
+	local F = folder("ui", parent) for i, d in data.meta.sheets do Mesh.job(function() local im = Mesh.image("ui" .. i, 1024, 1024, Blob.bytes(data.blob, d)) local t = Instance.new("Decal") :: any t.Name = "ui" .. i pcall(function() t.TextureContent = im.content end) t:SetAttribute("tex", im.name) t.Parent = F end, 2) end Mesh.wait()
 	local v = Instance.new("StringValue") v.Name = "map" v.Value = game:GetService("HttpService"):JSONEncode({ map = data.meta.map, drop = data.meta.drop }) v.Parent = F return F
 end
 return Bake

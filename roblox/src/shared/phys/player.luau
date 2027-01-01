@@ -548,7 +548,7 @@ function Player.describe(self, live, half)
 		local _51 = _49[_50]
 		local a, d, n = _51[0], _51[1], _51[2]
 		do
-			local _52 = (a + d)
+			local _52 = (tostring(a) .. tostring(d))
 			sum[_52] = sum[_52] + n
 		end
 	end
