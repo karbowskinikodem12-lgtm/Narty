@@ -12,8 +12,8 @@ local last = 0
 --- Oddaje sterowanie, gdy budowa trwa dłużej niż jedna klatka ekranu wczytywania.
 function Mesh.breathe() if Mesh.live and os.clock() - last > 0.09 then task.wait() last = os.clock() end end
 local busy, fail = 0, nil :: any
---- W grze uruchamia budowę części obok innych (do dziesięciu naraz), bo na zamrożenie każdej siatki czeka się klatkę. W edycji buduje od razu.
-function Mesh.job(f: () -> ()) if not Mesh.live then f() return end while busy >= 10 do task.wait() end busy += 1 task.spawn(function() local ok, e = xpcall(f, debug.traceback) busy -= 1 if not ok then fail = e end end) end
+--- W grze uruchamia budowę części obok innych (do sześciu naraz), bo na zamrożenie każdej siatki czeka się klatkę. W edycji buduje od razu.
+function Mesh.job(f: () -> ()) if not Mesh.live then f() return end while busy >= 6 do task.wait() end busy += 1 task.spawn(function() local ok, e = xpcall(f, debug.traceback) busy -= 1 if not ok then fail = e end end) end
 --- Czeka na wszystkie rozpoczęte części.
 function Mesh.wait() while busy > 0 do task.wait() end if fail then local e = fail fail = nil error(e, 0) end end
 --- Zwalnia pamięć siatek i obrazów z listy.
@@ -22,9 +22,11 @@ local function still(p: any) p.Anchored = true p.CanCollide = false p.CanQuery =
 Mesh.still = still
 --- Zamienia edytowalną siatkę albo obraz na gotową treść, która nie zajmuje limitu pamięci gracza.
 local function freeze(c: any, name: string): any local r, o = A:CreateDataModelContentAsync(c) if r ~= Enum.CreateContentResult.Success then error(`Nie udało się zapisać {name}: {r}`) end return o end
+--- Nowy obraz albo siatka. Gdy limit pamięci jest chwilowo pełny, czeka, aż zwolnią go inne części.
+local function fresh(name: string, f: () -> any): any for _ = 1, 240 do local o = f() if o then return o end if not Mesh.live then break end task.wait() end error("Brak pamięci na " .. name) end
 --- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
 function Mesh.build(name: string, o: any): any
-	Mesh.breathe() local m = A:CreateEditableMesh() if not m then error("Brak pamięci na siatkę " .. name) end
+	Mesh.breathe() local m = fresh(name, function() return A:CreateEditableMesh() end)
 	local P, N, C, U, I = o.P, o.N, o.C, o.U, o.I local n = #P // 3 local lx, ly, lz, hx, hy, hz = 1e9, 1e9, 1e9, -1e9, -1e9, -1e9
 	local used = table.create(n, false) for i = 1, #I do used[I[i]] = true end
 	local v, nn, c, u = table.create(n), table.create(n), C and table.create(n), U and table.create(n)
@@ -49,7 +51,7 @@ function Mesh.read(blob: buffer, d: any, k: number?): any
 end
 --- Obraz z bufora RGBA. `keep`: zostaje edytowalny, bo tylko takie przyjmuje pełny materiał.
 function Mesh.image(name: string, w: number, h: number, data: buffer, keep: boolean?): any
-	Mesh.breathe() local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) if not im then error("Brak pamięci na obraz " .. name) end im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data)
+	Mesh.breathe() local im = fresh(name, function() return A:CreateEditableImage({ Size = Vector2.new(w, h) }) end) im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data)
 	local src = Content.fromObject(im) if Mesh.live and not keep then src = freeze(src, name) im:Destroy() else Mesh.scope[#Mesh.scope + 1] = im end return { name = name, content = src }
 end
 --- Nakłada obraz na część (`TextureContent`) i zapamiętuje jego nazwę, żeby dało się go potem podmienić na wgrany plik.

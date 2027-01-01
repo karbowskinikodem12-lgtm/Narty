@@ -60,7 +60,7 @@
  "src/shared/view/Env.luau": "ec3a2e58bbc57070ea27276c2030dc30207309513256c91ab97d3596a5128fb8",
  "src/shared/view/Fx.luau": "42d4614683eb27fcdaf341d67cef2878f8cf8dc8e09730c254f02bf6c2d15ad8",
  "src/shared/view/Live.luau": "5c4ad8074314db11bcd57304cf5de64d413690044099175a0687779b08b52d6c",
- "src/shared/view/Mesh.luau": "2c01b2527ec2efb3f46ca9ea1758bae99e38fd225e349ed244ce945e05c186c0",
+ "src/shared/view/Mesh.luau": "efdadb99d699be5f80be6ed6eec992a80d0a56802f63f6652e0d0079ea34fd23",
  "src/shared/view/Rig.luau": "0a8044b01ef9d51c7d05d4b5268bd8c426742be702d97c8efb0f0011550a7637",
  "src/shared/view/Stage.luau": "b4cb02aab9f27c4e500ff17710c377c8107a693dbab88f17b6dd2a12feed42fd",
  "data/alp1.pk": "bac369c2bfc8f92f3a423143273a178cfebf3002bb97d56d82285f8d05dcb6bf",
