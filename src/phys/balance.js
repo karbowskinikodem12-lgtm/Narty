@@ -26,7 +26,7 @@ export class RiderBalance {
     _v.copy(B.v[11]).add(B.v[12]).multiplyScalar(0.5); _w.copy(B.cv).sub(_v); const hh = (r.hh = Math.max(0.35, _r.length())), om = touch ? r.psiV : 0;
     r.aM += ((touch ? -(A.F.dot(r.s) + D.F.dot(r.s)) / TOTAL + G * r.s.y : 0) - r.aM) * 0.12; r.phiV += (-(_w.dot(r.s) + om * _r.dot(r.f)) / hh - r.phiV) * 0.25; r.thV += ((_w.dot(r.f) - om * _r.dot(r.s)) / hh - r.thV) * 0.25;
     // wysokość bioder i środka masy nad śniegiem; za progiem skoczni śnieg jest nagle kilka metrów niżej: nogi nie sięgają do niego, tylko puszczają
-    let al = (A.alt + D.alt) * 0.5; al *= 1 - smooth(0.2, 0.45, al); _w.copy(B.p[11]).add(B.p[12]).multiplyScalar(0.5); const base = _w.dot(r.n); r.hipS = B.p[0].dot(r.n) - base + al; r.hc = B.com.dot(r.n) - base + al; r.vn = B.cv.dot(r.n);
+    let al = (A.alt + D.alt) * 0.5; al *= (1 - smooth(0.2, 0.45, al)) * (1 - Math.min(1, Math.abs(r.pr) * 2)); /* w pressie but wisi nad śniegiem na ugiętej narcie, więc liczy się sama długość nóg */ _w.copy(B.p[11]).add(B.p[12]).multiplyScalar(0.5); const base = _w.dot(r.n); r.hipS = B.p[0].dot(r.n) - base + al; r.hc = B.com.dot(r.n) - base + al; r.vn = B.cv.dot(r.n);
     r.kmin = 9; for (const e of [7, 8]) { _q.copy(B.q[e]).invert().multiply(B.q[e + 2]); r.kmin = Math.min(r.kmin, Math.abs(2 * Math.atan2(_q.x, _q.w))); } if (r.event === 'on') { r.Y = r.hc; r.Yv = 0; }
     r.psiV += ((B.o[11].dot(r.n) + B.o[12].dot(r.n)) * 0.5 - r.psiV) * 0.3; if (touch) r.Fs.lerp(_v.copy(A.F).add(D.F).divideScalar(TOTAL * G), 0.05); else r.Fs.lerp(r.n, 0.02);
   }
@@ -38,9 +38,9 @@ export class RiderBalance {
    * a krótkie przesunięcie służy skrętowi: siła boczna śniegu bliżej dziobów obraca narty w swoją stronę.
    */
   press(c, thr) {
-    const r = this.r, k = TUNE, side = Math.abs(r.ski[0].F.dot(r.s) + r.ski[1].F.dot(r.s)), pre = (r.preH += ((r.hkOn && r.hock < 0.85 ? 1 - smooth(0.15, 0.5, side / Math.max(200, r.load)) : 0) - r.preH) * 0.06), lv = (r.lv = r.legs.level()), xs = (c.xs = r.th - lv - c.dec - k.hkT * pre - c.fa / Math.max(0.6, r.hh));
+    const r = this.r, k = TUNE, side = Math.abs(r.ski[0].F.dot(r.s) + r.ski[1].F.dot(r.s)), pre = (r.preH += ((r.hkOn && r.hock < 0.85 ? 1 - smooth(0.15, 0.5, side / Math.max(200, r.load)) : 0) - r.preH) * 0.06), lv = (r.lv = r.legs.level()), xs = (c.xs = r.th - lv - c.dec - k.hkT * pre - c.fa / Math.max(0.6, r.hh) - r.prT);
     const la = lv * c.own; // kostki trzymają tułów w poziomie nad garbem bez asysty; z nią robi to jej moment, a narty leżą spokojniej
-    const pit = r.hh * la + 0.85 * (k.copP * (xs + lv - la) + lerp(k.copDa, k.copD, c.own) * r.thV) * lerp(1, k.hkP, Math.max(r.hock, r.low)); this.steer(c); const on = sat(r.load / 200); for (const e of [0, 1]) r.cops[e] = thr ? r.copT : clamp(pit + r.yc[e] * on, -0.5, 0.42); r.cop = lerp(r.cops[0], r.cops[1], r.share);
+    const pit = r.hh * la + 0.85 * (k.copP * (xs + lv - la) + lerp(k.copDa, k.copD, c.own) * r.thV) * lerp(1, k.hkP, Math.max(r.hock, r.low)); this.steer(c); const on = sat(r.load / 200); for (const e of [0, 1]) r.cops[e] = thr ? r.copT : r.weight.cop(c, clamp(pit + r.yc[e] * on * (1 - c.pr), -0.5, 0.42)); r.cop = lerp(r.cops[0], r.cops[1], r.share);
     const big = Math.max(Math.abs(c.e), Math.abs(xs) * 0.8); r.wob += (sat((big - 0.16) * 3.2) - r.wob) * 0.05; // traci równowagę: ręce szukają jej na boki
   }
   /**

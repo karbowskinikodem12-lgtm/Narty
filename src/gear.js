@@ -46,6 +46,13 @@ const SKIS = [
   ski('p5', 'powder', 'Nocny Puch 125', 0, 1, [8, 7, 8, 9, 10], [1.0, 0.84, 152, 125, 140, 23, 11, 'point', 'swallow', 'dome'], ['#0a0d24', '#6d5cff', '#e8ecff', '#ffd977'], [['grad', 'S', 0, 1], ['stars', 'S', 130, 2], ['moon', 'S', 0.24, 3, 0], ['trees', 'S', 0.9, 0], ['text', 'SL SR', 'NOCNY PUCH', 0.62, 2, 22], ['fill', 'B', 3], ['moon', 'B', 0.3, 0, 3], ['text', 'B', 'NOCNY PUCH', 0.66, 0, 38]], 'Dla strażników tajemnic. Świecą w świetle ogniska.', { sec: 20 }),
 ];
 
+/**
+ * Elastyczność nart względem narty wzorcowej z wypożyczalni (1 = tak samo twarda): osobno dzioby i piętki, a `damp` mówi, jak szybko gasną drgania.
+ * Charakter daje kategoria, a modele szybsze i stabilniejsze są w niej twardsze. `n`: miękkość dziobów i piętek od 1 do 10 dla sklepu.
+ */
+const FLEX = { allmtn: [1, 1, 1], carving: [1.55, 1.75, 1.5], freestyle: [0.6, 0.6, 1.25], freeride: [1.15, 1.35, 1.3], powder: [0.62, 0.9, 1.1] };
+export function skiFlex(s) { const [f, r, damp] = FLEX[s.cat], m = 1 + 0.05 * (s.st[0] - 4) + 0.04 * (s.st[3] - 6), n = (k) => Math.round(Math.min(10, Math.max(1, 6.8 - 4.5 * Math.log2(k)))); return { front: f * m, rear: r * m, damp, n: [n(f * m), n(r * m)] }; }
+
 /** Premie z wyposażenia: nazwa i opis. Działają w każdym trybie, a sumują się ze wszystkich założonych części. */
 export const PERKS = { trick: 'punktów za triki', xp: 'XP', coin: 'monet za przejazd', clue: 'zasięgu tropów', fog: 'widoczności we mgle', edge: 'trzymania krawędzi', pop: 'siły wybicia' };
 const it = (id, name, price, lvl, c, art, perk, x) => ({ id, name, price, lvl, c, art, perk, ...x });

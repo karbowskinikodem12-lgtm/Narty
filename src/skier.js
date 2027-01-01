@@ -9,7 +9,7 @@ import { ATLAS, ZONES, paintAtlas } from './art.js';
 import { skiParts, hoodPart, cargoPart } from './gear3d.js';
 import { envTexture } from './sky.js';
 import { assets } from './assets.js';
-import { Cloth, Cords, hemAt, CLOTH_GLSL, FIT_GLSL, buildCage, clothAttribute, clothUniforms } from './cloth.js';
+import { Cloth, Cords, hemAt, CLOTH_GLSL, FIT_GLSL, SKI_GLSL, buildCage, clothAttribute, clothUniforms } from './cloth.js';
 
 const NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'skiL', 'skiR', 'poleL', 'poleR'];
 export const BONE = Object.fromEntries(NAMES.map((n, i) => [n, i]));
@@ -90,13 +90,13 @@ function merge(list, cloth) {
 function still(m) { const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 0.0;'); }; return m; }
 function skierMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1), side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // podwinięty materiał ma też spód: podszewkę
-  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uArt: { value: null }, uL2: { value: new THREE.Color() }, uFit: { value: new THREE.Vector4() }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 0, 0) }, ...clothUniforms() });
+  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uArt: { value: null }, uL2: { value: new THREE.Color() }, uFit: { value: new THREE.Vector4() }, uBuild: { value: 0 }, uFlexF: { value: [0, 1].map(() => new THREE.Vector3()) }, uFlexR: { value: [0, 1].map(() => new THREE.Vector2()) }, uTwist: { value: new THREE.Vector4(0, 0, 0, 0) }, ...clothUniforms() });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB, vBN; uniform float uBuild; uniform vec4 uBend, uTwist, uFit;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB, vBN; uniform float uBuild; uniform vec4 uFit;\n' + SKI_GLSL.vars + CLOTH_GLSL.vpars).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + SKI_GLSL.normal).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
       .replace('#include <begin_vertex>', `vR = rgn; vB = position; vBN = normal; vec3 transformed = vec3(position);
         ${FIT_GLSL}
-        if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; vec2 w = position.x < 0.0 ? uTwist.xy : uTwist.zw; float e = pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); transformed.y += ((position.z < 0.0 ? b.x : b.y) + (position.x - (position.x < 0.0 ? -0.1768 : 0.1768)) * (position.z < 0.0 ? w.x : w.y)) * e; }`);
+        ${SKI_GLSL.pos}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         ${CLOTH_GLSL.fpars}
         varying float vR; varying vec3 vB, vBN; uniform vec3 uPal[${NR}], uL2; uniform vec2 uMat[${NR}]; uniform sampler2D uArt; uniform vec4 uFit; vec2 gRM; float gAO;
@@ -264,9 +264,11 @@ export class Skier {
     _z.set(0, 1, 0).applyQuaternion(fo.quaternion); _t1.copy(pd).negate(); const dot = clamp(_t1.dot(_z), -1, 1); _t2.copy(_t1).addScaledVector(_z, -dot); if (_t2.lengthSq() < 1e-4) _t2.set(0, 0, 1).applyQuaternion(fo.quaternion); _t2.normalize(); const lim = 0.62 - 0.47 * (this.pw?.[n] || 0) /* w widoku z głowy nadgarstek jest prosty, więc mankiet leży na rękawie */, c = clamp(dot, -lim, lim); _y.copy(_t2).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(_z, c); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); _q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
     _v.set(0, -AB, 0).applyQuaternion(fo.quaternion).add(fo.position); this.put(9 + n, _v, _q); _p.set(-e * 0.022, 0, -0.082).applyQuaternion(_q).add(_v); this.put(17 + n, _p, _q);
   }
+  /** Kształt nart wprost z fizyki; bez argumentów narty są proste. */
+  flex(c, w) { const u = this.mat.userData.u; for (const e of [0, 1]) { if (c) { u.uFlexF.value[e].fromArray(c[e]); u.uFlexR.value[e].fromArray(c[e], 3); } else { u.uFlexF.value[e].set(0, 0, 0); u.uFlexR.value[e].set(0, 0); } } if (w) u.uTwist.value.set(...w); else u.uTwist.value.set(0, 0, 0, 0); }
   /**
    * Poza wprost z symulacji: bryły (położenia `p` i obroty `q` w świecie) prowadzą kości; tylko szyja leży pośrodku między klatką a głową.
-   * `i`: at – punkt odniesienia, s/n/f – układ jazdy, air, crouch, push, ph, limp, bend – wygięcie nart.
+   * `i`: at – punkt odniesienia, s/n/f – układ jazdy, air, crouch, push, ph, limp, flex i twist – wygięcie i skręcenie nart.
    */
   phys(dt, p, q, i) {
     this.root.position.copy(i.at); this.root.quaternion.identity(); this.pivot.quaternion.identity(); this.pivot.position.set(0, COM, 0); const L = (k, j) => this.put(k, _v.copy(p[j]).sub(i.at), q[j]);
@@ -278,7 +280,7 @@ export class Skier {
       else { const x = lerp(0.2, 0.28, c) * s, y = lerp(-0.72, -0.4, c), z = lerp(0.62, 0.95, c), P = i.push; _d.copy(i.s).multiplyScalar(lerp(x, s * 0.05, P)).addScaledVector(i.n, lerp(y, -0.85, P)).addScaledVector(i.f, -lerp(z, 0.35 + 0.35 * (1 - i.ph), P)); }
       this.wrist(e, _d, dt);
     }
-    this.mat.userData.u.uBend.value.set(...i.bend); if (i.twist) this.mat.userData.u.uTwist.value.set(...i.twist); this.drape(dt);
+    this.flex(i.flex, i.twist); this.drape(dt);
   }
   /**
    * Widok z głowy: ręce jadą z przodu, na wysokości piersi, jak u zawodnika, więc rękawice i kijki są w kadrze. To tylko poza obrazu: fizyka rąk się nie zmienia,

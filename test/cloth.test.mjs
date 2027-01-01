@@ -17,7 +17,7 @@ const cage = buildCage(geometry('jacket'), geometry('pants'), ['L', 'R'].flatMap
 /** Narciarz z kośćmi i tkaniną, ale bez rysowania. */
 function dressed() {
   const S = Object.create(Skier.prototype); S.root = new THREE.Group(); S.pivot = new THREE.Group(); S.rig = new THREE.Group(); S.root.add(S.pivot); S.pivot.add(S.rig); S.pivot.position.y = 0.92; S.rig.position.y = -0.92; S.bones = INV.map(() => new THREE.Bone()); S.pdir = [V(0, -1, 0.4), V(0, -1, 0.4)]; S.view = { dist: 0, floor: null, lo: false }; S.pose = () => {};
-  S.mat = { userData: { u: { uBend: { value: new THREE.Vector4() }, uTwist: { value: new THREE.Vector4() }, uClT: { value: null }, uCl: { value: 0 }, uPom: { value: V() }, uHair: { value: V() } } } }; S.cloth = new Cloth(cage, S.mat.userData.u, INV, null); return S;
+  S.mat = { userData: { u: { uFlexF: { value: [0, 1].map(() => V()) }, uFlexR: { value: [0, 1].map(() => new THREE.Vector2()) }, uTwist: { value: new THREE.Vector4() }, uClT: { value: null }, uCl: { value: 0 }, uPom: { value: V() }, uHair: { value: V() } } } }; S.cloth = new Cloth(cage, S.mat.userData.u, INV, null); return S;
 }
 /** Części siatki po 16 punktów w rzędzie: tułów, rękawy, nogawki. */
 const PART = { jacket: [0, 8], armL: [8, 16], armR: [16, 24], legL: [24, 33], legR: [33, 42] }, NU = 16;

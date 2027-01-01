@@ -16,6 +16,7 @@ import { SnowField } from './snow.js';
 import { SkierShadow } from './shadow.js';
 import { CameraRig, viewOf } from './camera.js';
 import { profile } from './save.js';
+import { ZS } from './phys/skigeo.js';
 import { clamp, lerp, damp, sat, smooth, wrapPi, fmtTime, fmtInt } from './util.js';
 
 const _w = new THREE.Color(), V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _t = V(), _t0 = V(), _t1 = V(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _m0 = new THREE.Matrix4();
@@ -276,7 +277,8 @@ export class Game {
   shadeSkier() { if (!this.shade) return; const s = this.env.sun; if (s.intensity < 0.05 || !this.skier.root.visible) { this.shade.off(); return; } _t.copy(this.player.pos); _t.y += 0.75; this.shade.update(this.skier.root, _t, 0.95); }
   /** Odcisk narty w śniegu: rowek jest tak głęboki, jak naprawdę zanurzyła się narta, a szeroki na tyle, na ile zamiata bokiem. */
   press(i, b, S, w) {
-    if (!this.field) return; const M = b.matrixWorld, A = _t0.set(0, 0, 0.66).applyMatrix4(M), B = _t1.set(0, 0, -0.84).applyMatrix4(M), p = this.prt[i], g = S.g[3], ic = g.ic || 0, pw = g.pw || 0, ru = g.ru || 0, edge = Math.min(1, Math.abs(S.edge)), D = S.dip;
+    if (!this.field) return; let za = 0.66, zb = -0.84; if (Math.abs(this.player.rider.pr) > 0.25) { /* press: uniesiony koniec nart nie zostawia śladu */ const u = ZS.findIndex((_, k) => S.dip[k] > 0), o = ZS.findLastIndex((_, k) => S.dip[k] > 0), go = S.vLong / 60; if (u >= 0) { zb = Math.max(zb, ZS[u] - 0.13 + Math.min(0, go)); za = Math.min(za, ZS[o] + 0.13 + Math.max(0, go)); } }
+    const M = b.matrixWorld, A = _t0.set(0, 0, za).applyMatrix4(M), B = _t1.set(0, 0, zb).applyMatrix4(M), p = this.prt[i], g = S.g[3], ic = g.ic || 0, pw = g.pw || 0, ru = g.ru || 0, edge = Math.min(1, Math.abs(S.edge)), D = S.dip;
     const L = Math.hypot(B.x - A.x, B.z - A.z) || 1, rx = -(B.z - A.z) / L, rz = (B.x - A.x) / L, mv = p ? ((A.x + B.x - p[0] - p[2]) * rx + (A.z + B.z - p[1] - p[3]) * rz) / 2 : 0, n = Math.max(1, Math.min(14, Math.ceil(Math.abs(mv) / 0.05))), skid = sat(Math.abs(mv) / 0.09);
     const hard = (0.004 + 0.006 * ru) * (1 - 0.7 * ic) * (1 + skid), dA = Math.max(D[4], D[5], D[6] * 0.8) * (1 - 0.5 * ic) + hard, dB = Math.max(D[1], D[2]) * (1 - 0.5 * ic) + hard, d = (dA + dB) / 2, half = lerp(lerp(0.054, 0.036, edge * (1 - skid)), 0.07 + d * 0.3, pw) * (1 - 0.6 * ic * (1 - skid)), gh = lerp(d * 0.55 + skid * 0.016, d * 0.2 + skid * 0.03, pw) * (1 - 0.9 * ic), sh = S.edge < 0 ? 0.03 * edge : -0.03 * edge; // krawędź, na której stoi narta
     for (let k = 1; k <= n; k++) { const t = p ? k / n : 1, f = (j, v) => (p ? lerp(p[j], v, t) : v), ox = rx * sh, oz = rz * sh; this.field.add(f(0, A.x) + ox, f(1, A.z) + oz, f(2, B.x) + ox, f(3, B.z) + oz, half, dA, { d2: dB, g: gh * w, gw: 0.035 + d * 0.8 + skid * 0.05, side: Math.sign(mv) * skid * 0.85, pack: 1 - 0.7 * ic - 0.25 * pw, deb: Math.max(skid * 0.7, ic * edge * 0.8), soft: lerp(0.25, 0.75, Math.max(pw, skid * 0.6)) }); }

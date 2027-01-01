@@ -34,8 +34,8 @@ export class LegPhysics {
 
   /** Długość nóg: ugięcie, wybicie, amortyzacja; w łuku noga zewnętrzna się prostuje, a wewnętrzna mocno zgina. */
   height(c) {
-    const r = this.r, k = TUNE, ext = (c.ext = r.popT < k.popT ? 1 : 0), sl = Math.abs(Math.sin(r.phi)); r.ext += (ext - r.ext) * 0.2;
-    const L = ext ? 0.808 : lerp(lerp(k.L0 - sat((c.sp - 8) / 18) * k.Lv + sl * k.Ls, k.tkL, r.aero), k.Lc + sl * 0.12, r.crouch) - r.plow * 0.02 - (r.ly > 0 ? r.ly * k.knF * (1 - r.aero) * (1 - r.crouch) : 0); r.H += (Math.min(L, ext ? 0.808 : 0.785) - r.H) * (1 - Math.exp(-(ext ? 60 : 10) * DT));
+    const r = this.r, k = TUNE, ext = (c.ext = r.popT < k.popT ? 1 : 0), sl = Math.abs(Math.sin(r.phi)), pw = Math.min(1, Math.max(c.pr, r.weight.leg) * 1.6), pl = (r.pr > 0 ? k.prLn : k.prLb) - r.crouch * k.prLc; r.ext += (ext - r.ext) * 0.2; // w pressie nogi są dłuższe: przy mocno zgiętych goleń oparłaby się o but i sama cofnęła ciężar
+    const L = ext ? 0.808 : lerp( lerp(lerp(k.L0 - sat((c.sp - 8) / 18) * k.Lv + sl * k.Ls, k.tkL, r.aero), k.Lc + sl * 0.12, r.crouch) - r.plow * 0.02 - (r.ly > 0 ? r.ly * k.knF * (1 - r.aero) * (1 - r.crouch) : 0), pl, pw); r.H += (Math.min(L, ext ? 0.808 : 0.785) - r.H) * (1 - Math.exp(-(ext ? 60 : 10) * DT));
   }
 
   /** Siła obu nóg i jej podział: przeniesienie ciężaru na jedną nartę przesuwa punkt podparcia i prostuje albo kładzie ciało. */
@@ -44,11 +44,11 @@ export class LegPhysics {
     let aY = 0; if (ext) { r.Y = yT; r.Yv += (clamp((r.Y - Y0) / DT, -3, 1.5) - r.Yv) * 0.1; } else { const v0 = r.Yv; r.Yv = clamp(v0 + clamp(k.yW * (k.yW * (yT - Y0) - 2 * v0), -k.yAd, k.yAu) * DT, -5, up); aY = (r.Yv - v0) / DT; r.Y = Y0 + r.Yv * DT; }
     if (!ext && r.gndT < 0.5 && r.Y > r.hc + k.yLg) { r.Y = r.hc + k.yLg; r.Yv = Math.min(r.Yv, Math.max(0, r.vn)); aY = 0; } // po mocnym ugięciu nogi prostują się powoli od miejsca, w którym są, zamiast wybijać ciało w górę
     const on = k.lkK * (1 - r.crouch * 0.5), vn = r.vn + this.dv * on - r.Yv * k.yFF, w = k.legW;
-    const A = ext ? gn + clamp((k.popV * r.k.power * lerp(k.popV0, 1, r.popK || 0) - r.vn) * k.popG, 0, k.popA) * sat((r.kmin - 0.12) * 6) : clamp(gn + aY * k.yFA * smooth(0.25, 0.7, r.gndT) + w * w * (r.Y - k.lkY * Math.min(0.12, this.am) - r.hc - this.dh * on) - k.legZ * w * vn, k.nMin * gn, k.legA); let tot = (A * (1 - r.cross * k.xA) * TOTAL * 0.94) / Math.max(0.55, Math.cos(r.phi));
+    const A = ext ? gn + clamp((k.popV * r.k.power * lerp(k.popV0, 1, r.popK || 0) - r.vn) * k.popG, 0, k.popA) * sat((r.kmin - 0.12) * 6) : clamp(gn + aY * k.yFA * smooth(0.25, 0.7, r.gndT) + w * w * (r.Y - k.lkY * Math.min(0.12, this.am) - r.hc - this.dh * on) - k.legZ * w * vn - k.prU * Math.max(0, r.vn - k.prUv) * Math.min(1, r.weight.leg * 2), k.nMin * gn, k.legA); let tot = (A * (1 - r.cross * k.xA) * TOTAL * 0.94) / Math.max(0.55, Math.cos(r.phi));
     // gdy dzioby minęły już próg skoczni, docisk samych piętek tylko obracałby w przód, więc nogi odpuszczają
-    if (r.thr) { const [L, D] = r.ski, cp = (L.cop * L.load + D.cop * D.load) / Math.max(1, L.load + D.load); tot *= 1 - 0.85 * sat((Math.abs(cp - r.copT) - 0.16) * 6); }
+    if (r.thr) { const [L, D] = r.ski, cp = (L.cop * L.load + D.cop * D.load) / Math.max(1, L.load + D.load); tot *= 1 - 0.85 * sat((Math.abs(cp - r.copT) - 0.16) * 6) * (1 - k.prX * Math.min(1, c.pr * 2)); }
     const wide = 0.35 / Math.max(0.3, _v.copy(B.p[12]).sub(B.p[11]).length()); let q = clamp(0.5 + clamp(r.phi, -0.7, 0.7) * k.sh0 + ((c.acc * c.le) / Math.max(4, c.gn)) * k.shF * wide * 2.86 + clamp((e * k.share + ev * k.shareD) * lerp(1, k.stS, c.str) * lerp(1, k.plSh, r.plow) * wide, -k.shM, k.shM), 0.04, 0.96); if (one > 0.3) q = lerp(q, 0, sat(one * 2 - 0.6)); else if (one < -0.3) q = lerp(q, 1, sat(-one * 2 - 0.6));
-    r.share += (q - r.share) * 0.12; tot = Math.max(0, tot); r.legF[1] = one > 0.5 ? -1 : tot * r.share; r.legF[0] = one < -0.5 ? -1 : tot * (1 - r.share); // −1 znaczy: noga uniesiona, prowadzona położeniem
+    if (c.pr && !one) q = lerp(q, 0.5, k.prS * Math.min(1, c.pr * 1.5)); r.share += (q - r.share) * 0.12; tot = Math.max(0, tot); r.legF[1] = one > 0.5 ? -1 : tot * r.share; r.legF[0] = one < -0.5 ? -1 : tot * (1 - r.share); // −1 znaczy: noga uniesiona, prowadzona położeniem
   }
 
   /**

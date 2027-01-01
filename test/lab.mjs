@@ -28,7 +28,7 @@ export function track(id, mode = 'trick') {
   for (const r of w.ramps) for (let k = Math.floor((r.d - 4) / 20); k <= Math.floor((r.d + r.L + 4) / 20); k++) (w.rampIdx.get(k) || w.rampIdx.set(k, []).get(k)).push(r); return w;
 }
 /** Model bez grafiki; `see` dostaje w każdej klatce położenia i obroty 16 części ciała, dokładnie takie, jakie rysuje gra. */
-export const ghost = (see) => ({ root: new THREE.Object3D(), pivot: new THREE.Object3D(), mat: { userData: { u: { uBend: { value: new THREE.Vector4() } } } }, pose() {}, phys(dt, P, Q, i) { see?.(P, Q, i); } });
+export const ghost = (see) => ({ root: new THREE.Object3D(), pivot: new THREE.Object3D(), mat: { userData: { u: {} } }, pose() {}, phys(dt, P, Q, i) { see?.(P, Q, i); } });
 export const REST = { lx: 0, ly: 0, rx: 0, ry: 0, crouch: 0, grabL: 0, grabR: 0, jumpPressed: false };
 
 /** Jazda: `input(t, player)` podaje gałki, `each(t, player)` mierzy. Zwraca gracza i listę zdarzeń. */

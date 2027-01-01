@@ -26,5 +26,5 @@ export function stance(r, o) {
     if (!h?.[3]) T.applyQuaternion(euler(_q, 0, o.chest[1] * 0.8, o.chest[2] * 0.8)).add(hip); else T.applyQuaternion(tq[1]).add(tp[1]);
     limb(tq[3 + e], tq[5 + e], S, T, DIM.arm, DIM.fore + 0.04, _w.set(s * 0.8, -0.6, 0.6).applyQuaternion(_q.copy(tq[1]).slerp(I4, 0.4)), _r); tp[3 + e].copy(S); tp[5 + e].copy(_r);
   }
-  const C = r.tcom.set(0, 0, 0); for (let i = 0; i < NP; i++) C.addScaledVector(_v.fromArray(MASS[i][1]).applyQuaternion(tq[i]).add(tp[i]), MASS[i][0]); C.divideScalar(TOTAL); r.offZ = clamp(r.offZ + clamp((o.fore || 0) - C.z, -0.4, 0.4) * 0.12, -0.35, 0.45);
+  const C = r.tcom.set(0, 0, 0); for (let i = 0; i < NP; i++) C.addScaledVector(_v.fromArray(MASS[i][1]).applyQuaternion(tq[i]).add(tp[i]), MASS[i][0]); C.divideScalar(TOTAL); r.offZ = clamp(r.offZ + clamp((o.fore || 0) - C.z, -0.4, 0.4) * 0.12, -0.35 - 0.2 * Math.max(0, r.pr), 0.45 + 0.15 * Math.max(0, -r.pr));
 }

@@ -56,6 +56,12 @@ export const TUNE = {
   // Asysta (assist.js), wszystko mnożone przez jej poziom: moment w przechyle `assist`, `fast`, `fastD`, `resc*`, w przód `pc*`, w skręcie `y*`, w locie
   // `f*`, `v*`, `aimK`
   assist: 1000, fast: 75.532, fastD: 13.724, resc: 1, resc0: 0.25, up: 0.335, pcB: 600, pcK: 1700, pcD: 400, yK: 210, yM: 130, fbP: 140, fbY: 70, fbR: 150, flP: 260, flY: 150, flX: 480, flT: 0.75, vA0: 0.8, vA1: 4.2, aimK: 9,
+  // Pressy i buttery (press.js): od jakiego wychylenia gałki `pr0`, `pr1`, lżejszy bez przysiadu `prL`, tempo przenoszenia ciężaru `prV0`, `prV1` (bez asysty
+  // `prV2`), pochylenie środka masy nad dzioby `prN*` i nad piętki `prB*` (`0`: lekki press, bez cyfry: głęboki, `2`, `3`: to samo bez asysty), jak wysoko mają się
+  // unieść narty `prA*` (rad) i jak narciarz tego szuka `prI`, `prIm`, długość nóg `prLn`, `prLb` i głębszy przysiad `prLc`, jak długo nogi ją pamiętają między dziobami a piętkami `prHo`, hamowanie prostowania nóg `prU`, `prUv`, tłumienie kostek `prW`, nogi trzymające
+  // nacisk na końcu nart `prX` i równy podział na obie `prS`, płasko leżące narty `prE`, tułów `prU*`, miednica `prH*`, równowaga `prP`, `prD` w granicach `prC*`;
+  // obrót: tarcie obracanej narty `buF`, skręt nóg `buS` i hamowanie nim `buX`, zamach tułowia `buT`, `buG`, wygaszanie `buE`, `buD`, tempo `buW`, powrót na tor `buH`
+  pr0: 0.3, pr1: 0.85, prL: 0.62, prV0: 7, prV1: 9, prA0: 0.1, prA1: 0.24, prI: 1.6, prIm: 0.25, prN2: 0.3, prN3: 0.34, prB2: 0.34, prB3: 0.42, prV2: 4, prN0: 0.45, prN: 0.6, prB0: 0.5, prB: 0.6, prLn: 0.76, prLb: 0.73, prLc: 0.08, prHo: 0.4, prU: 90, prUv: 0.1, prW: 40, prX: 0.5, prS: 0.7, prE: 0.3, prUn: 0.5, prHn: 0.05, prUb: 0.6, prHb: 0.15, prP: 1.5, prD: 0.45, prCf: 0.84, prCb: -0.64, buF: 0.25, buS: 2, buX: 8, buT: 0.05, buE: 0.06, buD: 0.4, buG: 25, buW: 4.8, buH: 3,
   // Upadek (fall.js): układanie się ciała na śniegu
   tuT: 0.5, tuL: 0.47, tuX: 0.3, tuH: 0.16, tuS: 0.26, tuR: 0.42, tuC: 0.95, tuF: 0.15, tuB: 0.05,
 };

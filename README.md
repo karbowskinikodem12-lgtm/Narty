@@ -45,10 +45,18 @@ Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga 
 | nogi w bok | wysuwa nartę wewnętrzną, kładzie ciało i narty na krawędzie, a w głębokim łuku poszerza rozstaw | skręca narty względem tułowia, a z ręką wybiera miejsce chwytu |
 | nogi do siebie | ciężar na piętki i pług, z lekkim wychyleniem w bok skręca, z mocnym przechodzi w hamowanie w poprzek | chwyt Tail |
 | nogi od siebie | ciężar na dzioby, ugięte kolana, odpychanie kijkami, a przy większej prędkości pozycja zjazdowa | chwyt Nose |
-| tułów w tył lub w przód | odciążenie dziobów lub piętek | Backflip lub Frontflip |
-| tułów w bok | skręt tułowia przed obrotem | 180, 360, 540, 720, 1080 |
+| tułów w tył lub w przód | ciężar na piętki albo na dzioby: Tail Press, Nose Press | Backflip lub Frontflip |
+| tułów w bok | skręt tułowia przed obrotem, a w pressie obrót na ugiętych nartach, czyli butter | 180, 360, 540, 720, 1080 |
 
 Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progiem, a ciało zabierze obrót ze sobą. Wychylenie i czas trzymania gałki zadają tempo i liczbę obrotów, a przysiad jeszcze je przyspiesza. Gdy kończysz trik, puść gałkę: narciarz wyhamuje obrót i ustawi się do lądowania.
+
+**Pressy i buttery** robi ta sama prawa gałka, bez osobnych przycisków. Na równym śniegu, od około 15 km/h:
+
+- **Press:** przysiad i gałka trzymana w przód (Nose Press) albo w tył (Tail Press). Bez przysiadu wychodzi lżejszy Manual.
+- **Butter:** z pressu wychyl gałkę po skosie. Obracasz się, dopóki ją trzymasz, a po puszczeniu narty same wracają na tor, przodem albo tyłem do jazdy.
+- **Wybicie:** puść przysiad, trzymając gałkę. Ugięte narty oddają energię (Nollie, Ollie), a wychylenie w bok przechodzi w obrót w locie.
+
+Na skoczni i tuż przed nią ten sam ruch nadal jest zamachem do salta. Rysunki i wskazówki są w grze: **Jak grać → Pressy i buttery krok po kroku**.
 
 `M` otwiera mapę Alp, `C` zmienia kamerę (POV → zza pleców → filmowa), `1`, `2`, `3` wybierają ją od razu, `V` zmienia jej wariant, a prawy przycisk myszy ją obraca. Na padzie to `Y` i `R3`, na telefonie ikona aparatu i pasek pod nią, `R` to restart, `T` cofa przed strefę w Trick Parku, `F` włącza podgląd fizyki, `Esc` to pauza. Martwą strefę, krzywą, czułość, rozmiar i stronę gałek oraz poziom asysty (OFF, LOW, MEDIUM, HIGH) ustawisz w **SETTINGS**.
 
@@ -56,6 +64,8 @@ Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progi
 
 - **Ciało:** 16 brył z masą i bezwładnością (miednica, kręgosłup, klatka, głowa, ramiona, przedramiona, uda, golenie, stopy, narty; razem 88,7 kg) połączonych stawami z ograniczeniami w silniku [Rapier](https://rapier.rs). Każdy staw ma kąt docelowy, sztywność, tłumienie i największy moment, więc postać ugina się, traci równowagę i upada zależnie od sytuacji.
 - **Narty:** każda to osobna belka z masą, sztywnością zginania i skręcania oraz tłumieniem, przypięta do buta w wiązaniu. Ma siedem przekrojów po dwie krawędzie. W każdym liczone są zagłębienie, nacisk, prędkość względna i tarcie, którego granicą jest nacisk. Promień skrętu nie jest nigdzie wpisany: wynika z taliowania, ugięcia i kąta krawędzi.
+- **Elastyczność:** dzioby i piętki mają osobną sztywność, inną w każdym modelu: narty freestyle są miękkie na obu końcach, powder mają miękkie dzioby, a carving i freeride są twarde. Ugięcie liczy belka z nacisku śniegu, więc zależy od ciężaru, prędkości na nierównościach i modelu, a po odciążeniu narta wraca do kształtu. Model 3D, cień i ślad wyginają się według tej samej krzywej.
+- **Pressy i buttery:** gałka przenosi środek masy nad koniec nart, a to, czy drugi koniec się uniesie, wynika z fizyki. Obrót napędza tarcie pod dociśniętym końcem, a wybicie z ugiętych nart wzmacnia energia belki. Bez asysty pressy są dużo trudniejsze, a pewny butter 180 wychodzi dopiero od asysty LOW.
 - **Skąd bierze się ruch:** przy asyście OFF narciarza poruszają tylko śnieg, ciężar, powietrze i kijki. Siły mięśni sumują się do zera, czego pilnuje test. W locie prawa gałka daje ograniczony moment tułowia (`AIR.torso` w `src/phys/tune.js`); to celowe ustępstwo dla sterowności, bo ciało w powietrzu nie ma się od czego odepchnąć.
 - **Równowaga:** gra liczy środek masy, środek nacisku, obszar podparcia i zapas do jego krawędzi. Pochylenie w łuku utrzymuje siła odśrodkowa, a przód–tył nacisk na dzioby i piętki. Każda stopa przenosi go osobno i tak narciarz pilnuje kierunku, także w pługu. Gdy tracisz równowagę w bok, wychyl lewą gałkę w stronę, w którą lecisz: narty podjadą pod ciało.
 - **Rodzaje śniegu:** puch niesie nartę głębiej i hamuje, ubity trzyma krawędź, lód puszcza ją łatwo, jedzie szybciej i wydłuża hamowanie, a rozjeżdżony stok trzęsie i zwalnia. Leżą na trasie tam, gdzie powinny: puch po bokach, lód częściej na stromych odcinkach, nierówności częściej w dole i przy krawędziach.
@@ -102,14 +112,15 @@ LandingController (oderwanie, dotknięcie, prognoza) ── AirPhysics ──┤
 - **Teren poza trasami:** 44 trasy (213 km, najdłuższa z Mont Blanc ma 11 km) i 11 parków zajmuje ok. 10 km². Cała reszta to puch, lasy, 52 strefy freeride i 21 żlebów.
 - **11 snowparków w Alpach:** od Kleinalp Funpark (nauka) przez Sonnenpark (trzy linie S, M, L), Glacier XXL, Biały Halfpipe, Rotkar Slopestyle i Leśny Park po parki pod Mont Blanc, w Verbier, Cervinii, Saas i Ayas. Razem 205 elementów.
 - **Szkoła grabów (Grabs):** osobny ekran w menu, pauzie i pomocy. Pokazuje krok po kroku, jak złapać nartę, rysunek i sterowanie każdego z 8 trików (6 chwytów, Spread Eagle i Crossed Skis), punkty, łączenie grabów z obrotami i najczęstsze błędy. Początkującym gra podpowiada też w locie, kiedy łapać.
+- **Szkoła butterów (Butters):** taki sam ekran dla pressów, manuali i butterów 180 i 360: rysunki ugiętych nart, sterowanie, punkty, combo, dobór nart i najczęstsze błędy.
 - **Poczucie prędkości:** pole widzenia i rozmycie brzegów rosną płynnie z prędkością, kamera odjeżdża przy przyspieszaniu i kładzie się w skręt, wiatr w stereo zmienia barwę, za nartami ciągnie się kurz śnieżny, a mijane drzewa gubią śnieg. Nic z tego nie zmienia sterowania. Efekty wyłączysz w SETTINGS.
 - **Kurort Kleinalp:** główny stok Gipfelpiste i dwie boczne trasy (Waldweg, Felsentor) na jednej górze, drewniana restauracja, chalety, parking, drogowskazy i działający wyciąg, którym wjeżdżasz z powrotem na szczyt.
 - **6 innych tras:** od zielonej Słonecznej Doliny po czarną Orlą Grań.
 - **TRICK PARK:** osobny teren z pięcioma strefami (małe hopy, boxy i raile, naturalne przeszkody, wielkie hopy, strefa freestyle), bez zegara.
 - **Tryby:** Freeride, Race, Trick Challenge, Slalom, Trick Park i Career: Kleinalp (18 zawodów), Alpy Berneńskie (25 zawodów: wyścigi, freeride, slalomy, czasówki bez rywali, konkursy trików) i 12 sekretnych wyzwań. Razem 165 gwiazdek.
-- **Triki i combo:** salta pojedyncze i podwójne, obroty od 180 do 1080, sześć chwytów, Spread Eagle, Crossed Skis i slidy. Kolejne różne triki podnoszą mnożnik, upadek kasuje punkty z trwającej serii.
-- **Postęp:** rangi ROOKIE, RIDER, PRO, ELITE, LEGEND, 14 wyzwań trikowych, wyzwania dnia, osiągnięcia, sklep i personalizacja.
-- **Narty:** 30 modeli w pięciu kategoriach (All-mountain, Carving, Freestyle, Freeride, Powder). Każdy ma własny kształt, długość, taliowanie i wygięcie dziobu, grafikę na wierzchu i na spodzie oraz pięć cech, które zmieniają prawdziwe parametry fizyki: prędkość, skręt, skok, stabilność i zachowanie w puchu.
+- **Triki i combo:** salta pojedyncze i podwójne, obroty od 180 do 1080, sześć chwytów, Spread Eagle, Crossed Skis i slidy, a na śniegu pressy, manuale, buttery 180 i 360 oraz wybicia z nich. Za press i butter płaci czas, obrót, płynność, ugięcie nart i przejście bez przerwy. W czasie pressu licznik combo stoi. Kolejne różne triki podnoszą mnożnik, upadek kasuje punkty z trwającej serii.
+- **Postęp:** rangi ROOKIE, RIDER, PRO, ELITE, LEGEND, 19 wyzwań trikowych, wyzwania dnia, osiągnięcia, sklep i personalizacja.
+- **Narty:** 30 modeli w pięciu kategoriach (All-mountain, Carving, Freestyle, Freeride, Powder). Każdy ma własny kształt, długość, taliowanie i wygięcie dziobu, grafikę na wierzchu i na spodzie oraz sześć cech, które zmieniają prawdziwe parametry fizyki: prędkość, skręt, skok, stabilność, zachowanie w puchu i miękkość.
 - **Ubrania:** 20 kurtek, 19 par spodni, 16 kasków, 14 gogli, 9 par rękawic i 9 par butów. Części można dowolnie łączyć, zapisywać jako własne zestawy i losować. Jest też 11 gotowych kompletów z premią. Część wyposażenia daje małe premie, a część otwiera się dopiero po odkryciu sekretnych tras.
 - **Śnieg:** wokół narciarza jest gęsta siatka, w której narty i ciało zostawiają prawdziwe rowki, wały i zagłębienia. Każdy rodzaj śniegu ma własną mikrostrukturę, połysk i iskry, a cienie w rowkach są niebieskie od światła nieba. Na niskiej jakości siatka jest wyłączona. Trasy mają sztruks po ratraku, a poza nimi leży gładki, głęboki puch.
 - **Las i skały:** osiem rodzajów drzew (między innymi świerki, limby, modrzewie i kosodrzewina), coraz rzadszych ku górnej granicy lasu, oraz skalne iglice, wieże i płyty rozstawione według rzeźby terenu.
@@ -139,10 +150,12 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 | `src/phys/controller.js`, `lower.js`, `upper.js`, `edge.js` | gałki, nogi, tułów, kąt krawędzi |
 | `src/phys/balance.js`, `legs.js`, `pose.js` | równowaga, siła nóg, poza docelowa |
 | `src/phys/ski.js`, `skigeo.js`, `contact.js`, `snowsurface.js` | narta, jej wymiary, kontakt ze śniegiem, własności śniegu |
+| `src/phys/press.js` | pressy, manuale i buttery: przenoszenie ciężaru i obrót na ugiętych nartach |
 | `src/phys/air.js`, `landing.js`, `assist.js`, `impact.js`, `fall.js` | lot, lądowanie, asysta, uderzenia w przeszkody, upadek i wstawanie |
 | `src/phys/tune.js` | wszystkie parametry: sterowanie, gałki, lot |
 | `src/debug.js` | podgląd fizyki |
 | `src/player.js` | rozpoznawanie trików, ocena lądowania, upadki |
+| `src/butter.js` | rozpoznawanie i punktacja pressów i butterów |
 | `src/cloth.js` | tkanina ubrań, paski, włosy i pompon |
 | `src/input.js` | dwie gałki, klawiatura, mysz, pad |
 | `src/skier.js` | model narciarza nałożony na ciało z fizyki |
@@ -184,6 +197,7 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 - **kamery (`camera.test.mjs`):** spokój obrazu na falach śniegu przy 90–130 km/h, brak opóźnienia na równym stoku, wzrok i przechył w skręcie, obrót widoku w trikach i powrót po lądowaniu, kadr zza pleców i w każdym ujęciu filmowym, działanie suwaków oraz to, że kamera nie zmienia fizyki,
 - **śnieg:** przyczepność, opór i nierówności każdego rodzaju,
 - **narty klatka po klatce:** połączenie z butem, wbijanie w śnieg, zderzenia, przeskoki, drgania,
+- **pressy i buttery (`press.test.mjs`):** elastyczność każdej kategorii nart, powrót do kształtu, unoszenie drugiego końca nart, manual, butter 180 i 360 w obie strony, wybicie, combo, punkty oraz to, że zwykła jazda i skocznie działają jak dotąd,
 - **Alpy (`massif.test.mjs`):** miejsca startu, wysokości prawdziwych szczytów, ciągłość terenu, udział terenu poza trasami, przejazdy trzema stromymi trasami (także z Mont Blanc), elementy wszystkich parków i halfpipe,
 - **karierę i sekrety (`career.test.mjs`):** każde zawody prowadzą na istniejący tor, a każdą z 45 sekretnych tras automat zjeżdża od wejścia 300 metrów,
 - **sprzęt (`gear.test.mjs`):** numery, grafiki i siatki wszystkich nart i ubrań, charakter kategorii, różnicę jazdy w puchu, komplety, zakupy i przeniesienie starego zapisu,

@@ -44,7 +44,7 @@ export class JointController {
   /** Stopa sama szuka zadanej krawędzi, a nacisk przenosi na dzioby albo piętki: kostka poprawia ustawienie narty względem rzeczywistej goleni. */
   foot(e, q) {
     const r = this.r, k = TUNE; if (r.air || r.limp) return q; const B = r.B, S = r.ski[e], E = _eu.setFromQuaternion(_q2.copy(B.q[9 + e]).invert().multiply(B.q[11 + e]), 'YXZ'), z = E.z, x = E.x, tilt = Math.asin(clamp(_v.set(1, 0, 0).applyQuaternion(B.q[11 + e]).dot(r.n), -1, 1));
-    _eu.setFromQuaternion(q, 'YXZ'); _eu.z = clamp(z + (r.want[e] - tilt) * TUNE.footK, -0.6, 0.6); const wt = S.load > 20 ? 1 : 0, w = (r.footW[e] += (wt - r.footW[e]) * (wt ? k.ftU : k.ftD)); /* lekka narta: kostka po prostu trzyma pozę. Przejście jest płynne, bo nagłe szarpało nartą przy każdym muśnięciu śniegu */ _eu.x = lerp(_eu.x, clamp(x - (r.thr && S.cop < -0.24 ? S.load * S.cop * 0.5 : S.load * r.cops[e]) / 1300, -0.75, 0.75), w); return q.setFromEuler(_eu);
+    _eu.setFromQuaternion(q, 'YXZ'); _eu.z = clamp(z + (r.want[e] - tilt) * TUNE.footK, -0.6, 0.6); const wt = S.load > 20 ? 1 : 0, w = (r.footW[e] += (wt - r.footW[e]) * (wt ? k.ftU : k.ftD)); /* lekka narta: kostka po prostu trzyma pozę. Przejście jest płynne, bo nagłe szarpało nartą przy każdym muśnięciu śniegu */ _eu.x = lerp(_eu.x, clamp(x - ((r.thr && S.cop < -0.24 && !r.pr ? S.load * S.cop * 0.5 : S.load * r.cops[e]) + r.weight.rate * TUNE.prW * Math.min(1, Math.abs(r.pr) * 2)) / 1300, -0.75, 0.75), w); return q.setFromEuler(_eu);
   }
 
   // ---- odczyt stanu stawów (podgląd fizyki i testy)

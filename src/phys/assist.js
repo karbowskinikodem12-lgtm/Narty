@@ -18,6 +18,8 @@ export class AssistanceController {
     const pc = (k.pcB + 0.07 * Math.min(9000, r.load)) * q, pitch = (this.pitch = r.thr ? 0 : clamp(-xs * k.pcK - r.thV * k.pcD, -pc, pc)), yc = (k.yM + 60 * r.hock + k.plC * r.plow) * q, yaw = (this.yaw = clamp((r.psiC - r.psiV) * k.yK, -yc, yc));
     // para sił ciało–narty: przechyla całą sylwetkę bez skręcania bioder i bez wybijania w górę
     _v.copy(r.s).multiplyScalar(-roll / Math.max(0.5, h)); B.force(0, _w.copy(_v).multiplyScalar(k.up)); B.force(1, _w.copy(_v).multiplyScalar(1 - k.up)); _v.multiplyScalar(-0.5); B.force(11, _v); B.force(12, _v);
+    // w pressie ciało jest daleko przed butami albo za nimi, więc ta sama para sił skręcałaby narciarza: moment wokół pionu trzeba odjąć
+    if (r.pr) { const F = roll / Math.max(0.5, h), a = (k.up * _w.subVectors(B.p[0], r.sup).dot(r.f) + (1 - k.up) * _w.subVectors(B.p[1], r.sup).dot(r.f)) * F; B.torque(0, _w.copy(r.n).multiplyScalar(-a)); }
     _v.copy(r.s).multiplyScalar(-pitch); B.torque(1, _v, 0.5); B.torque(0, _v, 0.5); r.bal = Math.abs(roll) / (k.assist * q || 1);
     const yp = clamp((r.psiV - B.o[0].dot(r.n)) * 20, -40, 40) * q; B.torque(0, _w.copy(r.n).multiplyScalar(yp)); B.torque(11, _w.copy(r.n).multiplyScalar((yaw - yp) * 0.5)); B.torque(12, _w); // biodra podążają za nartami
   }

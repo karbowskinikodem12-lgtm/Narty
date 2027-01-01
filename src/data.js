@@ -149,7 +149,7 @@ export const eventTarget = (e) => {
 };
 
 // ---------------------------------------------------------------- SKLEP
-export { SHOP, SLOTS, SKI_CATS, SKI_STATS, PERKS, SETS, START_GEAR, itemById, perksOf, wornSet, setPrice } from './gear.js';
+export { SHOP, SLOTS, SKI_CATS, SKI_STATS, skiFlex, PERKS, SETS, START_GEAR, itemById, perksOf, wornSet, setPrice } from './gear.js';
 export const SKIN_TONES = ['#f3d0b5', '#e2b08c', '#c68a62', '#9a6241', '#6b4029', '#43281b'];
 export const HAIR = [{ id: 'none', name: 'Krótkie' }, { id: 'pony', name: 'Kucyk' }, { id: 'long', name: 'Długie' }];
 export const HAIR_COLORS = ['#2a1c14', '#6b4226', '#b9834a', '#e6c77f', '#b5452c', '#cfd4da'];
@@ -222,6 +222,7 @@ export const SPIN_PTS = [0, 100, 300, 500, 780, 1120, 1550, 2050, 2700, 3400, 42
 export const TRICK_BOOK = [
   ['Salta', [['Backflip', 'wybicie z tułowiem w tył', 500], ['Double Backflip', 'tułów w tył i skulenie do końca drugiego obrotu', 1700], ['Frontflip', 'wybicie z tułowiem w przód', 520], ['Double Frontflip', 'tułów w przód i skulenie do końca drugiego obrotu', 1760]]],
   ['Obroty', [['180', 'krótki zamach tułowiem w bok', 100], ['360', 'zamach w bok przy wybiciu', 300], ['540', 'zamach i chwila skulenia', 500], ['720', 'mocny zamach z dużej skoczni', 780], ['900', 'dwa i pół obrotu', 1120], ['1080', 'trzy obroty', 1550]]],
+  ['Pressy i buttery', [['Manual', 'na śniegu tułów w tył: lekko uniesione dzioby', 140], ['Nose Press', 'przysiad i tułów w przód: piętki w górze', 240], ['Tail Press', 'przysiad i tułów w tył: dzioby w górze', 240], ['Nose Butter 180', 'Nose Press i tułów w bok', 610], ['Tail Butter 180', 'Tail Press i tułów w bok', 610], ['Nose Butter 360', 'trzymaj obrót do pełnego koła', 930], ['Ollie, Nollie', 'puść przysiad na ugiętych piętkach albo dziobach', 110], ['Butter to 360', 'wybicie z buttera i obrót w locie', 540]]],
   ['Chwyty i figury', Object.values(GRABS).map((g) => [g.name, g.how, g.pts])],
   ['Kombinacje', [['Backflip 360', 'zamach po skosie w tył', 1060], ['Backflip 540', 'po skosie, mocniej w bok', 1260], ['Frontflip 360', 'zamach po skosie w przód', 1080], ['720 Tail Grab', 'obrót, potem ręka i nogi do siebie', 930], ['1080 Japan Grab', 'trzy obroty i chwyt Japan', 1720]]],
 ];
@@ -242,6 +243,11 @@ export const MISSIONS = [
   { id: 'm12', name: 'Długi łańcuch', text: 'Połącz 8 trików w jednej kombinacji', coins: 900, combo: 8 },
   { id: 'm13', name: 'Dziesięć osiemdziesiąt', text: 'Wyląduj 1080', coins: 1000, trick: (t) => t.deg >= 1080 },
   { id: 'm14', name: 'Podpis mistrza', text: 'Wyląduj 1080 Japan Grab', coins: 1800, trick: (t) => t.deg >= 1080 && t.grabs.includes('japan') },
+  { id: 'm15', name: 'Ciężar na dzioby', text: 'Utrzymaj Nose Press przez sekundę', coins: 150, trick: (t) => t.press === 'press' && t.nose && t.held >= 1 },
+  { id: 'm16', name: 'Dzioby w górę', text: 'Jedź na piętkach (Manual albo Tail Press) przez 2 sekundy', coins: 200, trick: (t) => (t.press === 'manual' || t.press === 'press') && !t.nose && t.held >= 2 },
+  { id: 'm17', name: 'Jak masło', text: 'Wykonaj Butter 180', coins: 250, trick: (t) => t.press === 'butter' && t.turn >= 180 },
+  { id: 'm18', name: 'Pełne koło', text: 'Wykonaj Butter 360', coins: 400, trick: (t) => t.press === 'butter' && t.turn >= 360 },
+  { id: 'm19', name: 'Z buttera w powietrze', text: 'Wybij się z buttera i wyląduj obrót 180', coins: 500, trick: (t) => t.from === 'butter' && t.deg >= 180 },
 ];
 
 // ---------------------------------------------------------------- RANGI
@@ -249,7 +255,7 @@ export const RANKS = [['ROOKIE', 0], ['RIDER', 1000], ['PRO', 2600], ['ELITE', 5
 /** Składniki rankingu: każdy rekord daje punkty rangi do podanego limitu. */
 export const RATING = [
   { k: 'bestScore', name: 'Najlepszy wynik', f: (v) => v / 15, max: 2200 }, { k: 'bestTrick', name: 'Najlepszy trik', f: (v) => v / 2, max: 1700 }, { k: 'bestCombo', name: 'Najdłuższe combo', f: (v) => v * 110, max: 1500 },
-  { k: 'topSpeed', name: 'Najwyższa prędkość', f: (v) => Math.max(0, v - 50) * 11, max: 1100 }, { k: 'bestJump', name: 'Największy skok', f: (v) => v * 13, max: 1000 }, { k: 'stars', name: 'Gwiazdki kariery', f: (v) => v * 40, max: 2160 }, { k: 'missions', name: 'Wyzwania trikowe', f: (v) => v * 60, max: 840 },
+  { k: 'topSpeed', name: 'Najwyższa prędkość', f: (v) => Math.max(0, v - 50) * 11, max: 1100 }, { k: 'bestJump', name: 'Największy skok', f: (v) => v * 13, max: 1000 }, { k: 'stars', name: 'Gwiazdki kariery', f: (v) => v * 40, max: 2160 }, { k: 'missions', name: 'Wyzwania trikowe', f: (v) => v * 60, max: 1140 },
 ];
 export const rankOf = (r) => { let i = 0; while (i < RANKS.length - 1 && r >= RANKS[i + 1][1]) i++; return { i, name: RANKS[i][0], next: RANKS[i + 1] || null, k: RANKS[i + 1] ? (r - RANKS[i][1]) / (RANKS[i + 1][1] - RANKS[i][1]) : 1 }; };
 export const GEAR_COLORS = ['#e9edf2', '#15181f', '#8fd3ff', '#1769d2', '#e4002b', '#ff7a1a', '#f4b400', '#2f8f5b', '#7a4fd0', '#ff5fa2'];

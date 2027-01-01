@@ -99,6 +99,11 @@ export const CLOTH_GLSL = {
 };
 
 /** Krój: luz kurtki i spodni oraz dłuższy dół kurtki. Ten sam kod liczy kształt na ekranie i w mapie cienia. */
+/** Narta wygina się tak samo jak belka w fizyce (phys/ski.js): `uFlexF`, `uFlexR` to jej krzywa. Zwraca podniesienie, nachylenie i skrócenie rzutu wzdłuż narty. */
+export const SKI_GLSL = { vars: `uniform vec3 uFlexF[2]; uniform vec2 uFlexR[2]; uniform vec4 uTwist;
+vec3 skiFlex(vec3 p) { bool f = p.z < 0.0, l = p.x < 0.0; float s = f ? -0.17 - p.z : p.z - 0.19; if (s <= 0.0) return vec3(0.0); float m = f ? 0.71 : 0.45, q = min(s, m); vec3 c = f ? (l ? uFlexF[0] : uFlexF[1]) : vec3(l ? uFlexR[0] : uFlexR[1], 0.0);
+  float u = q * q * (c.x + q * (c.y + q * c.z)), d = q * (2.0 * c.x + q * (3.0 * c.y + 4.0 * q * c.z)), w = l ? (f ? uTwist.x : uTwist.y) : (f ? uTwist.z : uTwist.w); return vec3(u + d * (s - q) + (p.x + (l ? 0.1768 : -0.1768)) * w * min(1.0, s / m), f ? -d : d, d * d * s / 6.0); }\n`,
+  normal: 'if (abs(rgn - 8.5) < 0.6) { float sl = skiFlex(position).y; objectNormal = normalize(vec3(objectNormal.x, objectNormal.y + sl * objectNormal.z, objectNormal.z - sl * objectNormal.y)); }', pos: 'if (abs(rgn - 8.5) < 0.6) { vec3 b = skiFlex(position); transformed.y += b.x; transformed.z -= sign(position.z) * b.z; }' };
 export const FIT_GLSL = `if (rgn < 1.5 || abs(rgn - 24.0) < 0.5) { float fm = smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y); transformed += objectNormal * (uBuild + (rgn < 0.5 ? uFit.x : rgn < 1.5 ? uFit.y * smoothstep(0.85, 0.67, position.y) : 0.0)) * fm; if (rgn < 0.5) { float hem = uFit.z * smoothstep(0.31, 0.27, abs(position.x)); transformed.y -= hem * smoothstep(1.04, 0.83, position.y); transformed.xz += normalize(objectNormal.xz + 1e-4) * hem * 0.75 * smoothstep(1.0, 0.84, position.y); } else if (rgn < 1.5) transformed -= objectNormal * uFit.z * 0.55 * smoothstep(0.72, 0.81, position.y); }`;
 
 /** Wahadełko na jednym punkcie (pompon, włosy). */
