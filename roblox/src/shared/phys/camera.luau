@@ -282,7 +282,7 @@ function CameraRig.chase(self, dt, snap, A, hs, D)
 			T.vy = vy
 			T.sag = (if _T(snap) then 0 else ((if _T(T.sag) then T.sag else 0) * math.exp((-6 * dt))))
 		else
-			T.vy = damp(T.vy, vy, 10, dt)
+			T.vy = damp((if T.vy ~= nil then T.vy else vy), vy, 10, dt)
 			T.sag = clamp(((T.sag + ((T.vy - vy) * dt)) * math.exp((-6 * dt))), -0.4, 0.4)
 		end
 	end

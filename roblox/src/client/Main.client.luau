@@ -10,6 +10,8 @@ Kit.map = {} Kit.drop = {} local loader = Ui.Loader.new(pg) loader:on("Wczytywan
 -- bez zgody na siatki gra nie ma z czego zbudować gór: zamiast białych klocków pokazujemy, co włączyć
 local A = Live.found() if not A and not Live.allowed() then loader:stop("Gra potrzebuje jednej zgody", "W Roblox Studio otwórz: File → Experience Settings → Security, włącz „Allow Mesh / Image APIs”, zapisz i uruchom grę jeszcze raz.") repeat task.wait(15) A = Live.found() until A or Live.allowed() loader:on("Wczytywanie") end
 if A then sheets(A:WaitForChild("ui")) else A = Live.base(function(k, t) loader:set(k * 0.6, t) end, function(ui) sheets(ui) loader:on("Wczytywanie") end) end
+-- przyciemnienie rogów pod napisami: okrąg, który od środka do brzegu znika
+do local n = 64 local b = buffer.create(n * n * 4) for y = 0, n - 1 do for x = 0, n - 1 do local r = math.sqrt((x + 0.5 - n / 2) ^ 2 + (y + 0.5 - n / 2) ^ 2) / (n / 2) buffer.writeu32(b, (y * n + x) * 4, 0x00ffffff + math.floor(math.clamp(1 - r, 0, 1) * 255) * 0x1000000) end end local ok, im = pcall(function() return (require(P.view.Mesh) :: any).image("vig", n, n, b) end) if ok then Kit.vig = im.content end end
 local save, JS = require(P.phys.save) :: any, require(P.phys.JS) :: any local profile = save.profile
 
 -------------------------------------------------------------------- ZAPIS POSTĘPU
