@@ -88,22 +88,27 @@ function Bake.terrain(W: any, S: any, parent: Instance)
 		end end
 end
 
---- Materiał części według rodzaju materiału z gry.
+--- Obraz szorstkości najbliższy liczbie z gry internetowej.
+local function rough(S: any, v: number): any local best, e = nil, 9 for _, q in { 12, 30, 45, 60, 78, 92 } do local d = abs(q / 100 - v) if d < e then e = d best = S["r" .. q] end end return best end
+--- Materiał części według rodzaju materiału z gry: kolory siatki zostają, a do nich dochodzi szorstkość, metal i wypukłości skał.
 local function dress(p: any, kind: string, d: any, S: any, tex: any)
-	if d.pic and d.pic >= 0 then Mesh.paint(p, tex[d.pic + 1]) p.Material = Enum.Material.SmoothPlastic if kind == "emit" then p:SetAttribute("lit", true) end
-	elseif kind == "snowy" then Mesh.surface(p, S.powder.c, S.powder.n, S.r78)
+	local r = d.rough or 0.8
+	if d.pic and d.pic >= 0 then local im = tex[d.pic + 1] if im.im and kind ~= "emit" and d.tr ~= 1 then Mesh.surface(p, im, if kind == "pic" and d.rough then S.rock.n else nil, rough(S, r)) else Mesh.paint(p, im) p.Material = Enum.Material.SmoothPlastic end if kind == "emit" then p:SetAttribute("lit", true) end
+	elseif kind == "snowy" then Mesh.surface(p, S.powder.c, S.powder.n, S.powder.r)
 	elseif kind == "net" then Mesh.surface(p, S.net, nil, S.r92, true) p.CastShadow = false
-	elseif kind == "metal" then p.Material = Enum.Material.Metal p.Reflectance = 0.08
 	elseif kind == "glow" or kind == "emit" then p.Material = Enum.Material.Neon p.CastShadow = false
 	elseif kind == "lamp" then p:SetAttribute("lit", true)
-	elseif d.rough and d.rough < 0.1 then p.Material = Enum.Material.Glass p.Reflectance = 0.25
-	else p.Material = Enum.Material.Plastic end
+	elseif r < 0.1 then p.Material = Enum.Material.Glass p.Reflectance = 0.35
+	elseif d.tr == 1 then p.Material = Enum.Material.Plastic
+	elseif kind == "metal" or (r > 0.3 and r < 0.45) then Mesh.surface(p, S.clear, nil, S.r45, "Overlay", S.metal)
+	else Mesh.surface(p, S.clear, nil, rough(S, r)) if r < 0.3 then p.Reflectance = 0.06 end end
 	if d.tr == 1 and kind ~= "net" then p.Transparency = 0.35 p.CastShadow = false end
 end
 local function hexC(h: number): Color3 return Color3.fromRGB(bit32.rshift(h, 16), bit32.band(bit32.rshift(h, 8), 255), bit32.band(h, 255)) end
 --- Nieruchome siatki trasy i modele ustawione wiele razy.
 function Bake.props(D: any, S: any, parent: Instance)
-	local V, b = D.meta, D.blob local tex = {} for i, t in V.tex do Mesh.job(function() tex[i] = Mesh.image(`{V.id}_t{i}`, t.w, t.h, Blob.bytes(b, t.d)) end, if t.w * t.h > 400000 then 2 else 1) end Mesh.wait() local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
+	local V, b = D.meta, D.blob local tex, used = {}, {} for _, L in { V.stat, V.geos } do for _, q in L do if q.pic and q.pic >= 0 and q.kind ~= "emit" and q.tr ~= 1 and q.rough then used[q.pic + 1] = true end end end
+	for i, t in V.tex do Mesh.job(function() local name, px = `{V.id}_t{i}`, Blob.bytes(b, t.d) local im = if used[i] and t.w * t.h <= 262144 and Mesh.used + t.w * t.h / 262144 <= Mesh.cap - 1 then Mesh.keep(name, t.w, t.h, px) else nil if im then Mesh.own[#Mesh.own + 1] = im end tex[i] = im or Mesh.image(name, t.w, t.h, px) end, if t.w * t.h > 400000 then 2 else 1) end Mesh.wait() local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
 	local twin = {} for _, s in V.stat do if s.mode == "freeride" then twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] = s end end local same, all = 0, 0 for _, s in V.stat do if s.mode == "trick" then all += 1 end if s.mode == "trick" and twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] then twin[s] = true same += 1 end end if same < all then twin = {} same = 0 end
 	local iseen = {} for _, q in V.inst do if q.mode == "freeride" then iseen[q.g * 1000 + q.n] = true end end
 	for i, s in V.stat do if twin[s] then continue end local home = dir(s.mode) Mesh.job(function() local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = home end) end if same > 0 then parent:SetAttribute("same", same) end
@@ -114,18 +119,18 @@ function Bake.props(D: any, S: any, parent: Instance)
 end
 
 --- Gatunki drzew: model z bliska i dwa skrzyżowane obrazki z daleka.
-function Bake.trees(lib: any, parent: Instance)
+function Bake.trees(lib: any, parent: Instance, S: any)
 	local L, b = lib.meta, lib.blob local A = L.tex[L.atlas + 1] local atlas, imp = Mesh.keep("boughs", A.w, A.h, Blob.bytes(b, A.d)), Mesh.keep("impostor", L.imp.w, L.imp.h, Blob.bytes(b, L.imp.d)) local out = {}
-	for i, t in L.trees do local o = Mesh.read(b, t, 1) o.two = true for j = 1, #o.N, 3 do o.N[j + 1] += 0.35 local l = 1 / math.sqrt(o.N[j] ^ 2 + o.N[j + 1] ^ 2 + o.N[j + 2] ^ 2) o.N[j] *= l o.N[j + 1] *= l o.N[j + 2] *= l end o.lod = true local p = Mesh.build("tree" .. i, o) Mesh.surface(p, atlas, nil, nil, true)
+	for i, t in L.trees do local o = Mesh.read(b, t, 1) o.two = true for j = 1, #o.N, 3 do o.N[j + 1] += 0.35 local l = 1 / math.sqrt(o.N[j] ^ 2 + o.N[j + 1] ^ 2 + o.N[j + 2] ^ 2) o.N[j] *= l o.N[j + 1] *= l o.N[j + 2] *= l end o.lod = true local p = Mesh.build("tree" .. i, o) Mesh.surface(p, atlas, nil, S.r92, true)
 		local P, N, U, I, n, w = {}, {}, {}, {}, #L.trees, 0.5 / 1.5 for q, a in { 0.3, 0.3 + math.pi / 2 } do local x, z, v = math.cos(a) * w, math.sin(a) * w, (q - 1) * 4 for j, e in { { -x, 0, -z, 0, 1 }, { x, 0, z, 1, 1 }, { -x, 1, -z, 0, 0 }, { x, 1, z, 1, 0 } } do P[#P + 1] = e[1] P[#P + 1] = e[2] P[#P + 1] = e[3] local s = if j % 2 == 1 then -1 else 1 local nn = V3(x / w * s * 0.6, if j < 3 then 0.75 else 1, z / w * s * 0.6).Unit N[#N + 1] = nn.X N[#N + 1] = nn.Y N[#N + 1] = nn.Z U[#U + 1] = (i - 1 + e[4] * 0.98 + 0.01) / n U[#U + 1] = e[5] end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end
-		local f = Mesh.build("far" .. i, { P = P, N = N, U = U, I = I, two = true }) Mesh.surface(f, imp, nil, nil, true) f.CastShadow = false p.Name = "near" .. i f.Name = "far" .. i for _, q in { p, f } do q:SetAttribute("c", q.Position) q.Parent = parent end end
+		local f = Mesh.build("far" .. i, { P = P, N = N, U = U, I = I, two = true }) Mesh.surface(f, imp, nil, S.r92, true) f.CastShadow = false p.Name = "near" .. i f.Name = "far" .. i for _, q in { p, f } do q:SetAttribute("c", q.Position) q.Parent = parent end end
 end
 --- Szablony drzew odczytane z folderu (w grze siatki są już wgrane).
 function Bake.kinds(dir: any): any local o = {} local i = 1 while dir:FindFirstChild("near" .. i) do local n, f = dir["near" .. i], dir["far" .. i] o[i] = { near = n, far = f, c = n:GetAttribute("c"), s = n.Size, fc = f:GetAttribute("c"), fs = f.Size } i += 1 end return o end
 --- Modele wyciągu: krzesełko, pasażer i koło, każdy jako jedna siatka (kurtka pasażera osobno, bo ma różne kolory).
-function Bake.models(lib: any, parent: Instance)
+function Bake.models(lib: any, parent: Instance, S: any)
 	for name, list in lib.meta.models do if name == "person_stand" or name == "person_cheer" then continue end local groups = {} for _, d in list do local k = if d.mat == "carpaint" then "tint" else "body" local G = groups[k] if not G then G = { P = {}, N = {}, C = {}, I = {} } groups[k] = G end local o = Mesh.read(lib.blob, d) local n = #G.P // 3 for i = 1, #o.P do G.P[#G.P + 1] = o.P[i] G.N[#G.N + 1] = o.N[i] G.C[#G.C + 1] = if k == "tint" then 1 elseif o.C then o.C[i] else 0.9 end for i = 1, #o.I do G.I[#G.I + 1] = o.I[i] + n end end
-		for k, G in groups do local p = Mesh.build(`{name}_{k}`, G) p.Material = Enum.Material.Plastic p:SetAttribute("c", p.Position) p.Parent = parent end end
+		for k, G in groups do local p = Mesh.build(`{name}_{k}`, G) Mesh.surface(p, S.clear, nil, if string.find(name, "person") then S.r78 else S.r45) p:SetAttribute("c", p.Position) p.Parent = parent end end
 	-- kryształ: ośmiościan z płaskimi ściankami
 	local P, N, I = {}, {}, {} for _, y in { 1, -1 } do for q = 0, 3 do local a, b = q * math.pi / 2, (q + 1) * math.pi / 2 local A, B, T = V3(math.cos(a) * 0.5, 0, math.sin(a) * 0.5), V3(math.cos(b) * 0.5, 0, math.sin(b) * 0.5), V3(0, y * 0.5, 0) local m = (A + B + T).Unit for _, v in if y > 0 then { A, T, B } else { A, B, T } do P[#P + 1] = v.X P[#P + 1] = v.Y P[#P + 1] = v.Z N[#N + 1] = m.X N[#N + 1] = m.Y N[#N + 1] = m.Z I[#I + 1] = #I + 1 end end end
 	local c = Mesh.build("crystal", { P = P, N = N, I = I }) c.CastShadow = false c.Parent = parent

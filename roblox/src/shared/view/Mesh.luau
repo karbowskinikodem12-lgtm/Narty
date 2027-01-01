@@ -23,7 +23,7 @@ Mesh.still = still
 --- Zamienia edytowalną siatkę albo obraz na gotową treść, która nie zajmuje limitu pamięci gracza.
 local function freeze(c: any, name: string): any local r, o = A:CreateDataModelContentAsync(c) if r ~= Enum.CreateContentResult.Success then error(`Nie udało się zapisać {name}: {r}`) end return o end
 --- Nowy obraz albo siatka. Gdy limit pamięci jest chwilowo pełny, czeka, aż zwolnią go inne części.
-local function fresh(name: string, f: () -> any): any for _ = 1, 240 do local o = f() if o then return o end if not Mesh.live then break end task.wait() end error("Brak pamięci na " .. name) end
+local function fresh(name: string, f: () -> any): any for _ = 1, 160 do local o = f() if o then return o end if not Mesh.live then break end task.wait(0.05) end error("Brak pamięci na " .. name) end
 --- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), A krycie, U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
 function Mesh.build(name: string, o: any): any
 	Mesh.breathe() local m = fresh(name, function() return A:CreateEditableMesh() end)
@@ -55,7 +55,7 @@ function Mesh.image(name: string, w: number, h: number, data: buffer, keep: bool
 	local src = Content.fromObject(im) if Mesh.live and not keep then src = freeze(src, name) im:Destroy() else Mesh.scope[#Mesh.scope + 1] = im end return { name = name, content = src }
 end
 --- Obrazy pełnych materiałów muszą zostać w pamięci przez całą grę. `cap` to ich łączny limit w MB: tyle trzymała wersja, która wczytywała wszystkie trasy, więc reszta zostaje na budowę siatek.
-Mesh.cap = 18.5 Mesh.used = 0 Mesh.held = {} :: { [string]: any }
+Mesh.cap = 18.5 Mesh.used = 0 Mesh.held = {} :: { [string]: any } Mesh.own = {} :: { any } -- `own`: obrazy należące do bieżącej trasy
 --- Obraz materiału. Gdy nie mieści się w limicie, `free` może zwolnić coś niepotrzebnego; potem powstaje o połowę mniejszy, a w ostateczności wcale.
 function Mesh.keep(name: string, w: number, h: number, data: buffer, free: (() -> boolean)?): any
 	Mesh.breathe() local mb = w * h / 262144 while Mesh.live and Mesh.used + mb > Mesh.cap and free and free() do end

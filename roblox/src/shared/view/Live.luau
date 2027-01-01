@@ -19,7 +19,7 @@ function Live.found(): any local A = RS:FindFirstChild("PeaklineAssets") if A an
 --- Części wspólne dla wszystkich tras. `say(postęp, napis)`, `menu()` po zbudowaniu grafik menu.
 function Live.base(say: (number, string) -> (), menu: (any) -> ()): any
 	Live.mark("start") Mesh.live = true Mesh.scope = Live.keep local A = Instance.new("Folder") A.Name = "PeaklineAssets" Live.dir = A
-	menu(Bake.ui(load("ui"), A)) Live.mark("menu") say(0.12, "Śnieg i skały") task.wait() Live.surf = Bake.surfaces(load("surf")) Rig.surf = Live.surf Live.mark("śnieg i skały") for _, k in { "plain", "puff" } do Rig.folds(k, load("fold_" .. k)) end say(0.25, "Sprzęt i postacie") task.wait() local gear = load("gear") Live.mark("dane sprzętu") Rig.bake(gear, A) Live.mark("postacie") say(0.5, "Drzewa") local lib = load("lib") Bake.trees(lib, Bake.folder("trees", A)) Bake.models(lib, Bake.folder("models", A)) Live.mark("drzewa") Live.times[#Live.times + 1] = string.format("obrazy materiałów %.1f MB", Mesh.used) A.Parent = RS return A
+	menu(Bake.ui(load("ui"), A)) Live.mark("menu") say(0.12, "Śnieg i skały") task.wait() Live.surf = Bake.surfaces(load("surf")) Rig.surf = Live.surf Live.mark("śnieg i skały") for _, k in { "plain", "puff" } do Rig.folds(k, load("fold_" .. k)) end say(0.25, "Sprzęt i postacie") task.wait() local gear = load("gear") Live.mark("dane sprzętu") Rig.bake(gear, A) Live.mark("postacie") say(0.5, "Drzewa") local lib = load("lib") Bake.trees(lib, Bake.folder("trees", A), Live.surf) Bake.models(lib, Bake.folder("models", A), Live.surf) Live.mark("drzewa") Live.times[#Live.times + 1] = string.format("obrazy materiałów %.1f MB", Mesh.used) A.Parent = RS return A
 end
 --- Nazwy tras, które są w tym projekcie.
 function Live.ids(): { [string]: boolean } local o = {} local d = RS:WaitForChild("PeaklineData") for id in string.gmatch(d:GetAttribute("trasy") or "", "[^,]+") do o[id] = true end for _, m in d:GetChildren() do local id = string.match(m.Name, "^(%w+)_v_1$") if id then o[id] = true end end return o end
@@ -34,7 +34,7 @@ function Live.idle(): boolean return Rig.idle() end
 --- Trasa: jedna naraz, poprzednia zwalnia pamięć. Zwraca folder z częściami.
 function Live.trail(id: string, D: any): any
 	local A = Live.dir local have = A:FindFirstChild("trail_" .. id) if have then return have end
-	if Live.last then local o = A:FindFirstChild("trail_" .. Live.last) if o then o:Destroy() end Mesh.free(Live.pool) Live.last = nil end
+	if Live.last then local o = A:FindFirstChild("trail_" .. Live.last) if o then o:Destroy() end Mesh.free(Live.pool) for _, im in Mesh.own do Mesh.drop(im) end table.clear(Mesh.own) Live.last = nil end
 	Mesh.live = true Mesh.scope = Live.pool local V = load(id .. "_v") Live.mark("dane brył") local F = Bake.trail(D, V, Live.surf, A, function(t) Live.times[#Live.times + 1] = t end) Live.mark("trasa") Mesh.scope = Live.keep Live.last = id return F
 end
 return Live
