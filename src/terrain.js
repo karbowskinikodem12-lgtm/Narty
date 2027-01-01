@@ -194,6 +194,36 @@ function alpsMaterial(A, treeline) {
   m.customProgramCacheKey = () => 'alps'; return m;
 }
 
+// ------------------------------------------------------------------ MASYW: WYGLĄD Z DALEKA
+/** Zakres map masywu w komórkach mapy wysokości: [u0, v0, szerokość, wysokość]. */
+export const MAP = [380, 188, 328, 408];
+/** Dalekie zbocza masywu: normalne i cień z map policzonych z tej samej rzeźby, po której się jeździ, oraz prawdziwy zasięg lasów. */
+export const GLSL_FAR = `uniform sampler2D uMN, uMC, uAlpsN; uniform vec4 uMR; vec3 fN, fC; float fRock;
+  vec2 massifUV(vec2 P){ return (uMR.xy - P / 53.1072) * uMR.zw; }
+  vec3 massifN(vec2 P, out float ao, out float k){ vec2 uv = massifUV(P), e = smoothstep(0.0, 0.03, uv) * smoothstep(0.0, 0.03, 1.0 - uv); k = e.x * e.y; vec3 a = vec3(0.5, 0.5, 1.0), n = vec3(0.0, 1.0, 0.0); ao = 0.0;
+    if (k > 0.0) { a = texture2D(uMN, uv).rgb; vec2 q = a.rg * 2.0 - 1.0; n = vec3(q.x, sqrt(max(0.02, 1.0 - dot(q, q))), q.y); ao = a.b * k; }
+    if (k < 1.0) { vec2 q = (vec2(544.25, 392.25) - P / 53.1072) / 768.0, m = mod(q, 2.0), s = 1.0 - 2.0 * step(1.0, m); vec3 b = texture2D(uAlpsN, mix(m, 2.0 - m, step(1.0, m))).rgb; vec2 g = (b.rg * 2.0 - 1.0) * s; n = normalize(mix(vec3(-g.x, sqrt(max(0.02, 1.0 - dot(g, g))), -g.y), n, k)); ao += b.b * (1.0 - k); } return n; }
+  void farLook(vec3 W, vec3 vn, float dist){
+    vec2 P = W.xz; float ao, mk0; vec3 wn = massifN(P, ao, mk0); vec4 t1 = texture2D(uNoise, P * 0.00115), t2 = texture2D(uNoise, P * 0.0062 + 0.3), mc = texture2D(uMC, massifUV(P)) * mk0; if (mk0 < 1.0) mc.r += (1.0 - mk0) * smoothstep(-60.0, -260.0, W.y + (t1.b - 0.5) * 330.0) * smoothstep(0.34, 0.46, t1.a * 0.55 + t2.b * 0.45); vec3 det = vec3(0.0), rockC = vec3(0.0); float slp = wn.y + (t2.b - 0.5) * 0.16;
+    float crown = texture2D(uNoise, vec2(P.x, P.y + W.y * 0.7) * 0.061).b * 0.55 + texture2D(uNoise, P * 0.0143 + 0.17).b * 0.45, dens = mc.r + (t2.b - 0.5) * 0.55 * step(0.02, mc.r) + (t1.b - 0.5) * 0.35 * step(0.02, mc.r), wood = smoothstep(0.0, 0.16, dens * 1.5 - 0.12 - crown * mix(1.0, 0.55, smoothstep(3500.0, 9000.0, dist))) * smoothstep(0.50, 0.66, wn.y + (crown - 0.5) * 0.2); fRock = 0.0;
+    if (slp < 0.92) { vec4 rk = rockTri(W, wn, 0.0042), rf = rockTri(W, wn, 0.021); det = rk.xyz * 0.42 + rf.xyz * 0.30 * exp(-dist * 0.00035); fRock = smoothstep(0.81, 0.63, slp + (rk.w - 0.5) * 0.30); float ledge = smoothstep(0.64, 0.84, normalize(wn + det * 0.9).y); fRock *= 1.0 - ledge * 0.85;
+      vec2 aw = abs(normalize(wn).xz) + 0.001; aw /= aw.x + aw.y; float yy = W.y * 0.00042, gl = texture2D(uNoise, vec2(P.y * 0.0021 + t1.b * 0.05, yy)).b * aw.x + texture2D(uNoise, vec2(P.x * 0.0021 + t1.b * 0.05, yy + 0.4)).b * aw.y; fRock *= 1.0 - 0.75 * smoothstep(0.52, 0.62, gl + (t2.b - 0.5) * 0.25);
+      rockC = mix(vec3(0.085, 0.085, 0.10), vec3(0.36, 0.335, 0.32), clamp(rk.w * 0.8 + (rf.w - 0.5) * 0.4 + 0.08, 0.0, 1.0)); }
+    vec3 snowC = vec3(0.87, 0.90, 0.95) * (0.96 + 0.08 * (t2.b - 0.5)); snowC = mix(snowC, vec3(0.80, 0.835, 0.885), mc.g * 0.9); fC = mix(snowC, rockC, fRock) * mix(0.70, 1.0, ao);
+    if (wood > 0.0) { vec3 tc = mix(vec3(0.020, 0.036, 0.030), vec3(0.085, 0.118, 0.105), smoothstep(0.30, 0.72, crown)) * (0.75 + 0.7 * t1.a); tc = mix(tc, vec3(0.42, 0.47, 0.52), smoothstep(0.60, 0.80, crown) * 0.45); fC = mix(fC, tc, wood * 0.95); } fRock = max(fRock, wood * 0.8);
+    fN = normalize(wn + det * fRock * (1.0 - wood) + vec3(t2.r - 0.5, 0.0, t2.g - 0.5) * (0.16 + wood * 0.9)); }`;
+export const farUniforms = () => ({ uMN: { value: assets.tex.massifN }, uMC: { value: assets.tex.massifC }, uAlpsN: { value: assets.tex.alpsN }, uMR: { value: new THREE.Vector4(544 - MAP[0], 392 - MAP[1], 1 / MAP[2], 1 / MAP[3]) } });
+export function massifFar(range) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uNoise: { value: snowNoiseTexture() }, uRockT: { value: assets.tex.rock }, uRange: { value: range } }, farUniforms());
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aMorph; uniform float uRange; varying vec3 vWP;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.y += aMorph * clamp((distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz) / uRange - 0.80) * 6.0, 0.0, 1.0);').replace('#include <fog_vertex>', '#include <fog_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uNoise, uRockT; varying vec3 vWP; ${GLSL_ROCK} ${GLSL_FAR}`).replace('#include <color_fragment>', '#include <color_fragment>\nfarLook(vWP, vec3(0.0, 1.0, 0.0), length(vViewPosition)); diffuseColor.rgb = fC;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness;').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fN, 0.0)).xyz);');
+  };
+  m.customProgramCacheKey = () => 'massifFar'; return m;
+}
+
 // ------------------------------------------------------------------ SIATKA TERENU
 export class Terrain {
   constructor(course, quality) {

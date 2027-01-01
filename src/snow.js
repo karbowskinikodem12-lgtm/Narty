@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { assets } from './assets.js';
 import { BUMP } from './snowmap.js';
-import { shared, snowNoiseTexture, GLSL_ROCK } from './terrain.js';
+import { shared, snowNoiseTexture, GLSL_ROCK, GLSL_FAR, farUniforms } from './terrain.js';
 import { nearShadow } from './shadow.js';
 import { clamp, rng, smooth } from './util.js';
 
@@ -40,14 +40,14 @@ const GLSL_FIELD = `uniform sampler2D uDef; uniform vec4 uDefC; uniform float uD
   float defH(vec2 p){ vec4 t = texture2D(uDef, p / ${FIELD.W.toFixed(1)}); return mix(t.g, -t.r, smoothstep(0.0, 0.012, t.r)); }`;
 
 /** Materiał śniegu. `fine`: zagęszczona siatka wokół narciarza, w której rowki i grudy są prawdziwą geometrią. */
-export function snowMaterial({ field = false, fine = null } = {}) {
+export function snowMaterial({ field = false, fine = null, open = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: { value: snowNoiseTexture() }, uSnowT: { value: assets.tex.snow }, uRockT: { value: assets.tex.rock }, uTrackT: { value: trackTexture() }, uBumpT: { value: bumpTexture() }, uNight: shared.uNight, uLampCol: shared.uLampCol, uSkyT: shared.uSkyT, uSkyH: shared.uSkyH, uBounce: shared.uBounce, uLitDir: shared.uLitDir, uSunTan: shared.uSunTan }, field ? fieldU : null, fine);
-    s.vertexShader = (field ? '#define SNOW_FIELD\n' : '') + s.vertexShader.replace('#include <common>', `#include <common>
+    Object.assign(s.uniforms, { uNoise: { value: snowNoiseTexture() }, uSnowT: { value: assets.tex.snow }, uRockT: { value: assets.tex.rock }, uTrackT: { value: trackTexture() }, uBumpT: { value: bumpTexture() }, uNight: shared.uNight, uLampCol: shared.uLampCol, uSkyT: shared.uSkyT, uSkyH: shared.uSkyH, uBounce: shared.uBounce, uLitDir: shared.uLitDir, uSunTan: shared.uSunTan }, field ? fieldU : null, fine, open ? farUniforms() : null); if (open) { s.uniforms.uRange = { value: open.range || 1 }; s.uniforms.uFarK = { value: new THREE.Vector2(open.far * 0.58, open.far * 0.93) }; }
+    const def = `#define LAMPK ${open ? '0.0' : 'min(vData.y, 1.1)'}\n` + (field ? '#define SNOW_FIELD\n' : '') + (open ? '#define OPEN\n' : ''); s.vertexShader = def + s.vertexShader.replace('#include <common>', `#include <common>
       varying vec4 vData, vType; varying vec3 vWP, vWN; ${fine ? `attribute vec4 aCell; attribute vec3 aRow; uniform highp sampler2D uTA, uTB, uTC; uniform float uDs, uK; uniform vec4 uBox; uniform sampler2D uBumpT; ${GLSL_FIELD}
       #define XZ(q) vec2(mix(aCell.x, aCell.y, (q).y) + mix(aCell.z, aCell.w, (q).x), aRow.z - (q).y * uDs)
-      float disp(vec2 p, float ru){ return defH(p) + (texture2D(uBumpT, p / ${BUMP.size.toFixed(1)} + ${(0.5 / BUMP.n).toFixed(6)}).r * 2.0 - 1.0) * ${BUMP.amp} * ru; }` : 'attribute vec4 aData, aType;'}`)
+      float disp(vec2 p, float ru){ return defH(p) + (texture2D(uBumpT, p / ${BUMP.size.toFixed(1)} + ${(0.5 / BUMP.n).toFixed(6)}).r * 2.0 - 1.0) * ${BUMP.amp} * ru; }` : `attribute vec4 aData, aType; ${open ? 'attribute vec4 aMorph; uniform float uRange; float mk;' : ''}`}`)
       .replace('#include <uv_vertex>', !fine ? '#include <uv_vertex>' : `#include <uv_vertex>
       ivec2 ce = ivec2(aRow.xy + 0.5); vec2 q = position.xy; vec4 a0 = texelFetch(uTA, ce, 0), a1 = texelFetch(uTA, ce + ivec2(1, 0), 0), a2 = texelFetch(uTA, ce + ivec2(0, 1), 0), a3 = texelFetch(uTA, ce + ivec2(1, 1), 0);
       float bh = q.x + q.y <= 1.0 ? a0.x + q.x * (a1.x - a0.x) + q.y * (a2.x - a0.x) : a3.x + (1.0 - q.x) * (a2.x - a3.x) + (1.0 - q.y) * (a1.x - a3.x);
@@ -57,17 +57,20 @@ export function snowMaterial({ field = false, fine = null } = {}) {
       if (uBox.w > 0.0) { // brzeg najgęstszej siatki trafia dokładnie w krawędzie rzadszej, więc nie ma szczelin
         vec2 gc = aRow.xy + q, m = min(gc - uBox.xy, uBox.zw - gc); float e = min(m.x, m.y); if (e < 0.4) { vec2 g = q * uK, i = min(floor(g), vec2(uK - 1.0)), f = g - i; float d1 = disp(XZ((i + vec2(1.0, 0.0)) / uK), fT.z), d2 = disp(XZ((i + vec2(0.0, 1.0)) / uK), fT.z), d0 = f.x + f.y <= 1.0 ? disp(XZ(i / uK), fT.z) : disp(XZ((i + 1.0) / uK), fT.z), c = f.x + f.y <= 1.0 ? d0 + f.x * (d1 - d0) + f.y * (d2 - d0) : d0 + (1.0 - f.x) * (d2 - d0) + (1.0 - f.y) * (d1 - d0); fd = mix(c, fd, smoothstep(0.0, 0.4, e)); } }
       fp.y += fw * fd;`)
-      .replace('#include <beginnormal_vertex>', fine ? 'vec3 objectNormal = fn;' : '#include <beginnormal_vertex>').replace('#include <begin_vertex>', fine ? 'vec3 transformed = fp;' : '#include <begin_vertex>')
-      .replace('#include <fog_vertex>', `#include <fog_vertex>\n${fine ? 'vData = fD; vType = fT; vWP = fp; vWN = fn;' : 'vData = aData; vType = aType; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;'}`);
-    s.fragmentShader = (field ? '#define SNOW_FIELD\n' : '') + s.fragmentShader
+      .replace('#include <beginnormal_vertex>', fine ? 'vec3 objectNormal = fn;' : open ? 'mk = clamp((distance(cameraPosition, (modelMatrix * vec4(position, 1.0)).xyz) / uRange - 0.80) * 6.0, 0.0, 1.0); vec3 objectNormal = normalize(mix(normal.xyz, aMorph.yzw, mk));' : '#include <beginnormal_vertex>').replace('#include <begin_vertex>', fine ? 'vec3 transformed = fp;' : open ? 'vec3 transformed = position; transformed.y += aMorph.x * mk;' : '#include <begin_vertex>')
+      .replace('#include <fog_vertex>', `#include <fog_vertex>\n${fine ? 'vData = fD; vType = fT; vWP = fp; vWN = fn;' : 'vData = aData; vType = aType; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = mat3(modelMatrix) * objectNormal;'}`);
+    s.fragmentShader = def + s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uNoise, uSnowT, uRockT, uTrackT, uBumpT; uniform float uNight, uSunTan; uniform vec3 uLampCol, uSkyT, uSkyH, uBounce, uLitDir; varying vec4 vData, vType; varying vec3 vWP, vWN; ${GLSL_ROCK} ${field ? GLSL_FIELD : ''}
+        uniform sampler2D uNoise, uSnowT, uRockT, uTrackT, uBumpT; uniform float uNight, uSunTan; uniform vec3 uLampCol, uSkyT, uSkyH, uBounce, uLitDir; varying vec4 vData, vType; varying vec3 vWP, vWN; ${GLSL_ROCK} ${field ? GLSL_FIELD : ''} ${open ? GLSL_FAR + 'uniform vec2 uFarK;' : ''}
         float gRock, gIce, gPow, gPack, gCut, gShade, gDeep; vec3 gN;
         vec3 h33(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
         // iskry: kryształki o losowym ustawieniu, które odbijają słońce prosto do oka
         float glint(vec2 p, vec3 n, vec3 h, float e){ vec2 c = floor(p), f = fract(p) - 0.5; vec3 r = h33(c); vec3 k = normalize(n + (vec3(r.x, r.z, r.y) - 0.5) * vec3(1.5, 0.5, 1.5)); return smoothstep(e, 1.0, dot(k, h)) * step(0.55, r.z) * smoothstep(0.42, 0.12, length(f - (r.xy - 0.5) * 0.5)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 P = vWP.xz; vec3 wn = normalize(vWN); float dist = length(vViewPosition), groom = vData.w, vis = vType.w;
+        vec2 P = vWP.xz; vec3 wn = normalize(vWN); float dist = length(vViewPosition), groom = vData.w, vis = vType.w; vec2 ac = vec2(1.0, 0.0), al = vec2(0.0, 1.0), tuv = vec2(vData.x, vWP.z), iuv = vec2(vData.x, vWP.z);
+        #ifdef OPEN
+        vis *= mix(0.55, 1.0, texture2D(uMN, massifUV(P)).b); tuv = vData.xy; iuv = P; if (groom > 0.02) { vec2 px = dFdx(P), py = dFdy(P); float ox = dFdx(vData.x), oy = dFdy(vData.x); ac = vec2(py.y * ox - px.y * oy, px.x * oy - py.x * ox) * sign(px.x * py.y - px.y * py.x); ac = dot(ac, ac) > 1e-14 ? normalize(ac) : vec2(1.0, 0.0); al = vec2(ac.y, -ac.x); }
+        #endif
         vec4 t2 = texture2D(uNoise, P * 0.041), t3 = texture2D(uNoise, P * 0.0083 + 0.37);
         float nearK = exp(-dist * 0.03) * smoothstep(100.0, 70.0, dist), midK = exp(-dist * 0.007), brk = (t2.b - 0.5) * 0.7;
         // granice rodzajów śniegu są poszarpane, a nie równe
@@ -83,15 +86,15 @@ export function snowMaterial({ field = false, fine = null } = {}) {
         if (dist < 7.0) { vec3 s0 = texture2D(uSnowT, P.yx * 2.3 + 0.17).rgb; float k = (1.0 - smoothstep(2.5, 7.0, dist)) * (1.0 - gIce); g += vec2(1.0 - s0.g * 2.0, s0.r * 2.0 - 1.0) * k * 0.34; snowC *= mix(1.0, 0.86 + 0.24 * s0.b, k); }
         if (groom > 0.02) {
           // sztruks po ratraku: drobny prążek z bliska, pasy z daleka, szwy między przejazdami i ślady innych narciarzy
-          float wear = smoothstep(0.30, 0.62, t3.a + (t2.b - 0.5) * 0.4); vec4 tr = vec4(0.502, 0.502, 0.5, 0.0); if (dist < 170.0) tr = mix(texture2D(uTrackT, vec2(vData.x, vWP.z) / ${TRK.toFixed(1)}), tr, smoothstep(120.0, 170.0, dist)); float tk = groom * (1.0 - gPow) * mix(0.35, 1.0, wear), cl = gPack * (1.0 - min(1.0, tr.a * 1.4 * tk)) * mix(1.0, 0.35, wear);
+          float wear = smoothstep(0.30, 0.62, t3.a + (t2.b - 0.5) * 0.4); vec4 tr = vec4(0.502, 0.502, 0.5, 0.0); if (dist < 170.0) tr = mix(texture2D(uTrackT, tuv / ${TRK.toFixed(1)}), tr, smoothstep(120.0, 170.0, dist)); float tk = groom * (1.0 - gPow) * mix(0.35, 1.0, wear), cl = gPack * (1.0 - min(1.0, tr.a * 1.4 * tk)) * mix(1.0, 0.35, wear);
           float ph = vData.x * 62.8, pf = vData.x * 17.9, c1 = cl * (1.0 - smoothstep(0.8, 2.4, fwidth(ph))), c2 = cl * (1.0 - smoothstep(0.7, 2.6, fwidth(pf))), sm = abs(fract(vData.x / 4.7 + 0.5) - 0.5) * 4.7, sw = max(fwidth(vData.x), 0.05);
-          g.x += cos(ph) * c1 * 0.42 + cos(pf) * c2 * 0.13; snowC *= 1.0 - c1 * 0.13 * (0.5 - 0.5 * sin(ph)) - c2 * 0.05 * (0.5 - 0.5 * sin(pf));
-          g.x -= sign(fract(vData.x / 4.7 + 0.5) - 0.5) * smoothstep(sw * 2.0, sw * 0.4, sm) * gPack * 0.22 * min(1.0, 0.1 / sw);
-          g -= (tr.rg - 0.502) * 2.2 * tk * mix(1.0, 0.45, gIce); snowC *= 1.0 - tr.a * tk * 0.06; gCut = tr.a * tk * 0.5;
+          g += ac * (cos(ph) * c1 * 0.42 + cos(pf) * c2 * 0.13); snowC *= 1.0 - c1 * 0.13 * (0.5 - 0.5 * sin(ph)) - c2 * 0.05 * (0.5 - 0.5 * sin(pf));
+          g -= ac * sign(fract(vData.x / 4.7 + 0.5) - 0.5) * smoothstep(sw * 2.0, sw * 0.4, sm) * gPack * 0.22 * min(1.0, 0.1 / sw);
+          g -= (ac * (tr.r - 0.502) + al * (tr.g - 0.502)) * 2.2 * tk * mix(1.0, 0.45, gIce); snowC *= 1.0 - tr.a * tk * 0.06; gCut = tr.a * tk * 0.5;
         }
         if (rough > 0.01) { vec3 b = texture2D(uBumpT, P / ${BUMP.size.toFixed(1)} + ${(0.5 / BUMP.n).toFixed(6)}).rgb, b2 = texture2D(uBumpT, P.yx / 2.9 + 0.3).rgb; g -= ((b.gb - 0.5) * ${(2 * BG * BUMP.amp).toFixed(4)} + (b2.bg - 0.5) * 0.55 * midK) * rough; snowC *= mix(1.0, 0.84 + 0.30 * mix(b.r, b2.r, 0.6), rough); }
         if (gIce > 0.01) { // lód: ciemniejszy, gładki, z jaśniejszymi żyłkami i rysami od krawędzi
-          vec4 v1 = texture2D(uNoise, P * 0.19), v2 = texture2D(uNoise, vec2(vData.x * 1.9, vWP.z * 0.11)); float vein = smoothstep(0.62, 0.80, v1.b), scr = smoothstep(0.66, 0.78, v2.b) * midK;
+          vec4 v1 = texture2D(uNoise, P * 0.19), v2 = texture2D(uNoise, iuv * vec2(1.9, 0.11)); float vein = smoothstep(0.62, 0.80, v1.b), scr = smoothstep(0.66, 0.78, v2.b) * midK;
           vec3 iceC = mix(vec3(0.36, 0.475, 0.59), vec3(0.56, 0.655, 0.74), t2.b * 0.7 + v1.a * 0.3); iceC = mix(iceC, vec3(0.74, 0.79, 0.84), max(vein * 0.5, scr * 0.55)); snowC = mix(snowC, iceC, gIce * 0.88); g += (v2.rg - 0.5) * vec2(0.5, 0.06) * scr * gIce + (v1.rg - 0.5) * 0.12 * gIce; gCut += scr * gIce * 0.4;
         }
         #ifdef SNOW_FIELD
@@ -111,7 +114,10 @@ export function snowMaterial({ field = false, fine = null } = {}) {
           vec3 rockC = mix(vec3(0.075, 0.075, 0.085), vec3(0.40, 0.375, 0.355), clamp(rk.w * 0.75 + (rf.w - 0.5) * 0.5 + 0.1, 0.0, 1.0));
           float cap = smoothstep(0.60, 0.80, normalize(wn + rockG * 0.8).y + (t5.a - 0.5) * 0.35); gRock *= 1.0 - cap; diffuseColor.rgb = mix(snowC, rockC, gRock);
         } else diffuseColor.rgb = snowC;
-        gN = normalize(wn + vec3(g.x, 0.0, g.y) * (1.0 - gRock) + rockG * gRock);`)
+        gN = normalize(wn + vec3(g.x, 0.0, g.y) * (1.0 - gRock) + rockG * gRock);
+        #ifdef OPEN
+        float fk = smoothstep(uFarK.x, uFarK.y, dist); if (fk > 0.0) { farLook(vWP, wn, dist); gN = normalize(mix(gN, fN, fk)); diffuseColor.rgb = mix(diffuseColor.rgb, fC, fk); gRock = mix(gRock, fRock, fk); gPow *= 1.0 - fk; gPack *= 1.0 - fk; gIce *= 1.0 - fk; }
+        #endif`)
       // światło wnika w śnieg i wychodzi obok, dlatego granica cienia na puchu jest miękka i lekko chłodna
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
         void RE_Direct_Snow(const in IncidentLight L, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in PhysicalMaterial mt, inout ReflectedLight rl) {
@@ -129,10 +135,10 @@ export function snowMaterial({ field = false, fine = null } = {}) {
         float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(gN, Vw), 0.0, 1.0), 5.0); vec3 Rw = reflect(-Vw, normalize(mix(wn, gN, 0.6))); vec3 sky = mix(uSkyH, uSkyT, sqrt(clamp(Rw.y, 0.0, 1.0))); outgoingLight += sky * fr * (0.95 * gIce + 0.30 * gPack + 0.20 * gCut + 0.06) * occ * sn;
         // iskrzenie: dwa rozmiary kryształków, dobrane do odległości
         if (day > 0.1 && dist < 60.0 && gIce < 0.9) { float lv = max(0.0, log2(dist * 0.30)), l0 = floor(lv), s0 = 96.0 / exp2(l0); float gl = mix(glint(P * s0, gN, Hw, 0.9955), glint(P * s0 * 0.5 + 7.3, gN, Hw, 0.9955), lv - l0); outgoingLight += reflectedLight.directDiffuse * gShade * gl * mix(7.0, 12.0, gPow) * (1.0 - gIce) * exp(-dist * 0.045) * sn; }
-        outgoingLight += diffuseColor.rgb * uLampCol * min(vData.y, 1.1) * uNight * 0.62 * pow(clamp(dot(gN, vec3(0.31, 0.93, 0.19)), 0.0, 1.0), 2.5);
+        outgoingLight += diffuseColor.rgb * uLampCol * LAMPK * uNight * 0.62 * pow(clamp(dot(gN, vec3(0.31, 0.93, 0.19)), 0.0, 1.0), 2.5);
         #include <opaque_fragment>`);
   };
-  const build = m.onBeforeCompile; m.onBeforeCompile = (s) => { build(s); nearShadow(s); }; const key = `snow${field ? 'F' : ''}${fine ? 'P' : ''}`; m.customProgramCacheKey = () => key; return m;
+  const build = m.onBeforeCompile; m.onBeforeCompile = (s) => { build(s); nearShadow(s); }; const key = `snow${field ? 'F' : ''}${fine ? 'P' : ''}${open ? 'O' : ''}`; m.customProgramCacheKey = () => key; return m;
 }
 
 /**
@@ -160,20 +166,25 @@ export class SnowField {
     this.mesh = null;
   }
   /** Buduje dane siatki dla nowej trasy. */
-  attach(T) {
-    this.detach(); this.T = T; const { nc, nr } = T, tex = (D) => { const t = new THREE.DataTexture(D, nc, nr, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }, n = nc * nr, A = new Float32Array(n * 4), B = T.gData, C = T.gType;
+  attach(T, open = null) {
+    this.detach(); this.T = T; this.open = open; const { nc, nr } = T, tex = (D) => { const t = new THREE.DataTexture(D, nc, nr, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }, n = nc * nr, A = new Float32Array(n * 4), B = T.gData, C = T.gType;
     for (let i = 0; i < n; i++) { A[i * 4] = T.h[i]; A[i * 4 + 1] = T.nx[i]; A[i * 4 + 2] = T.nz[i]; A[i * 4 + 3] = 1; } this.tex = [tex(A), tex(B), tex(C)];
     const U0 = { uTA: { value: this.tex[0] }, uTB: { value: this.tex[1] }, uTC: { value: this.tex[2] }, uDs: { value: T.ds }, uK: { value: this.K } }; this.lod = [this.grid(this.K, 420, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 0) } }), this.grid(this.K * 3, 24, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 1) } }), this.grid(1, 420, { ...U0, uBox: { value: new THREE.Vector4(0, 0, 0, 0) } })]; this.mesh = this.lod[0].mesh;
     // gładka komórka bez śladów wygląda tak samo z dwóch trójkątów, więc zagęszczamy tylko te z grudami (2) albo odciskiem (1)
-    const M = (this.mark = new Uint8Array(n)); for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) { const i = r * nc + c; if (Math.max(T.ru[i], T.ru[i + 1], T.ru[i + nc], T.ru[i + nc + 1]) > 0.002) M[i] = 2; }
-    this.key = ''; this.c = null;
+    this.mark = new Uint8Array(n); this.lumps(); this.key = ''; this.c = null;
+  }
+  lumps() { const T = this.T, { nc, nr } = T, M = this.mark; for (let r = 0; r < nr - 1; r++) for (let c = 0; c < nc - 1; c++) { const i = r * nc + c; if (Math.max(T.ru[i], T.ru[i + 1], T.ru[i + nc], T.ru[i + nc + 1]) > 0.002) M[i] |= 2; } }
+  /** Wycinek terenu przesunął się o [dc, dr] komórek: nowe dane, a zaznaczone ślady jadą razem z nim. */
+  shift([dc, dr]) {
+    const T = this.T, { nc, nr } = T, M = this.mark, O = M.slice(), A = this.tex[0].image.data; M.fill(0); for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) { const q = r + dr, p = c + dc; if (q >= 0 && p >= 0 && q < nr && p < nc) M[r * nc + c] = O[q * nc + p] & 1; }
+    for (let i = 0; i < nc * nr; i++) { A[i * 4] = T.h[i]; A[i * 4 + 1] = T.nx[i]; A[i * 4 + 2] = T.nz[i]; } for (const t of this.tex) t.needsUpdate = true; this.lumps(); this.key = '';
   }
   /** Siatka K × K na każdą komórkę terenu; `max`: ile komórek naraz. */
   grid(K, max, u) {
     const V = new Float32Array((K + 1) * (K + 1) * 3), I = new Uint16Array(K * K * 6); let k = 0, w = 0; for (let y = 0; y <= K; y++) for (let x = 0; x <= K; x++, k += 3) { V[k] = x / K; V[k + 1] = y / K; }
     for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) { const a = y * (K + 1) + x, b = a + 1, c = a + K + 1, d = c + 1; I[w++] = a; I[w++] = b; I[w++] = c; I[w++] = b; I[w++] = d; I[w++] = c; }
     const g = new THREE.InstancedBufferGeometry(), at = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * s), s).setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; g.setAttribute('position', new THREE.BufferAttribute(V, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.instanceCount = 0;
-    const cell = at('aCell', 4), row = at('aRow', 3), mesh = new THREE.Mesh(g, snowMaterial({ field: true, fine: u })); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1; this.scene.add(mesh); return { mesh, g, cell, row, max, u, n: 0 };
+    const cell = at('aCell', 4), row = at('aRow', 3), mesh = new THREE.Mesh(g, snowMaterial({ field: true, fine: u, open: this.open })); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1; this.scene.add(mesh); return { mesh, g, cell, row, max, u, n: 0 };
   }
   detach() { if (!this.mesh) return; for (const l of this.lod) { l.mesh.removeFromParent(); l.g.dispose(); l.mesh.material.dispose(); } for (const t of this.tex) t.dispose(); this.mesh = null; this.T = null; }
   dispose() { this.detach(); this.rt.dispose(); this.wipe.g.dispose(); this.wipe.m.material.dispose(); this.stamp.g.dispose(); this.stamp.m.material.dispose(); fieldU.uDef.value = null; fieldU.uDefC.value.set(1e6, 1e6, 0, 0); }
@@ -206,12 +217,12 @@ export class SnowField {
   /** Komórki terenu zastąpione gęstą siatką; w zwykłej siatce są w tym czasie wyłączone. */
   cells(x, z) {
     const T = this.T, { nc, nr, off, cr, ds } = T, d = -z, span = (R, px, pd) => { const r0 = clamp(Math.floor((pd - R - T.course.d0) / ds), 0, nr - 2), r1 = clamp(Math.floor((pd + R - T.course.d0) / ds), 0, nr - 2), o = px - cr[(r0 + r1) >> 1]; let c0 = 0, c1 = nc - 2; while (c0 < nc - 2 && off[c0 + 1] < o - R) c0++; while (c1 > c0 && off[c1] > o + R) c1--; return [r0, r1, c0, c1]; };
-    const B = this.lod[1], A = this.lod[0], a = span(this.R + 1, x, d), b = span(this.R1, this.at.x, -this.at.z); while ((a[1] - a[0] + 1) * (a[3] - a[2] + 1) > A.max) a[3]--; while ((b[1] - b[0] + 1) * (b[3] - b[2] + 1) > B.max) b[3]--; const key = a + '|' + b; if (key !== this.key) { this.key = key; B.u.uBox.value.set(b[2], b[0], b[3] + 1, b[1] + 1); T.hide(...a); }
+    const B = this.lod[1], A = this.lod[0], a = span(this.R + 1, x, d), b = span(this.R1, this.at.x, -this.at.z); while ((a[1] - a[0] + 1) * (a[3] - a[2] + 1) > A.max) a[3]--; while ((b[1] - b[0] + 1) * (b[3] - b[2] + 1) > B.max) b[3]--; const key = a + '|' + b; if (key !== this.key) { this.key = key; B.u.uBox.value.set(b[2], b[0], b[3] + 1, b[1] + 1); if (!this.off) T.hide(...a); }
     this.box = [a, b];
   }
   /** Rysujemy tylko komórki, które widzi kamera; wołane po jej ustawieniu, tuż przed rysowaniem, żeby przy zmianie ujęcia nie było dziury w śniegu. */
   cull(cam) {
-    if (!this.mesh || !this.box) return; const T = this.T, { nc, cr, off, ds } = T, [A, B, C] = this.lod, M = this.mark, [a, b] = this.box; cam.updateMatrixWorld();
+    if (!this.mesh || !this.box) return; if (this.off) { for (const l of this.lod) l.mesh.visible = false; return; } const T = this.T, { nc, cr, off, ds } = T, [A, B, C] = this.lod, M = this.mark, [a, b] = this.box; cam.updateMatrixWorld();
     A.n = B.n = C.n = 0; const inB = (r, c) => r >= b[0] && r <= b[1] && c >= b[2] && c <= b[3], F = this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), S = this.sp;
     for (let r = a[0]; r <= a[1]; r++) for (let c = a[2]; c <= a[3]; c++) { S.center.set((cr[r] + cr[r + 1] + off[c] + off[c + 1]) / 2, T.h[r * nc + c], -T.d(r) - ds / 2); S.radius = 3.6; if (!F.intersectsSphere(S)) continue; const l = !M[r * nc + c] ? C : inB(r, c) ? B : A, k = l.n++; l.cell.setXYZW(k, cr[r], cr[r + 1], off[c], off[c + 1]); l.row.setXYZ(k, c, r, -T.d(r)); }
     for (const l of this.lod) { for (const t of [l.cell, l.row]) { t.clearUpdateRanges(); t.addUpdateRange(0, l.n * t.itemSize); t.needsUpdate = l.n > 0; } l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; }

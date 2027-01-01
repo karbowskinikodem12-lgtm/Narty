@@ -34,6 +34,8 @@ function firGeometry(seed, slim, tiers, per, outer) {
 }
 const trunkGeometry = () => new Geo().cyl(0.006, 0.02, 0.96, 0, 0.46, 0, 0x2b211b, { seg: 6 }).add(new THREE.ConeGeometry(0.03, 0.74, 6), { m: T(0, 0.52, 0), color: 0x14201a }).build();
 
+/** Zasięg rysowania lasu w otwartym świecie: na jego granicy drzewa płynnie maleją, a dalej las jest kolorem zbocza. */
+export const treeU = { uTreeD: { value: 1e9 } };
 /** Wyłącza odwracanie normalnych na tylnych ścianach liści i dodaje kołysanie na wietrze. */
 function foliage(mat, sway, atlas = 0) {
   mat.onBeforeCompile = (s) => {
@@ -47,7 +49,7 @@ function foliage(mat, sway, atlas = 0) {
         float sw = (sin(uTime * 1.7 + swp) + 0.5 * sin(uTime * 3.9 + swp * 2.3 + position.y * 9.0)) * uWind * 0.018 * position.y * position.y;
         transformed.x += sw; transformed.z += sw * 0.6;
         #endif`);
-    if (atlas) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKind;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.x += aKind * ${(1 / atlas).toFixed(6)};`);
+    if (atlas) s.uniforms.uTreeD = treeU.uTreeD; if (atlas) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKind; uniform float uTreeD;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed *= 1.0 - smoothstep(0.86, 1.0, distance(cameraPosition.xz, instanceMatrix[3].xz) / uTreeD);').replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.x += aKind * ${(1 / atlas).toFixed(6)};`);
   };
   mat.customProgramCacheKey = () => 'fol' + (sway ? 1 : 0) + (atlas ? 'a' + atlas : '');
   return mat;
@@ -90,16 +92,10 @@ export class Forest {
   }
   /** trees: [{x,y,z,h,kind,rot,tint}]. Bliskie drzewa stoją w małych polach, dalekie w dużych blokach: jeden blok to jedno wywołanie rysowania. */
   populate(trees) {
-    const map = new Map(), blocks = new Map(), m = new THREE.Matrix4(), c = new THREE.Color();
+    const map = new Map(), blocks = new Map();
     for (const t of trees) { const k = `${Math.floor(-t.z / 60)}:${Math.floor(t.x / 90)}`; if (!map.has(k)) map.set(k, []); map.get(k).push(t); }
-    const inst = (g, mat, L, tint) => {
-      const q = new THREE.InstancedMesh(g, mat, L.length); L.forEach((t, i) => { q.setMatrixAt(i, m.copy(T(t.x, t.y - 0.25, t.z, 0, t.rot, 0, t.h * t.fat, t.h, t.h * t.fat))); if (tint) q.setColorAt(i, c.setRGB(t.tint, t.tint, t.tint * 1.01)); });
-      q.userData.shared = true; q.computeBoundingSphere(); q.matrixAutoUpdate = false; return q;
-    };
     for (const [key, list] of map) {
-      const near = new THREE.Group(), box = new THREE.Box3(); for (const t of list) box.expandByPoint(_v.set(t.x, t.y, t.z));
-      for (let k = 0; k < this.kinds.length; k++) { const L = list.filter((t) => t.kind === k); if (L.length) { const A = inst(this.kinds[k], this.mat, L, true); A.castShadow = true; near.add(A); } }
-      near.add(inst(this.trunk, this.trunkMat, list, false)); near.visible = false; this.group.add(near);
+      const near = this.nearMesh(list), box = new THREE.Box3(); for (const t of list) box.expandByPoint(_v.set(t.x, t.y, t.z)); near.visible = false; this.group.add(near);
       const [a, b] = key.split(':').map(Number), bk = `${Math.floor(a / 4)}:${Math.floor(b / 2)}`; if (!blocks.has(bk)) blocks.set(bk, { chunks: [], dirty: false }); const B = blocks.get(bk), ch = { near, box, list, B }; B.chunks.push(ch); this.chunks.push(ch);
     }
     for (const B of blocks.values()) {
@@ -109,16 +105,28 @@ export class Forest {
     }
     const G = this.group; delete G.updateMatrixWorld; G.updateMatrixWorld(true); G.updateMatrixWorld = () => {}; // las stoi w miejscu
   }
+  /** Dosadza blok lasu (listy drzew z kolejnych pól); drzewa z bliska powstają dopiero, gdy są potrzebne. */
+  addBlock(lists) {
+    const B = { chunks: [], dirty: false }, L = lists.flat(), g = this.far.clone(), q = (B.mesh = inst(g, this.farMat, L, true)); let i = 0; for (const list of lists) { if (!list.length) continue; const box = new THREE.Box3(); for (const t of list) box.expandByPoint(_v.set(t.x, t.y, t.z)); const ch = { near: null, on: false, box, list, B, at: i }; i += list.length; B.chunks.push(ch); this.chunks.push(ch); }
+    g.setAttribute('aKind', new THREE.InstancedBufferAttribute(Float32Array.from(L, (t) => t.kind), 1)); B.all = [q.instanceMatrix.array.slice(), q.instanceColor.array.slice(), g.attributes.aKind.array.slice()]; B.att = [q.instanceMatrix, q.instanceColor, g.attributes.aKind]; this.group.add(q); this.blocks.push(B); this.group.updateMatrixWorld = () => {}; return B;
+  }
+  dropBlock(B) { for (const c of B.chunks) { this.closeUp(c, false); this.chunks.splice(this.chunks.indexOf(c), 1); } B.mesh.removeFromParent(); B.mesh.dispose(); B.mesh.geometry.dispose(); this.blocks.splice(this.blocks.indexOf(B), 1); }
+  closeUp(c, on) { if (on) { c.near = this.nearMesh(c.list); this.group.add(c.near); } else if (c.near) { for (const m of c.near.children) m.dispose(); c.near.removeFromParent(); c.near = null; } }
+  nearMesh(list) { const near = new THREE.Group(); for (let k = 0; k < this.kinds.length; k++) { const L = list.filter((t) => t.kind === k); if (L.length) { const A = inst(this.kinds[k], this.mat, L, true); A.castShadow = true; near.add(A); } } near.add(inst(this.trunk, this.trunkMat, list, false)); return near; }
   update(p) {
-    for (const c of this.chunks) { const n = c.box.distanceToPoint(p) < this.nearDist; if (n !== c.near.visible) { c.near.visible = n; c.B.dirty = true; } }
+    for (const c of this.chunks) if (c.on !== undefined) { const d = c.box.distanceToPoint(p), n = c.on ? d < this.nearDist + 8 : d < this.nearDist; if (n !== c.on) { c.on = n; this.closeUp(c, n); c.B.dirty = true; } } else { const n = c.box.distanceToPoint(p) < this.nearDist; if (n !== c.near.visible) { c.near.visible = n; c.B.dirty = true; } }
     for (const B of this.blocks) if (B.dirty) { // dalekie drzewa bloku bez tych pól, które rysują się już z bliska
-      B.dirty = false; let n = 0; for (const c of B.chunks) if (!c.near.visible) { const k = c.list.length; B.att.forEach((a, j) => { const s = a.itemSize; a.array.set(B.all[j].subarray(c.at * s, (c.at + k) * s), n * s); }); n += k; }
+      B.dirty = false; let n = 0; for (const c of B.chunks) if (!(c.on ?? c.near.visible)) { const k = c.list.length; B.att.forEach((a, j) => { const s = a.itemSize; a.array.set(B.all[j].subarray(c.at * s, (c.at + k) * s), n * s); }); n += k; }
       B.mesh.count = n; B.mesh.visible = n > 0; for (const a of B.att) a.needsUpdate = true;
     }
   }
   clear() { this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const B of this.blocks) B.mesh.geometry.dispose(); this.group.clear(); this.chunks.length = this.blocks.length = 0; }
 }
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _c = new THREE.Color();
+function inst(g, mat, L, tint) {
+  const q = new THREE.InstancedMesh(g, mat, L.length); L.forEach((t, i) => { q.setMatrixAt(i, T(t.x, t.y - 0.25, t.z, 0, t.rot, 0, t.h * t.fat, t.h, t.h * t.fat)); if (tint) q.setColorAt(i, _c.setRGB(t.tint, t.tint, t.tint * 1.01)); });
+  q.userData.shared = true; q.computeBoundingSphere(); q.matrixAutoUpdate = false; return q;
+}
 
 let rockMat = null;
 /** Skały z fotogrametrii (CC0) z czapą śniegu układaną według prawdziwej normalnej. */

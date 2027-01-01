@@ -14,6 +14,7 @@ export class Demo {
   constructor(game) { this.g = game; this.n = 0; this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.fov = 45; }
   start() {
     const w = this.g.world, P = this.g.player, c = w.course, L = w.ramps.filter((r) => !r.box && !r.mound && r.H > 1.5 && r.d > 90 && r.d < c.len - 220), r = (this.r = (L.length ? L : w.ramps)[this.n % Math.max(1, L.length)]);
+    if (w.open) { this.r = null; P.spawn(0, 0); P.park('still'); P.present(0.016); this.t = 0; this.snap = true; for (const t of this.g.tracks) t.lift(); return; } // masyw: narciarz patrzy na góry
     if (!r) { P.spawn(60, 0); this.t = 0; return; }
     this.trick = TRICKS[this.n % TRICKS.length]; this.shot = SHOTS[this.n % SHOTS.length]; this.n++; const d = r.d - 46; P.setSkis('s3'); P.assist = ASSIST.high; P.sens = P.trickSens = 1; P.finished = false;
     P.place(lerp(c.x(d), r.x, 0.8), -d, Math.atan2(-(r.x - lerp(c.x(d), r.x, 0.8)), 46), 15.5); this.t = 0; this.landed = 0; this.snap = true; for (const t of this.g.tracks) t.lift();
@@ -26,12 +27,12 @@ export class Demo {
   }
   /** Zwraca skalę czasu i przechodzi do kolejnego ujęcia. */
   step(dt) {
-    const P = this.g.player; this.t += dt; if (!P.air && this.t > 1 && -P.pos.z > this.r?.d + this.r?.L) this.landed += dt;
+    const P = this.g.player; this.t += dt; if (this.g.world.open) return 1; if (!P.air && this.t > 1 && -P.pos.z > this.r?.d + this.r?.L) this.landed += dt;
     if (this.landed > 2.0 || this.t > 13 || !this.r) { this.landed = -9; this.g.ui.cut(() => { if (this.g.state === 'menu') this.start(); }); }
     return P.air ? lerp(1, 0.4, smooth(0.02, 0.22, P.airT)) : this.landed > 0 ? 0.75 : 1;
   }
   camera(dt) {
-    const P = this.g.player, r = this.r, w = this.g.world, t = this.g.time; if (!r) return; const s = Math.sin(r.yaw), c = Math.cos(r.yaw), at = (u, v, h) => { const x = r.x - s * u + c * v, z = r.z - c * u - s * v; return _a.set(x, w.height(x, z) + h, z); }, e = r.o > 0 ? -1 : 1; let fov = 44;
+    const P = this.g.player, r = this.r, w = this.g.world, t = this.g.time; if (w.open) { const a = P.yaw + Math.PI + 0.5 + Math.sin(this.t * 0.05) * 0.5; this.pos.set(P.pos.x + Math.sin(a) * 8.5, P.pos.y + 2.4, P.pos.z + Math.cos(a) * 8.5); this.pos.y = Math.max(this.pos.y, w.height(this.pos.x, this.pos.z) + 1.2); this.look.copy(P.pos); this.look.y += 1.5; this.fov = 50; return; } if (!r) return; const s = Math.sin(r.yaw), c = Math.cos(r.yaw), at = (u, v, h) => { const x = r.x - s * u + c * v, z = r.z - c * u - s * v; return _a.set(x, w.height(x, z) + h, z); }, e = r.o > 0 ? -1 : 1; let fov = 44;
     if (this.shot === 'valley') { at(r.L - 5.5 + sat(this.t / 6) * 2, e * (r.W / 2 + 2.6), r.H + 0.9); fov = 50; }
     else if (this.shot === 'side') { at(r.L + 9, e * 11.5, 2.4); fov = 46; }
     else if (this.shot === 'low') { at(r.L + 27, e * 5, 1.1); fov = 36; }

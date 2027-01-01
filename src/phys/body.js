@@ -14,6 +14,7 @@ export const MASS = [
   [8.8, [0, -0.19, 0], [0.14, 0.035, 0.14]], [8.8, [0, -0.19, 0], [0.14, 0.035, 0.14]], [3.6, [0, -0.17, 0], [0.052, 0.014, 0.052]], [3.6, [0, -0.17, 0], [0.052, 0.014, 0.052]],
   [2.4, [0, 0.02, -0.04], [0.5, 0.51, 0.014]], [2.4, [0, 0.02, -0.04], [0.5, 0.51, 0.014]], [9, [0, 0.045, 0], [0.06, 0.08, 0.08]], [2.8, [0, 0.09, 0.03], [0.024, 0.024, 0.014]], [2.8, [0, 0.09, 0.03], [0.024, 0.024, 0.014]],
 ];
+const _sh = new THREE.Vector3();
 export const TOTAL = MASS.reduce((a, m) => a + m[0], 0);
 // kto z kim się zderza: przeszkody, tułów, każda noga, ręka i narta osobno (narta nie zderza się z własną golenią, bo trzyma ją but);
 // ręce i uda opierają się o szczuplejszy rdzeń tułowia, bo tuż przy stawie część ciała zawsze dotyka sąsiedniej
@@ -77,6 +78,8 @@ export class RiderPhysics {
   keep() { for (let i = 0; i < NP; i++) { this.pp[i].copy(this.p[i]); this.pq[i].copy(this.q[i]); } }
   mass(i) { return MASS[i][0]; }
   force(i, F, at) { if (this.log) this.log.push({ i, step: this.k, tag: this.tag, f: F.clone(), at: at ? at.clone() : null }); const O = this.O; at ? this.b[i].applyImpulseAtPoint({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, { x: at.x - O.x, y: at.y - O.y, z: at.z - O.z }, true) : this.b[i].applyImpulse({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, true); }
+  /** Jednakowe przyspieszenie w poziomie dla całego ciała, bez obracania go. */
+  shove(x, z) { for (let i = 0; i < MASS.length; i++) { _sh.set(x * MASS[i][0], 0, z * MASS[i][0]); this.force(i, _sh); } }
   torque(i, T, k = 1) { if (this.log) this.log.push({ i, step: this.k, tag: this.tag, t: T.clone().multiplyScalar(k) }); const s = DT * k; this.b[i].applyTorqueImpulse({ x: T.x * s, y: T.y * s, z: T.z * s }, true); }
   /**
    * Więzadła barku: ręka nie sięga dalej za plecy ani nie skręca się poza zakres, jaki ma człowiek.

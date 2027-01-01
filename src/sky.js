@@ -23,7 +23,7 @@ export class Environment {
     scene.fog = new THREE.FogExp2(0xffffff, 0.0001);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 3); scene.add(this.sun, this.sun.target);
-    this.valley = -200; this.setShadow(quality);
+    this.valley = -200; this.thin = 1; this.setShadow(quality);
     this.u = { uTop: { value: C('#000') }, uHor: { value: C('#000') }, uSunCol: { value: C('#fff') }, uSunDir: shared.uSunDir, uMoonDir: { value: new THREE.Vector3(-0.42, 0.5, -0.76).normalize() }, uCloud: { value: 0.3 }, uTime: shared.uTime, uNight: shared.uNight, uFogK: { value: 0 }, uCloudCol: { value: C('#fff') } };
     const mat = new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
@@ -95,7 +95,7 @@ export class Environment {
     const u = this.u; u.uTop.value.lerpColors(A.top, B.top, k).lerp(_c.copy(GREY_TOP).multiplyScalar(dark), grey * 0.85); u.uHor.value.lerpColors(A.hor, B.hor, k).lerp(_c.copy(GREY_HOR).multiplyScalar(dark), grey * 0.8);
     u.uSunCol.value.lerpColors(A.sun, B.sun, k); u.uCloud.value = w.cloud; u.uFogK.value = sat(w.fog / 0.0085);
     u.uCloudCol.value.lerpColors(u.uHor.value, _c.set(0xffffff), 0.45 * (1 - night)).multiplyScalar(lerp(0.95, 0.75, grey) * lerp(1, 0.9, night));
-    this.scene.fog.color.copy(u.uHor.value); this.scene.fog.density = w.fog;
+    this.scene.fog.color.copy(u.uHor.value); this.scene.fog.density = w.fog * lerp(this.thin, 1, smooth(0.0002, 0.0015, w.fog));
     // w dolinie zalega mgła, najgęstsza rano, wieczorem i przy złej pogodzie
     const F = fogU.fogH.value; F.z = this.valley; F.x = lerp(0.0004, 0.0011, Math.max(smooth(20, 6, el) * (1 - night), sat(w.fog / 0.004))) * lerp(1, 0.6, night); F.w = (1 - grey * 0.8) * (1 - night * 0.7); const fs = fogU.fogSun.value;
     const li = lerp(A.si, B.si, k) * lerp(1, w.sun, night > 0.5 ? 0.6 : 1);

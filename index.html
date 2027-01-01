@@ -25,6 +25,7 @@
   <div id="h-left">
     <div class="spd"><b id="kmh">0</b><small>KM/H</small></div><div class="meter"><i id="spd"></i></div>
     <div class="hrow"><small>Wynik</small><b id="score">0</b></div>
+    <div class="hrow" id="h-alt" hidden><small id="reg"></small><b id="alt"></b></div>
     <div class="hrow" id="combo"><small>Combo</small><b>×<span id="cm">1</span></b></div>
   </div>
   <div id="h-time"><b id="time">0:00.00</b><span id="rec"></span></div>
@@ -38,6 +39,7 @@
   <div id="h-bot"><div id="chal"></div><div id="prog" aria-hidden="true"><i id="prog-fill"></i><span id="prog-dots"></span><em id="prog-me"></em></div></div>
   <div id="count"></div>
   <div class="hud-btns">
+    <button data-act="map" aria-label="Mapa masywu"><svg viewBox="0 0 24 24"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
     <button data-act="rewind" aria-label="Wróć przed przeszkody"><svg viewBox="0 0 24 24"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z"/></svg></button>
     <button data-act="restart" aria-label="Restart trasy"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.500-5.400M7 2.500v5h5"/></svg></button>
     <button data-act="camera" aria-label="Zmień kamerę"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.600"/></svg></button>

@@ -164,7 +164,8 @@ export class View {
     this.q = q; if (this.composer) { this.bloom.dispose(); this.final.dispose(); this.composer.dispose(); this.composer = null; }
     if (q !== 'low') {
       const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q === 'medium' ? 2 : 4 }); this.composer = new EffectComposer(this.r, rt);
-      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 1.35); this.composer.addPass(this.bloom); this.final = new ShaderPass(FINAL); this.composer.addPass(this.final);
+      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 1.35); { const m = this.bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace('float v = luminance(', 'texel.rgb *= min(1.0, 14.0 / max(0.001, max(texel.r, max(texel.g, texel.b))));\nfloat v = luminance('); } // pojedynczy odblask nie może rozświetlić połowy ekranu
+      this.composer.addPass(this.bloom); this.final = new ShaderPass(FINAL); this.composer.addPass(this.final);
       this.r.toneMapping = THREE.NoToneMapping;
     } else { this.r.toneMapping = THREE.ACESFilmicToneMapping; }
     this.resize();

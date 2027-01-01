@@ -10,6 +10,7 @@ Trójwymiarowa gra narciarska w przeglądarce, na komputer i telefon. HTML, CSS,
 |---|---|
 | ![Backflip na Gipfelpiste](docs/trik.jpg) | ![Trick Park](docs/park.jpg) |
 | ![Przejazd wyciągiem](docs/wyciag.jpg) | ![Nocna Zorza](docs/noc.jpg) |
+| ![Mapa Masywu Gwiezdnego](docs/mapa.jpg) | ![Freeride w masywie](docs/masyw.jpg) |
 
 ## Jak uruchomić
 
@@ -48,7 +49,7 @@ Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga 
 
 Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progiem, a ciało zabierze obrót ze sobą. Wychylenie i czas trzymania gałki zadają tempo i liczbę obrotów, a przysiad jeszcze je przyspiesza. Gdy kończysz trik, puść gałkę: narciarz wyhamuje obrót i ustawi się do lądowania.
 
-`C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `F` włącza podgląd fizyki, `Esc` to pauza. Martwą strefę, krzywą, czułość, rozmiar i stronę gałek oraz poziom asysty (OFF, LOW, MEDIUM, HIGH) ustawisz w **SETTINGS**.
+`M` otwiera mapę masywu, `C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `F` włącza podgląd fizyki, `Esc` to pauza. Martwą strefę, krzywą, czułość, rozmiar i stronę gałek oraz poziom asysty (OFF, LOW, MEDIUM, HIGH) ustawisz w **SETTINGS**.
 
 ## Fizyka
 
@@ -90,6 +91,11 @@ LandingController (oderwanie, dotknięcie, prognoza) ── AirPhysics ──┤
 
 ## Co jest w grze
 
+- **Masyw Gwiezdny:** jeden ciągły, otwarty świat o wymiarach 17 × 21 km, od dolin na ok. 1400 m po szczyt Gwiezdny Róg (4518 m). Regiony mają własny charakter i trudność. Kształt dolin i grani pochodzi z prawdziwych danych wysokościowych Alp, a żleby, seraki, progi skalne, muldy i nawiane skocznie dokłada gra. Po wszystkim da się jeździć: widoczna góra i góra pod nartami to ten sam teren.
+- **Mapa startu (FREERIDE):** 74 punkty (wyciągi, trasy, snowparki, strefy freeride, żleby, szczyty, wioski) albo dowolne miejsce na mapie. Kamera zlatuje z widoku mapy prosto za narciarza. W trakcie jazdy mapę otwiera `M` lub ikona.
+- **Teren poza trasami:** 15 tras (65 km) i 6 parków zajmuje 2,7 km². Strefy freeride i żleby to ponad 40 km², a jeździć można też wszędzie pomiędzy nimi.
+- **6 snowparków w masywie:** Kleinalp Funpark (nauka), Sonnenpark (trzy linie S, M, L), Glacier XXL (największe skocznie), Biały Halfpipe (rynna 190 m i ogród raili), Rotkar Slopestyle (kurs jak na zawodach), Leśny Park (kłody, garby i śnieżne grzbiety). Razem 118 elementów.
+- **Poczucie prędkości:** pole widzenia i rozmycie brzegów rosną płynnie z prędkością, kamera odjeżdża przy przyspieszaniu i kładzie się w skręt, wiatr w stereo zmienia barwę, za nartami ciągnie się kurz śnieżny, a mijane drzewa gubią śnieg. Nic z tego nie zmienia sterowania. Efekty wyłączysz w SETTINGS.
 - **Kurort Kleinalp:** główny stok Gipfelpiste i dwie boczne trasy (Waldweg, Felsentor) na jednej górze, drewniana restauracja, chalety, parking, drogowskazy i działający wyciąg, którym wjeżdżasz z powrotem na szczyt.
 - **6 innych tras:** od zielonej Słonecznej Doliny po czarną Orlą Grań.
 - **TRICK PARK:** osobny teren z pięcioma strefami (małe hopy, boxy i raile, naturalne przeszkody, wielkie hopy, strefa freestyle), bez zegara.
@@ -122,6 +128,9 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 | `src/snow.js`, `src/snowmap.js` | wygląd śniegu, ślady w śniegu, rozmieszczenie rodzajów śniegu |
 | `src/shadow.js` | ostry cień narciarza z bliska |
 | `src/terrain.js`, `src/world.js` | trasy, teren, śnieg, góry, układ kurortu |
+| `src/massif-data.js`, `src/relief.js` | masyw: regiony, trasy, parki, wyciągi i rzeźba terenu w każdym punkcie |
+| `src/tiles.js`, `src/massif.js` | kafle terenu o różnej gęstości, doczytywanie lasu, skał i obiektów wokół narciarza |
+| `src/map.js` | mapa wyboru miejsca startu |
 | `src/props.js`, `src/flora.js` | wyciąg, budynki, skocznie, tablice, drzewa, skały |
 | `src/sky.js`, `src/effects.js` | niebo, pogoda, cząsteczki, ślady, obróbka obrazu |
 | `src/npc.js`, `src/demo.js` | narciarze, rywale, duch rekordu, przejazd w tle menu |
@@ -130,13 +139,14 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 | `src/data.js` | trasy, sklep, kariera, punktacja: tu zmienisz balans gry |
 | `src/dev.js` | autopilot do testów i strojenia czasów (nie wchodzi do gry) |
 | `test/` | testy fizyki, sterowania i ubrań oraz stanowisko pomiarowe `lab.mjs` |
+| `tools/massif-bake.mjs`, `tools/massif-bake.py` | przeliczają mapę masywu i dalekie zbocza po zmianie rzeźby |
 | `tools/blender/` | skrypty, którymi powstały modele i tekstury |
 
 Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`.
 
 ## Testy
 
-`npm test` (Node 20.6 lub nowszy, bez instalowania czegokolwiek) prowadzi prawdziwego narciarza z gry po stokach testowych i trasach, bez grafiki. Trwa około minuty i sprawdza:
+`npm test` (Node 20.6 lub nowszy, bez instalowania czegokolwiek) prowadzi prawdziwego narciarza z gry po stokach testowych i trasach, bez grafiki. Trwa półtorej minuty i sprawdza:
 
 - **silnik (`physics.test.mjs`, testy A–P):** płasko, łagodny i stromy stok, skręty, carving, kontrolowany ześlizg, hamowanie, muldy, wybicie, backflip, frontflip, obrót, lądowanie na dwie narty i na jedną, odzyskiwanie równowagi, poziomy asysty. Każda jazda sprawdza przy okazji, czy stawy i wiązania trzymają, czy zmiana pędu zgadza się z sumą sił i czy mięśnie nie pchają z zewnątrz,
 - **sterowanie:** strefa martwa, płynność gałki, czas reakcji nart i toru jazdy,
@@ -146,6 +156,7 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 - **ciało klatka po klatce:** stawy, przenikanie rąk, nóg i tułowia, przeskoki, upadki na każdym śniegu, wstawanie na miejscu, bok skoczni, siatka,
 - **śnieg:** przyczepność, opór i nierówności każdego rodzaju,
 - **narty klatka po klatce:** połączenie z butem, wbijanie w śnieg, zderzenia, przeskoki, drgania,
+- **masyw (`massif.test.mjs`):** miejsca startu, ciągłość terenu, udział terenu poza trasami, przejazd trasą, elementy wszystkich parków i halfpipe,
 - **ubrania:** stabilność tkaniny, wiatr, reakcja na nogi i ręce, kontakt z ciałem.
 
 Skrypty w `tools/blender/` (Python z modułem `bpy`) uruchamia się w ich folderze. Pliki źródłowe z Blender Studio, Poly Haven i ambientCG trzeba najpierw pobrać do `dl/`, nie ma ich w repozytorium.

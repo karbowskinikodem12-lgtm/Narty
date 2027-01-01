@@ -119,13 +119,17 @@ const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _d = new THREE.Vector3
 export const RAMP = {
   small: { L: 6.5, H: 1.2, W: 5 }, med: { L: 9.5, H: 2.0, W: 6 }, big: { L: 13, H: 3.1, W: 7.5 }, mega: { L: 17, H: 4.5, W: 9 },
   box: { L: 15, H: 0.62, W: 1.7, box: true, label: 'Box' }, rail: { L: 14, H: 0.72, W: 1.0, box: true, rail: true, label: 'Rail' }, log: { L: 12, H: 0.68, W: 1.1, box: true, rail: true, log: true, label: 'Log' }, rainbow: { L: 13, H: 1.5, W: 1.0, box: true, rail: true, arc: true, label: 'Rainbow' },
+  giant: { L: 22, H: 5.8, W: 11 }, hip: { L: 32, H: 3.2, W: 17, mound: true, hip: 12 }, quarter: { L: 17, H: 3.6, W: 18, mound: true, steep: true, quarter: true }, pipe: { L: 190, H: 5, W: 43, mound: true, steep: true, pipe: true },
   mound: { L: 11, H: 1.25, W: 10, mound: true }, roller: { L: 9, H: 0.95, W: 22, mound: true }, spine: { L: 16, H: 2.3, W: 8, mound: true, kick: true },
 };
-const EDGE = 0.7;
+const EDGE = 0.7, PIPE = { flat: 3.5, R: 8, w: 7.42 };
 /** Wysokość konstrukcji nad terenem w układzie lokalnym (u wzdłuż, v w poprzek). */
 export function rampProfile(r, u, v) {
   if (u < 0 || u > r.L) return 0;
   const a = Math.abs(v) - r.W / 2;
+  if (r.pipe) { const q = Math.abs(v), E = smooth(0, 24, u) * (1 - smooth(r.L - 16, r.L, u)); if (q <= PIPE.flat) return 0; const w = q - PIPE.flat; return E * (w < PIPE.w ? PIPE.R - Math.sqrt(PIPE.R * PIPE.R - w * w) : q < 13.1 ? r.H : r.H * (1 - sat((q - 13.1) / 8.4))); }
+  if (r.quarter) { const w = 1 - smooth(-0.1, 0.7, a), R = 7.2; return w * (u < 6.235 ? R - Math.sqrt(R * R - u * u) : u < 8.6 ? r.H : r.H * (1 - sat((u - 8.6) / 8.3))); }
+  if (r.hip) { const k = Math.min(1, u / r.hip), t = Math.max(0, u - r.hip) / (r.L - r.hip), c = sat(-a / (r.W / 2)); return u <= r.hip ? r.H * k * k * (1 - smooth(-r.W * 0.22, 0.7, a)) : (r.H - 0.45) * Math.pow(1 - t, 0.9) * smooth(0, 0.72, c) * (1 - 0.25 * smooth(0.72, 1, c)); } // wybicie, a za nim grzbiet z lądowaniem na obie strony
   if (r.mound) { const w = 1 - smooth(-r.W * 0.32, 0.7, a), k = u / r.L; return w * r.H * (r.kick ? smooth(0, 0.78, k) * (1 - 0.35 * smooth(0.8, 1, k)) : 0.5 - 0.5 * Math.cos(k * Math.PI * 2)); }
   if (r.arc) return a > 0 ? 0 : 0.35 * smooth(0, 1.6, u) * (1 - smooth(r.L - 0.8, r.L, u) * 0.4) + (r.H - 0.35) * Math.sin((u / r.L) * Math.PI);
   if (r.box) return a > 0 ? 0 : r.H * smooth(0, 2.6, u);
@@ -152,15 +156,15 @@ export function buildRamp(terrain, r, snowMat, group) {
     }
     group.add(shadow(new THREE.Mesh(g.build(), mats.metal))); return;
   }
-  const nu = 20, vs = r.mound ? Array.from({ length: 15 }, (_, i) => (i / 7 - 1) * (r.W / 2 + EDGE)) : [-r.W / 2 - EDGE, -r.W / 2, -r.W / 4, 0, r.W / 4, r.W / 2, r.W / 2 + EDGE], P = [], D = [], I = [], m = vs.length;
-  for (let i = 0; i <= nu; i++) for (const v of vs) { const u = (i / nu) * r.L, [x, z] = W(u, v); P.push(x, terrain.height(x, z) + rampProfile(r, u, v) - (Math.abs(v) > r.W / 2 || (r.mound && !r.kick && (i === 0 || i === nu)) ? 0.25 : -0.02), z); D.push(v, 0, 1, 1); }
-  for (let i = 0; i < nu; i++) for (let k = 0; k < m - 1; k++) { const a = i * m + k; I.push(a, a + 1, a + m, a + 1, a + m + 1, a + m); }
+  const arc = Array.from({ length: 11 }, (_, i) => i / 10), us = r.pipe ? [...arc.map((k) => k * 24), ...Array.from({ length: 30 }, (_, i) => 24 + ((i + 1) / 30) * (r.L - 40)), ...arc.slice(1).map((k) => r.L - 16 + k * 16)] : r.quarter ? [...arc.map((k) => Math.sin(k * 1.047) * 7.2), 7.4, 8.6, 11.4, 14.2, 17] : r.hip ? [...arc.map((k) => k * r.hip), r.hip + 0.3, ...arc.slice(1).map((k) => r.hip + 0.3 + k * (r.L - r.hip - 0.3))] : Array.from({ length: 21 }, (_, i) => (i / 20) * r.L), nu = us.length - 1, side = r.pipe ? [...arc.map((k) => PIPE.flat + Math.sin(k * 1.19) * (PIPE.w / Math.sin(1.19))), 12, 13.1, 16, 19, 21.5, 22.2] : null, vs = r.pipe ? [...side.slice().reverse().map((v) => -v), ...side] : r.mound ? Array.from({ length: 15 }, (_, i) => (i / 7 - 1) * (r.W / 2 + EDGE)) : [-r.W / 2 - EDGE, -r.W / 2, -r.W / 4, 0, r.W / 4, r.W / 2, r.W / 2 + EDGE], P = [], D = [], I = [], m = vs.length;
+  for (let i = 0; i <= nu; i++) for (const v of vs) { const u = us[i], [x, z] = W(u, v); P.push(x, terrain.height(x, z) + rampProfile(r, u, v) - (Math.abs(v) > r.W / 2 || (r.mound && !r.kick && (i === 0 || i === nu)) ? 0.25 : -0.02), z); D.push(v, 0, 1, 1); }
+  for (let i = 0; i < nu; i++) for (let k = 0; k < m - 1; k++) { if (r.pipe && k === m / 2 - 1) continue; const a = i * m + k; I.push(a, a + 1, a + m, a + 1, a + m + 1, a + m); } // dno rynny to zwykły śnieg, na którym zostają ślady
   const b = P.length / 3; // czoło skoczni
   vs.forEach((v, k) => { const i = nu * m + k; P.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); D.push(0, 0, 0.9, 1); });
   vs.forEach((v) => { const [x, z] = W(r.L + 0.35, v); P.push(x, terrain.height(x, z) - 0.4, z); D.push(0, 0, 0.8, 1); });
   for (let k = 0; k < m - 1; k++) I.push(b + k, b + k + 1, b + k + m, b + k + 1, b + k + m + 1, b + k + m);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aData', new THREE.Float32BufferAttribute(D, 4)); g.setAttribute('aType', packed(P.length / 3)); g.setIndex(I); g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, snowMat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.sharedMat = true; group.add(mesh); if (r.mound) return;
+  const mesh = new THREE.Mesh(g, snowMat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.sharedMat = true; group.add(mesh); if (r.pipe) { const L = new Geo(), at = (u, v) => { const [x, z] = W(u, v); return [x, terrain.height(x, z) + rampProfile(r, u, v) + 0.05, z]; }; for (const s of [-1, 1]) for (let u = 24; u < r.L - 18; u += 6) L.bar(at(u, s * 11.05), at(u + 6, s * 11.05), 0.05, '#1c62d6', { seg: 4 }); group.add(shadow(new THREE.Mesh(L.build(), mats.vc))); } if (r.quarter) { const L = new Geo(), at = (v) => { const [x, z] = W(6.3, v); return [x, terrain.height(x, z) + r.H + 0.05, z]; }; for (let v = -r.W / 2; v < r.W / 2 - 1; v += 3) L.bar(at(v), at(v + 3), 0.05, '#e4002b', { seg: 4 }); group.add(shadow(new THREE.Mesh(L.build(), mats.vc))); } if (r.mound) return;
   // niebieskie linie bezpieczeństwa i chorągiewki
   const L = new Geo(), at = (u, v, e = 0.05) => { const [x, z] = W(u, v); return [x, terrain.height(x, z) + rampProfile(r, Math.min(u, r.L), v) + e, z]; }, blue = '#1c62d6';
   const strip = (u0, u1, v0, v1, k) => { for (let i = 0; i < k; i++) { const a = lerp(u0, u1, i / k), e = lerp(u0, u1, (i + 1) / k), q = [at(a, v0), at(a, v1), at(e, v0), at(a, v1), at(e, v1), at(e, v0)].map((p) => new THREE.Vector3(...p)); const kk = new THREE.BufferGeometry().setFromPoints(q); kk.computeVertexNormals(); L.add(kk, { color: blue }); } };
@@ -184,8 +188,7 @@ function buildRail(terrain, r, W, group, snowMat) {
 export const archHalf = (course, d) => Math.min(course.half(d) * 0.95, 17);
 export function buildArch(terrain, course, d, text, sub, color, half, solid = true) {
   const x = course.x(d), z = -d, g = new Geo(), grp = new THREE.Group(), w = half ?? archHalf(course, d), yaw = course.yaw(d);
-  const yL = terrain.height(x - w, z), yR = terrain.height(x + w, z), top = Math.max(yL, yR, terrain.height(x, z)) + (solid ? 6.6 : 5.2);
-  const lx = (v) => [x + Math.cos(yaw) * v, z - Math.sin(yaw) * v];
+  const lx = (v) => [x + Math.cos(yaw) * v, z - Math.sin(yaw) * v], yL = terrain.height(...lx(-w)), yR = terrain.height(...lx(w)), top = Math.max(yL, yR, terrain.height(x, z)) + (solid ? 6.6 : 5.2);
   for (const [v, y] of [[-w, yL], [w, yR]]) { const [px, pz] = lx(v), H = top + 1.3 - y + 1.5; if (solid) { g.box(0.9, H, 0.9, px, y - 1.5 + H / 2, pz, '#15181f', { ry: yaw }); g.box(1.6, 1, 1.6, px, y + 0.2, pz, color, { ry: yaw }); } else g.cyl(0.09, 0.12, H, px, y - 1.5 + H / 2, pz, '#e9edf2'); }
   g.box(w * 2 + (solid ? 1 : 0), solid ? 0.25 : 0.12, solid ? 0.9 : 0.2, x, top + 1.3, z, solid ? 0xf1f5fb : '#e9edf2', { ry: yaw });
   grp.add(shadow(new THREE.Mesh(g.build(), mats.vc)));
@@ -211,10 +214,19 @@ export function buildTrailSign(terrain, x, z, yaw, def) {
 
 /** Tyczki wyznaczające brzegi trasy. */
 export function buildMarkers(terrain, course, color, path = course, a = 26, b = course.len) {
-  const g = new Geo(); g.cyl(0.035, 0.035, 2.4, 0, 0.9, 0, '#ff7a1a', { seg: 6 }); g.cyl(0.24, 0.24, 0.04, 0, 1.95, 0, color, { seg: 18, rx: Math.PI / 2 }); g.cyl(0.29, 0.29, 0.03, 0, 1.95, 0, '#ffffff', { seg: 18, rx: Math.PI / 2 });
   const L = []; for (let d = a; d < b; d += 26) for (const s of [-1, 1]) { const x = path.x(d) + s * (path.half(d) + 1.4), z = -d; if (course.routes.length > 1 && course.closest(x, d) !== path && course.closest(x, d) !== course && path !== course.main) continue; const c = course.closest(x, d); if (Math.abs(x - c.x(d)) < c.half(d) + 0.6) continue; L.push(T(x, terrain.height(x, z), z, 0, path.yaw(d), s * -0.05)); }
+  return poles(L, color);
+}
+/** Tyczki w podanych miejscach. */
+export function poles(L, color) {
+  const g = new Geo(); g.cyl(0.035, 0.035, 2.4, 0, 0.9, 0, '#ff7a1a', { seg: 6 }); g.cyl(0.24, 0.24, 0.04, 0, 1.95, 0, color, { seg: 18, rx: Math.PI / 2 }); g.cyl(0.29, 0.29, 0.03, 0, 1.95, 0, '#ffffff', { seg: 18, rx: Math.PI / 2 });
   const m = new THREE.InstancedMesh(g.build(), mats.vc, L.length); L.forEach((q, i) => m.setMatrixAt(i, q)); m.userData.sharedMat = true; m.computeBoundingSphere(); return m;
 }
+
+/** Słupki pod tablicę. */
+export function buildPosts(x, y, z, yaw, half) { const g = new Geo(); for (const s of [-1, 1]) g.cyl(0.07, 0.08, 4, x + Math.cos(yaw) * s * half, y + 0.9, z - Math.sin(yaw) * s * half, '#5b371e'); return shadow(new THREE.Mesh(g.build(), mats.vc)); }
+/** Drewniany krzyż na szczycie, podparty stosem kamieni. */
+export function buildCross(x, y, z, yaw) { const g = new Geo(); g.box(0.2, 4.6, 0.2, x, y + 2.1, z, '#6b4426', { ry: yaw }).box(1.9, 0.18, 0.18, x, y + 3.5, z, '#6b4426', { ry: yaw }); const r = rng(Math.round(x)); for (let i = 0; i < 9; i++) { const a = r() * 6.28, q = r.range(0.2, 0.9); g.add(new THREE.IcosahedronGeometry(r.range(0.25, 0.45), 0), { m: T(x + Math.cos(a) * q, y + 0.1 + (0.9 - q) * 0.5, z + Math.sin(a) * q, a, a, 0), color: i % 2 ? '#6e6a68' : '#8a8684', snow: 0.75 }); } const m = new THREE.Mesh(g.build(), mats.vc); return shadow(m); }
 
 /** Łopoczące flagi. */
 export function buildFlags(list) {

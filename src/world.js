@@ -127,21 +127,23 @@ export class World {
   obstacle(o) { const x0 = Math.floor((o.x - o.r - 2) / 8), x1 = Math.floor((o.x + o.r + 2) / 8), z0 = Math.floor((o.z - o.r - 2) / 8), z1 = Math.floor((o.z + o.r + 2) / 8); for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = i * 100003 + j; let c = this.cells.get(k); if (!c) this.cells.set(k, (c = [])); c.push(o); } }
   near(x, z) { return this.cells.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) || NONE; }
 
+  rampsNear(x, z) { return this.rampIdx?.get(Math.floor(-z / 20)); }
   rampAt(x, z, out) {
-    const L = this.rampIdx?.get(Math.floor(-z / 20)); if (!L) return 0;
+    const L = this.rampsNear(x, z); if (!L) return 0;
     for (const r of L) { const dx = x - r.x, dz = z - r.z, s = Math.sin(r.yaw), c = Math.cos(r.yaw), u = -s * dx - c * dz, v = c * dx - s * dz; if (u < 0 || u > r.L || Math.abs(v) > r.W / 2 + 0.7) continue; const h = P.rampProfile(r, u, v); if (h > 0) { if (out) { out.ramp = r; out.u = u; out.v = v; } return h; } }
     return 0;
   }
   /** Wysokość i normalna podłoża razem ze skoczniami. */
   ground(x, z, out) {
     this.terrain.sample(x, z, out); out.ramp = null; out.add = this.rampAt(x, z, out); const c = this.course; if (c.routes.length > 1) { const q = c.closest(x, -z); out.o = x - q.x(-z); out.w = q.half(-z); } else out.w = c.half(-z);
-    if (out.add > 0) {
+    if (out.add > 0) this.tilt(out); return out;
+  }
+  /** Dokłada skocznię do podłoża: wysokość i nachylenie. */
+  tilt(out) {
       const r = out.ramp, e = 0.12; out.pw = out.ic = out.ru = 0; out.h += out.add + (r.box ? 0 : Math.min(out.add, 0.015)); const p0 = P.rampProfile(r, Math.max(0, out.u - e), out.v), p1 = P.rampProfile(r, Math.min(r.L, out.u + e), out.v), g = (p1 - p0) / (Math.min(r.L, out.u + e) - Math.max(0, out.u - e)), s = Math.sin(r.yaw), c = Math.cos(r.yaw);
       // nachylenie skoczni dodane do gradientu terenu
       // bok skoczni i garbu też ma swój spadek: narta zsuwa się po nim, zamiast być wyrzucana w górę
-      const q = r.box ? 0 : clamp((P.rampProfile(r, out.u, out.v + 0.06) - P.rampProfile(r, out.u, out.v - 0.06)) / 0.12, -0.25, 0.25), gx = -out.nx / out.ny - s * g + c * q, gz = -out.nz / out.ny - c * g - s * q, L = Math.hypot(gx, 1, gz); out.nx = -gx / L; out.ny = 1 / L; out.nz = -gz / L;
-    }
-    return out;
+      const q = r.box ? 0 : clamp((P.rampProfile(r, out.u, out.v + 0.06) - P.rampProfile(r, out.u, out.v - 0.06)) / 0.12, r.steep ? -3 : -0.25, r.steep ? 3 : 0.25), gx = -out.nx / out.ny - s * g + c * q, gz = -out.nz / out.ny - c * g - s * q, L = Math.hypot(gx, 1, gz); out.nx = -gx / L; out.ny = 1 / L; out.nz = -gz / L;
   }
   height(x, z) { return this.terrain.height(x, z) + this.rampAt(x, z); }
 /** Siatki ochronne: przy mecie i po zewnętrznej ostrych zakrętów. Ten sam spis służy do rysowania i do zderzeń. */

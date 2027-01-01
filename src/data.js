@@ -62,7 +62,9 @@ export const PARK_ZONES = [
   { d: 760, name: 'Wielkie hopy', text: 'Cztery największe skocznie na podwójne salta i 1080.' },
   { d: 1130, name: 'Strefa freestyle', text: 'Hopy, raile i muldy obok siebie. Łącz triki bez końca.' },
 ];
-export const trailById = (id) => (id === 'trickpark' ? PARK : TRAILS.find((t) => t.id === id));
+/** Otwarty świat: cały masyw z mapą startów. */
+export const MASSIF = { id: 'massif', open: 0, resort: false, massif: true, name: 'Masyw Gwiezdny', diff: 'Freeride', color: '#35a7d6', seed: 4518, len: 1e9, steep: 18, hour: 10.4, weather: 'clear', npc: 12, unlock: { level: 1, stars: 0 }, gold: {}, desc: 'Ogromne alpejskie pasmo: siedem regionów, lodowce, doliny, lasy i ściany. Sam wybierasz miejsce startu i linię zjazdu.' };
+export const trailById = (id) => (id === 'trickpark' ? PARK : id === 'massif' ? MASSIF : TRAILS.find((t) => t.id === id));
 
 export const WEATHERS = {
   clear: { name: 'Słonecznie', cloud: 0.22, snow: 0, fog: 0.00011, wind: 0.25, sun: 1, amb: 1 },

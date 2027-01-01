@@ -4,7 +4,7 @@ import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 
 export const assets = { tex: {}, glb: {}, alps: null };
 const GLB = { skier: 'skier.glb', resort: 'resort.glb' };
-const TEX = { skier: ['skier.webp'], snow: ['snow.webp', 'r'], rock: ['rock.webp', 'r'], wood: ['wood.webp', 'rs'], woodN: ['wood_n.webp', 'r'], bough: ['bough.webp', 's'], boulder: ['boulder.webp', 's'], boulderN: ['boulder_n.webp'], alpsN: ['alps_n.webp'] };
+const TEX = { skier: ['skier.webp'], snow: ['snow.webp', 'r'], rock: ['rock.webp', 'r'], wood: ['wood.webp', 'rs'], woodN: ['wood_n.webp', 'r'], bough: ['bough.webp', 's'], boulder: ['boulder.webp', 's'], boulderN: ['boulder_n.webp'], alpsN: ['alps_n.webp'], massifN: ['massif_n.webp'], massifC: ['massif_c.webp'] };
 export const ASSET_FILES = [...Object.values(GLB), ...Object.values(TEX).map((t) => t[0]), 'alps_h.webp'];
 
 async function bytes(f) {
@@ -27,6 +27,9 @@ export async function loadAssets(onProgress = () => {}) {
   for (const id in TEX) jobs.push(texture(TEX[id]).then((t) => { assets.tex[id] = t; done(); })); jobs.push(heights().then((h) => { assets.alps = h; done(); }));
   await Promise.all(jobs); return assets;
 }
+/** Obraz mapy masywu do menu, wczytywany dopiero przy pierwszym otwarciu mapy. */
+let mapImg = null;
+export const mapImage = () => (mapImg ||= bitmap('massif_map.webp').catch((e) => { mapImg = null; throw e; }));
 const cache = new Map();
 /** Prymitywy modelu z resort.glb: [{material, geometry}] */
 export function model(name) {

@@ -1,6 +1,7 @@
 // Przebieg rozgrywki: zjazd, zasady trybów, kamera, efekty i nagrody.
 import * as THREE from 'three';
 import { World } from './world.js';
+import { Massif, startSpots } from './massif.js';
 import { Player } from './player.js';
 import { Skier, BONE } from './skier.js';
 import { PhysicsView } from './debug.js';
@@ -16,7 +17,7 @@ import { SkierShadow } from './shadow.js';
 import { profile } from './save.js';
 import { clamp, lerp, damp, sat, smooth, wrapPi, fmtTime, fmtInt } from './util.js';
 
-const _w = new THREE.Color(), V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _t = V(), _t0 = V(), _t1 = V();
+const _w = new THREE.Color(), V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _t = V(), _t0 = V(), _t1 = V(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _m0 = new THREE.Matrix4();
 const TRICK_TIME = 120, FREE = (m) => m === 'freeride' || m === 'park';
 export const CAMERAS = { chase: ['Pościgowa', 5.9, 2.25], far: ['Daleka', 9.6, 3.7], close: ['Bliska', 4.0, 1.7], low: ['Niska', 4.7, 0.85], fpp: ['Z oczu narciarza', 5.9, 2.25] };
 
@@ -25,12 +26,12 @@ export class Game {
     this.input = input; this.audio = audio; this.ui = ui; const S = profile.d.settings;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: S.quality === 'low', powerPreference: 'high-performance' }); this.renderer.debug.checkShaderErrors = /[?&]debug/.test(location.search); this.renderer.shadowMap.enabled = S.quality !== 'low'; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(60, 1, 0.35, 26000); this.view = new View(this.renderer, this.scene, this.camera);
-    this.state = 'boot'; this.time = 0; this.camYaw = 0; this.camPos = V(); this.camLook = V(); this.shake = 0; this.menuView = 'main'; this.spin = 0; this.fps = 60; this.slow = 0; this.fast = 0; this.ts = 1; this.vo = { x: 0, y: 0 }; this.orb = { y: 0, p: 0, t: 0 }; this.cam = { d: 5.9, h: 2.25, fp: 0, sl: 0 }; this.punch = 0;
+    this.state = 'boot'; this.time = 0; this.feel = { a: 0, l: 0, sp: 0, yaw: 0, pass: null }; this.passed = new WeakMap(); this.drop = null; this.camYaw = 0; this.camPos = V(); this.camLook = V(); this.shake = 0; this.menuView = 'main'; this.spin = 0; this.fps = 60; this.slow = 0; this.fast = 0; this.ts = 1; this.vo = { x: 0, y: 0 }; this.orb = { y: 0, p: 0, t: 0 }; this.cam = { d: 5.9, h: 2.25, fp: 0, sl: 0 }; this.punch = 0;
     this.setup(S.quality);
   }
   setup(q) {
     this.quality = q; this.prt = [null, null]; this.prb = []; this.renderer.shadowMap.enabled = q !== 'low'; this.view.setQuality(q);
-    this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.world = new World(this.scene, this.forest, q); this.field = this.world.field = q === 'low' ? null : new SnowField(this.renderer, this.scene, q); this.shade = q === 'low' ? null : new SkierShadow(this.renderer, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
+    this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.alps = new World(this.scene, this.forest, q); this.massif = new Massif(this.scene, this.forest, q); this.world = this.alps; this.field = this.alps.field = this.massif.field = q === 'low' ? null : new SnowField(this.renderer, this.scene, q); this.shade = q === 'low' ? null : new SkierShadow(this.renderer, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
     this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit(), { cloth: true }); this.scene.add(this.skier.root); this.physics ||= new PhysicsView(this.scene, document.body);
     this.demo = new Demo(this); this.applyInput(); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
   }
@@ -41,8 +42,10 @@ export class Game {
   physicsView(on = !profile.d.settings.physView) { profile.d.settings.physView = on; profile.save(); return on; }
   redress(cfg) { this.skier.dress(cfg || this.outfit()); }
 
-  async loadTrail(id, progress) {
-    this.loadingTrail = true; this.crowd.clear(); await this.world.build(trailById(id), progress); this.trail = trailById(id); this.env.valley = this.world.course.y(this.world.course.len) - 6; this.world.setMode('freeride'); this.modeSet = 'freeride';
+  /** Przełącza między pojedynczymi trasami a otwartym masywem; oba światy korzystają z tego samego lasu, śniegu i narciarza. */
+  use(w) { if (this.world === w) return; if (this.world.group) this.world.dispose(); this.world = this.crowd.world = w; if (this.player) this.player.world = w; }
+  async loadTrail(id, progress, at) {
+    this.loadingTrail = true; this.crowd.clear(); this.use(id === 'massif' ? this.massif : this.alps); await this.world.build(trailById(id), progress, at); this.trail = trailById(id); this.env.thin = this.world.open ? 0.42 : 1; this.env.valley = this.world.course.y(this.world.course.len) - 6; this.world.setMode('freeride'); this.modeSet = 'freeride';
     this.player ||= new Player(this.world, this.skier, this.callbacks()); this.player.spawn(0, 0); for (const t of this.tracks) t.clear(); this.loadingTrail = false; this.camYaw = 0; await this.warm();
   }
   /** Kompiluje shadery w tle, dla tego samego celu renderowania, w którym będą użyte: bez zacięć w pierwszych klatkach. */
@@ -57,13 +60,14 @@ export class Game {
 
   // ---------------------------------------------------------------- START PRZEJAZDU
   async start(cfg, progress) {
-    this.state = 'loading'; this.input.enabled = false; this.audio.playSong(null); const trail = trailById(cfg.trail); if (this.trail !== trail) await this.loadTrail(cfg.trail, progress);
+    this.state = 'loading'; this.input.enabled = false; this.audio.playSong(null); const trail = trailById(cfg.trail); if (this.trail !== trail) await this.loadTrail(cfg.trail, progress, cfg.spot); else if (cfg.spot) await this.world.moveTo(cfg.spot, progress);
     this.cfg = cfg; if (this.modeSet !== cfg.mode) { this.world.setMode(cfg.mode); this.modeSet = cfg.mode; }
     this.env.set(cfg.hour ?? trail.hour, cfg.weather ?? trail.weather); this.env.speed = FREE(cfg.mode) ? 1 / 38 : 1 / 240; this.env.dynamic = cfg.mode === 'freeride' && !!cfg.dynamic; this.env.nextChange = 50; this.redress(); this.begin();
   }
   begin() {
     const { mode, trail: tid } = this.cfg, t = this.trail, P = this.player, S = profile.d.settings; this.crowd.clear(); this.world.gates?.reset(); this.world.crystals.reset(); for (const k of this.tracks) k.clear(); this.field?.clear();
     P.setSkis(profile.d.equip.skis); P.assist = ASSIST[S.assist] ?? ASSIST.medium; P.sens = S.sens; P.trickSens = S.trickSens; P.cheer = 0; this.leaveLift(); this.ts = 1; const z0 = mode === 'park' ? PARK_ZONES[this.cfg.zone || 0].d - 50 : FREE(mode) ? 1 : 0.5; P.spawn(z0, 0);
+    this.drop = this.cfg.spot && !this.cfg.spot.used ? { t: 0 } : null; if (this.cfg.spot) this.cfg.spot = { ...this.cfg.spot, used: true };
     for (const k of this.tracks) k.lift(); const target = this.cfg.event ? eventTarget(this.cfg.event) : t.gold[mode];
     this.run = { mode, target, t: 0, score: 0, crystals: 0, tricks: 0, best: null, bestTrick: 0, bestName: '', gate: 0, missed: 0, hit: 0, pen: 0, split: 0, splits: [], rec: [], recT: 0, top: 0, dist: 0, laps: 0, crashes: 0, clean: true, flips: 0, over: false, endT: 0, pos: 1, lastD: 0, airSum: 0, bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, slides: 0, lifts: 0, slowT: 0, stopT: 0, zone: this.cfg.zone || 0 };
     this.record = profile.best(mode, tid);
@@ -71,7 +75,12 @@ export class Game {
     else this.crowd.addLeisure(FREE(mode) ? t.npc : Math.round(t.npc * (mode === 'slalom' ? 0 : 0.35)), 60);
     this.count = FREE(mode) ? 0.6 : 3.8; this.lastBeep = 4; this.state = 'countdown'; this.input.clear(); this.input.enabled = FREE(mode); this.orb.y = this.orb.p = 0; this.camYaw = P.yaw; this.camSnap = true; this.shake = 0; this.audio.playSong('ride'); this.ui.rideStart(this);
   }
-  restart() { if (!this.run || !['ride', 'countdown', 'paused', 'results', 'finish'].includes(this.state)) return; this.ui.hideOverlays(); this.begin(); }
+  restart() { if (!this.run || !['ride', 'countdown', 'paused', 'results', 'finish'].includes(this.state)) return; this.ui.hideOverlays(); if (!this.world.open) return this.begin(); this.state = 'loading'; const s = this.cfg.spot || this.world.home; this.ui.fade(() => this.world.moveTo(s).then(() => { if (this.state === 'loading') this.begin(); })); }
+  /** Przenosi trwający przejazd w inne miejsce masywu: wynik i odkrycia zostają. */
+  async jumpTo(s, progress) {
+    const P = this.player, r = this.run; this.state = 'loading'; P.bank(); this.leaveLift(); await this.world.moveTo(s, progress); if (this.run !== r) return; this.cfg = { ...this.cfg, spot: s }; P.place(s.x, s.z, s.yaw, 0); for (const t of this.tracks) t.clear(); this.field?.clear(); this.crowd.clear(); this.crowd.addLeisure(this.trail.npc, 60);
+    r.lifting = false; r.seenD = r.dist; this.input.clear(); this.input.enabled = true; this.orb.y = this.orb.p = 0; this.camYaw = P.yaw; this.camSnap = true; this.count = 0.3; this.state = 'countdown'; this.drop = { t: 0 };
+  }
   pause() { if (this.state === 'ride' || this.state === 'countdown') { this.prev = this.state; this.state = 'paused'; this.input.enabled = false; this.ui.showPause(true); } else if (this.state === 'paused') this.resume(); }
   resume() { if (this.state !== 'paused') return; this.state = this.prev; this.input.clear(); this.input.enabled = this.prev === 'ride' || FREE(this.cfg.mode); this.ui.showPause(false); }
   /** Zakończenie z menu pauzy. Swobodna jazda zapisuje dorobek, pozostałe tryby przepadają. */
@@ -108,11 +117,11 @@ export class Game {
       if (this.state === 'menu') { if (this.menuView === 'shop') { P.present(dt); } else { g = dt * this.ts; this.ts = damp(this.ts, this.demo.step(g), 7, dt); P.update(g, this.demo.input()); } this.crowd.update(g, 0, -P.pos.z, cam.position, this.spray, false); }
       else { this.ts = damp(this.ts, this.slowmo(dt) ? 0.4 : 1, 9, dt); if (this.ts > 0.985) this.ts = 1; g = dt * this.ts; this.ride(g, inp); }
       if (this.env.dynamic && this.state === 'ride') { const w = this.env.autoWeather(dt); if (w) this.ui.toast('Zmiana pogody', w); }
-      this.world.update(g, P.pos, this.spray); this.effects(g); if (this.field) { _a.subVectors(cam.position, P.pos).setY(0); const l = _a.length() || 1; this.field.update(P.pos.x, P.pos.z, _a.x / l * Math.min(1, l / 5), _a.z / l * Math.min(1, l / 5)); } this.env.update(g, P.pos, cam); this.spray.u.uUp.value.set(P.g?.nx || 0, P.g?.ny || 1, P.g?.nz || 0); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
+      this.world.update(g, P.pos, this.spray, this.state === 'menu' ? undefined : cam.position); this.effects(g); if (this.field) { _a.subVectors(cam.position, P.pos).setY(0); const l = _a.length() || 1; this.field.update(P.pos.x, P.pos.z, _a.x / l * Math.min(1, l / 5), _a.z / l * Math.min(1, l / 5)); } this.env.update(g, P.pos, cam); this.spray.u.uUp.value.set(P.g?.nx || 0, P.g?.ny || 1, P.g?.nz || 0); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
     }
     this.input.look = inp.cam;
     this.moveCamera(this.state === 'paused' ? 0 : dt); this.view.hurt = damp(this.view.hurt, 0, 5, dt); this.view.exposure = lerp(0.86, 1.2, this.env.night);
-    const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, g: P.g, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, Math.abs(-P.pos.z - this.trail.len)) });
+    const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, g: P.g, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, this.world.open ? Math.hypot(P.pos.x - this.world.lift.boardAt.x, P.pos.z - this.world.lift.boardAt.z) + 30 : Math.abs(-P.pos.z - this.trail.len)), accel: this.feel.a, turn: this.feel.l, pass: this.feel.pass }); this.feel.pass = null;
     { const R = P.rider, H = NET.hit.value; if (R.netIn > 0.01) { const w = H.w; H.copy(R.net); H.w = lerp(w, R.netIn + 0.08, 0.6); } else H.w = damp(H.w, 0, 9, dt); } { const on = !!profile.d.settings.physView && (this.state === 'ride' || this.state === 'countdown' || this.state === 'paused' && !this.run?.over); if (on !== this.physics.on) this.physics.set(on, P); if (this.state !== 'paused') this.physics.update(P, dt); } this.field?.cull(cam); this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
   }
 
@@ -127,7 +136,7 @@ export class Game {
       this.count -= dt; if (!FREE(m)) { const n = Math.ceil(this.count - 0.8); if (n !== this.lastBeep && n >= 0 && n <= 3) { this.lastBeep = n; this.ui.count(n ? String(n) : 'START!'); this.audio.beep(!n); if (!n) this.count = 0; } }
       if (this.count <= 0) { this.state = 'ride'; this.input.enabled = true; if (FREE(m)) this.ui.count(''); }
     }
-    const go = this.state !== 'countdown' || FREE(m); P.update(dt, go ? inp : { hold: 1, rx: inp.rx, ry: inp.ry, crouch: inp.crouch });
+    const go = (this.state !== 'countdown' || FREE(m)) && !this.drop; P.update(dt, go ? inp : { hold: 1, rx: inp.rx, ry: inp.ry, crouch: inp.crouch });
     this.skier.view.dist = this.camera.position.distanceTo(P.pos) * (this.camera.fov / 60); this.skier.view.lo = this.quality === 'low';
     this.crowd.update(dt, this.state === 'countdown' ? -1 : r.t + (r.over ? r.endT : 0), -P.pos.z, this.camera.position, this.spray, go); this.bump();
     const d = -P.pos.z; if (this.state === 'countdown') { this.ui.hud(this); return; }
@@ -136,9 +145,9 @@ export class Game {
       const got = this.world.crystals.collect(P.pos); for (let i = 0; i < got.length; i++) { this.audio.crystal(r.crystals++); r.score += 25; } if (got.length) this.ui.crystal(r.crystals);
       if (m === 'race') { this.recordGhost(dt); r.pos = this.crowd.position(d); const k = [0.25, 0.5, 0.75][r.split]; if (k && d >= c.len * k) { r.splits.push(r.t); const old = profile.d.splits[this.cfg.trail]?.[r.split]; this.ui.split(r.split + 1, r.t, old != null ? r.t - old : null); this.audio.gate(true); r.split++; } }
       if (m === 'slalom') this.slalom(r, d);
-      const oob = Math.abs(P.g.o) > (this.trail.resort ? 230 : 420) || (this.trail.open && Math.sign(P.g.o) === this.trail.open && P.pos.y < c.y(d) - 85) || d < -90 || d > c.len + (this.trail.resort ? 235 : 215); if (oob && !P.crashed) { P.recover(); P.spawn(clamp(d, 2, c.len + 60), 0); this.camSnap = true; this.ui.pop('Poza terenem ośrodka', 'Powrót na trasę', 'bad'); }
+      const oob = Math.abs(P.g.o) > (this.trail.resort ? 230 : 420) || (this.trail.open && Math.sign(P.g.o) === this.trail.open && P.pos.y < c.y(d) - 85) || d < -90 || d > c.len + (this.trail.resort ? 235 : 215); if (oob && !P.crashed && !this.world.open) { P.recover(); P.spawn(clamp(d, 2, c.len + 60), 0); this.camSnap = true; this.ui.pop('Poza terenem ośrodka', 'Powrót na trasę', 'bad'); }
       if (m === 'park') { let z = 0; PARK_ZONES.forEach((q, i) => { if (d > q.d - 55) z = i; }); if (z !== r.zone) { r.zone = z; this.ui.zone(PARK_ZONES[z]); } }
-      if (FREE(m)) this.liftCheck(dt, d, c);
+      if (this.world.open) this.roam(dt); if (FREE(m)) this.liftCheck(dt, d, c);
       else if (d >= c.len && !P.crashed) this.end(true); else if (m === 'trick' && r.t >= TRICK_TIME) { r.t = TRICK_TIME; this.end(false); }
     } else { r.endT += dt; if (r.endT > (r.crossed ? 2.6 : 1.6) && this.state === 'finish' && !r.shown) this.finish(false); if (r.shown) P.cheer = r.medal > 0 ? 1 : 0; }
     r.lastD = d; this.ui.hud(this);
@@ -157,7 +166,7 @@ export class Game {
   /** Wsiadanie: wjazd w krąg przy stacji albo dłuższy postój w dolinie. */
   liftCheck(dt, d, c) {
     const r = this.run, P = this.player, L = this.world.lift, b = L.boardAt, near = Math.hypot(P.pos.x - b.x, P.pos.z - b.z - 2) < 4.6; if (P.air || P.crashed || r.lifting) { r.stopT = 0; return; }
-    if (near && P.speed < 16) return this.board(false); r.stopT = d > c.len + 20 && P.speed < 1.5 ? r.stopT + dt : 0; if (r.stopT > 5 || (!this.trail.resort && d > c.len + 135)) { r.stopT = 0; this.board(true); }
+    if (near && P.speed < 16) return this.board(false); if (this.world.open) return; r.stopT = d > c.len + 20 && P.speed < 1.5 ? r.stopT + dt : 0; if (r.stopT > 5 || (!this.trail.resort && d > c.len + 135)) { r.stopT = 0; this.board(true); }
   }
   board(fade) {
     const r = this.run, P = this.player; P.bank(); r.lifting = true; const go = () => { const L = this.world.lift, i = L.board(); P.park('seat'); r.onLift = { i, t: fade ? 9 : 0, x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw }; r.lifts++; for (const t of this.tracks) t.lift(); if (fade) this.camSnap = true; this.ui.lift(true); };
@@ -170,8 +179,20 @@ export class Game {
     if (!o.leaving && (inp.jumpPressed || (s > L.up - 7 && s < L.total - 60))) { o.leaving = true; this.ui.fade(() => { if (this.run !== r) return; this.leaveLift(); this.topOfLift(); }); }
   }
   topOfLift() {
-    const r = this.run, P = this.player, L = this.world.lift, c = this.world.course; if (this.trail.resort) { const e = L.exitAt; P.place(e.x - 5, e.z, Math.atan2(-(c.x(34) - e.x + 5), 34 + e.z), 5); } else P.spawn(1, 0);
+    const r = this.run, P = this.player, L = this.world.lift, c = this.world.course; if (this.world.open) return this.topOpen(r, P); if (this.trail.resort) { const e = L.exitAt; P.place(e.x - 5, e.z, Math.atan2(-(c.x(34) - e.x + 5), 34 + e.z), 5); } else P.spawn(1, 0);
     r.laps++; profile.d.stats.runs++; r.zone = 0; for (const t of this.tracks) t.clear(); this.world.crystals.reset(); this.camSnap = true; r.lifting = false; this.input.clear(); this.ui.toast('Szczyt', `Zjazd nr ${r.laps + 1}`);
+  }
+  /** Otwarty świat: górna stacja, kurs w dół stoku albo wzdłuż najbliższej trasy. */
+  topOpen(r, P) { const W = this.world, l = W.lift.l || {}, s = startSpots().find((q) => q.kind === 'lift' && q.id === l.id); r.laps++; profile.d.stats.runs++; if (!s) { r.lifting = false; return; } W.moveTo(s).then(() => { if (this.run !== r) return; P.place(s.x, s.z, s.yaw, 3); for (const t of this.tracks) t.clear(); this.camSnap = true; this.input.clear(); r.lifting = false; this.ui.toast('Szczyt', `${s.name.replace('Wyciąg ', '')}, ${s.alt} m`); }); }
+  /** Zasady otwartego świata: granica masywu i punkt kontrolny na wypadek awarii symulacji. */
+  roam(dt) {
+    const r = this.run, P = this.player, W = this.world; if (!W.relief.inside(P.pos.x, P.pos.z) && !r.lifting) { r.lifting = true; P.bank(); this.ui.pop('Koniec masywu', 'Powrót na ostatni punkt', 'bad'); this.ui.fade(() => { if (this.run !== r) return; P.spawn(0, 0); this.camSnap = true; r.lifting = false; }); return; }
+    this.discover(dt, r, P, W); if ((r.homeT = (r.homeT || 0) + dt) > 4 && !P.air && !P.crashed && P.g.ny > 0.85 && W.relief.inside(P.pos.x, P.pos.z, 60)) { r.homeT = 0; W.home = { x: P.pos.x, z: P.pos.z, yaw: P.yaw }; }
+  }
+  /** Odkrycia: szczyt, strefa freeride, żleb albo snowpark zalicza się, gdy gracz naprawdę tam dojedzie. */
+  discover(dt, r, P, W) {
+    if ((r.seeT = (r.seeT || 0) - dt) > 0) return; r.seeT = 0.4; if (r.dist - (r.seenD || 0) < 60 || P.crashed) return; const R = W.relief, x = P.pos.x, z = P.pos.z, q = R.near(x, z), w = q.way && q.t < 0 && (q.way.kind === 'chute' || q.way.kind === 'park') ? q.way : null, p = R.peaks.find((k) => Math.hypot(k.x - x, k.z - z) < 28), Z = R.zoneAt(x, z), F = profile.d.found;
+    for (const [kind, id, name, what, c] of [w && [w.kind, w.id, w.name, w.kind === 'park' ? 'Snowpark' : 'Ukryty żleb', w.kind === 'park' ? 60 : 150], p && ['peak', p.name, p.name, 'Szczyt', 120], Z && ['zone', Z.id, Z.name, 'Strefa freeride', 80]].filter(Boolean)) { const k = `${kind}:${id}`; if (F.includes(k)) continue; F.push(k); profile.d.coins += c; profile.save(); this.audio.gate(true); this.ui.toast(`Odkryto: ${name}`, `${what}, +${c} monet`); }
   }
   /** Trening: powrót na początek ostatniej strefy bez kończenia sesji. */
   rewind() { const r = this.run; if (!r || r.mode !== 'park' || r.onLift || r.lifting || this.state !== 'ride') return; r.lifting = true; this.player.bank(); this.ui.fade(() => { if (this.run !== r) return; this.player.spawn(PARK_ZONES[r.zone].d - 50, 0); for (const t of this.tracks) t.clear(); this.input.clear(); this.camSnap = true; r.lifting = false; }); }
@@ -208,7 +229,16 @@ export class Game {
     // wiatr niesie po stoku drobny śnieg
     { const w = this.env.w.wind; if (w > 0.25 && Math.random() < (w - 0.2) * 34 * dt * low) { const a = this.camYaw + (Math.random() - 0.5) * 1.5, l = 4 + Math.random() * 26, x = P.pos.x - Math.sin(a) * l, z = P.pos.z - Math.cos(a) * l; this.spray.emit(x, this.world.height(x, z) + 0.08, z, 3 + w * 9, 0.15, w * 2.4, 0.9 + Math.random() * 1.4, 1.3 + Math.random(), 0.13 * Math.min(1, w)); } }
     this.dents(P); if (this.field && this.field.c) { const D = (this.trkD ||= (x, z) => { const g = this.world.ground(x, z, (this.gT ||= {})); return (0.009 + 0.085 * (g.pw || 0)) * (1 - 0.7 * (g.ic || 0)); }); for (const t of this.tracks) t.imprint(this.field, D, false); for (const n of this.crowd.list) n.tr?.imprint(this.field, D, true); for (const n of this.crowd.rivals) n.tr?.imprint(this.field, D, true); } if (P.crashed && sp > 2 && Math.random() < dt * 60) this.spray.burst(P.pos, 3, 3, 0.6, P.g);
-    const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (sat((sp - 14) / 26) * 0.032 + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 25) / 16) * 0.4), 6, dt);
+    this.rush(dt, P, low);
+    const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (Math.pow(sat((sp - 11) / 27), 1.3) * 0.055 + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 21) / 18) * 0.5), 6, dt);
+  }
+  /** Otoczenie reaguje na prędkość: drobiny lodu w powietrzu dają odniesienie dla oka, zawieja idzie za nartami, a mijane drzewa sypią śniegiem i świszczą. */
+  rush(dt, P, low) {
+    const F = this.feel, sp = P.speed, yaw = sp > 2 ? Math.atan2(-P.vel.x, -P.vel.z) : P.yaw, on = (this.state === 'ride' || this.state === 'finish') && !P.seat && !P.crashed && dt > 0; if (!on) { F.a = damp(F.a, 0, 4, dt); F.l = damp(F.l, 0, 4, dt); F.sp = sp; F.yaw = yaw; return; }
+    F.a = damp(F.a, clamp((sp - F.sp) / dt, -12, 9), 3, dt); F.l = damp(F.l, P.air ? 0 : clamp((wrapPi(yaw - F.yaw) / dt) * sp, -16, 16), 4, dt); F.sp = sp; F.yaw = yaw; if (!profile.d.settings.speedFx) return; const s = Math.sin(yaw), c = Math.cos(yaw), k = sat((sp - 9) / 22);
+    for (let n = k * sp * 2.3 * dt * low + Math.random(); n >= 1; n--) { const l = 14 + Math.random() * 26, v = (Math.random() - 0.5) * 15, x = P.pos.x - s * l + c * v, z = P.pos.z - c * l - s * v, h = Math.max(this.world.height(x, z), P.pos.y - (P.g.h < P.pos.y - 3 ? 3 : 1)) + 0.25 + Math.random() * 3.6; this.spray.emit(x, h, z, 0, -0.15, 0, 0.035 + Math.random() * 0.03, 1.1 + l / sp, 0.55 * k); }
+    if (!P.air && sp > 12) for (let n = k * 42 * dt * low + Math.random(); n >= 1; n--) { const l = 0.6 + Math.random() * 1.6, v = (Math.random() - 0.5) * 1.7, x = P.pos.x + s * l + c * v, z = P.pos.z + c * l - s * v; this.spray.emit(x, this.world.height(x, z) + 0.06, z, P.vel.x * 0.42 + c * v * 1.6, P.vel.y * 0.42 + 0.5 + Math.random() * 1.1 * k, P.vel.z * 0.42 - s * v * 1.6, 0.3 + 0.5 * k, 0.55 + Math.random() * 0.7, 0.13 + 0.12 * k); }
+    if (sp > 11) for (const o of this.world.near(P.pos.x, P.pos.z)) { const dx = o.x - P.pos.x, dz = o.z - P.pos.z, q = Math.hypot(dx, dz); if (q > o.r + 3.1 || o.top < P.pos.y || this.passed.get(o) > this.time) continue; this.passed.set(o, this.time + 3); F.pass = { pan: clamp((dx * c - dz * s) / 2, -1, 1), k: sat((sp - 8) / 20) * (1 - 0.5 * q / (o.r + 3.1)) }; if (!o.tree) continue; for (let i = 0; i < 16 * low; i++) { const a = Math.random() * 6.28, e = 0.5 + Math.random() * 0.9, y = P.pos.y + 1 + Math.random() * 3.5; this.spray.emit(o.x + Math.cos(a) * e, y, o.z + Math.sin(a) * e, P.vel.x * 0.12 + Math.cos(a), -0.4, P.vel.z * 0.12 + Math.sin(a), 0.3 + Math.random() * 0.3, 0.9 + Math.random() * 0.8, 0.4); } }
   }
   /** Duża mapa cieni (las, budynki) prawie się nie zmienia, więc odświeżamy ją co drugą klatkę; co klatkę, gdy blisko jadą inni albo obraz przeskoczył. */
   shadeWorld() {
@@ -232,7 +262,7 @@ export class Game {
   }
   lights() {
     const n = this.env.night, P = this.player;
-    if (!this.pl.length) return; const L = this.world.lampPos; let i = 0; const d = -P.pos.z + 12; while (i < L.length - 1 && -L[i].z < d) i++; [L[Math.max(0, i - 1)], L[i]].forEach((l, k) => { const p = this.pl[k]; p.intensity = n * 60; if (l) p.position.set(l.x, l.y + 8.6, l.z); });
+    if (!this.pl.length) return; const L = this.world.lampPos; if (this.world.open) { let a = null, b = null, m = 6400, k = 6400; if (n > 0.02) for (const l of L) { const q = (l.x - P.pos.x) ** 2 + (l.z - P.pos.z) ** 2; if (q < m) { b = a; k = m; a = l; m = q; } else if (q < k) { b = l; k = q; } } [a, b].forEach((l, i) => { const p = this.pl[i]; p.intensity = l ? n * 60 : 0; if (l) p.position.set(l.x, l.y + 8.6, l.z); }); return; } let i = 0; const d = -P.pos.z + 12; while (i < L.length - 1 && -L[i].z < d) i++; [L[Math.max(0, i - 1)], L[i]].forEach((l, k) => { const p = this.pl[k]; p.intensity = n * 60; if (l) p.position.set(l.x, l.y + 8.6, l.z); });
   }
   cycleCamera() { const L = Object.keys(CAMERAS), S = profile.d.settings; S.camera = L[(L.indexOf(S.camera) + 1) % L.length]; profile.save(); this.orb.y = this.orb.p = 0; this.ui.toast('Kamera', CAMERAS[S.camera][0]); }
   moveCamera(dt) {
@@ -247,10 +277,10 @@ export class Game {
       // obrót kamery palcem, myszą (PPM) albo prawą gałką; sam wraca za narciarza
       if (K && (K.x || K.y || K.held)) { o.y -= K.x * 0.0052; o.p = clamp(o.p + K.y * 0.0035, -0.45, 0.75); o.t = 1.1; } else if ((o.t -= dt) < 0 && !seat) { o.y = damp(wrapPi(o.y), 0, 2.6, dt); o.p = damp(o.p, 0, 2.6, dt); } if (snap) o.y = o.p = 0;
       const head = seat ? P.yaw + 2.45 : hs > 3 && !P.crashed ? Math.atan2(-P.vel.x, -P.vel.z) : P.crashed ? this.camYaw : P.yaw; this.camYaw = snap ? head : this.camYaw + wrapPi(head - this.camYaw) * (1 - Math.exp(-(P.air ? 1.8 : seat ? 1.6 : 6.8) * dt));
-      const sl = seat ? 0 : -this.world.course.slope(-P.pos.z) * 0.78; D('sl', sl, 2.5); D('air', P.air ? sat(P.airT * 1.6) : 0, P.air ? 5 : 2.2);
-      D('d', (seat ? 4.6 : M[1]) * S.camDist + sp * 0.018 + T.air * 0.35, 4.5); D('h', (seat ? 1.9 : M[2]) * S.camHeight + T.air * 0.5, 4.5); D('fp', S.camera === 'fpp' && !P.crashed && !seat && P.getup <= 0 ? 1 : 0, 6); if (S.camera !== 'fpp' && T.fp < 0.02) T.fp = 0; if (S.camera === 'fpp' && T.fp > 0.985) T.fp = 1;
-      const yaw = this.camYaw + o.y, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + sat(sp / 38) * 11 - this.punch * 5;
-      const dist = T.d; _a.copy(P.pos).addScaledVector(_c, -dist); _a.y += T.h; _b.copy(P.pos).addScaledVector(_c, (seat ? 0 : 4.2 + sp * 0.07) * (1 - T.air * 0.85) * Math.cos(o.y)); _b.y += lerp(1.2, 0.95, T.air);
+      const sl = seat ? 0 : (this.world.open ? -this.world.pitch(P.pos.x, P.pos.z, this.camYaw) : -this.world.course.slope(-P.pos.z)) * 0.78; D('sl', sl, 2.5); D('air', P.air ? sat(P.airT * 1.6) : 0, P.air ? 5 : 2.2);
+      const fx = S.speedFx && !seat ? 1 : 0, Fe = this.feel; D('d', ((seat ? 4.6 : M[1]) * S.camDist + T.air * 0.35) * (1 - fx * 0.13 * sat(sp / 34)) + sp * (fx ? 0.01 : 0.018) + fx * clamp(Fe.a * 0.1, -0.45, 0.75), 4.5); D('roll', fx * !P.crashed * clamp(Fe.l * 0.0052, -0.062, 0.062), 3.2); D('lead', fx * clamp(-Fe.l * 0.07, -0.95, 0.95), 3); D('h', (seat ? 1.9 : M[2]) * S.camHeight + T.air * 0.5, 4.5); D('fp', S.camera === 'fpp' && !P.crashed && !seat && P.getup <= 0 ? 1 : 0, 6); if (S.camera !== 'fpp' && T.fp < 0.02) T.fp = 0; if (S.camera === 'fpp' && T.fp > 0.985) T.fp = 1;
+      const yaw = this.camYaw + o.y, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + (fx ? Math.pow(sat(sp / 36), 1.25) * 18 + clamp(Fe.a * 0.35, -1.5, 2.5) : sat(sp / 38) * 11) - this.punch * 5;
+      const dist = T.d; _a.copy(P.pos).addScaledVector(_c, -dist); _a.y += T.h; _b.copy(P.pos).addScaledVector(_c, (seat ? 0 : 4.2 + sp * 0.07) * (1 - T.air * 0.85) * Math.cos(o.y)); _b.x += Math.cos(yaw) * T.lead; _b.z -= Math.sin(yaw) * T.lead; _b.y += lerp(1.2, 0.95, T.air);
       // teren między kamerą a narciarzem nie może go zasłonić
       let up = 0; for (const k of [1, 0.75, 0.5]) { const x = lerp(P.pos.x, _a.x, k), z = lerp(P.pos.z, _a.z, k), y = lerp(P.pos.y + 1, _a.y, k), g = this.world.height(x, z) + lerp(0.5, 1.0, k); if (g > y) up = Math.max(up, (g - y) / k); } _a.y += up;
       for (const q of this.world.near(_a.x, _a.z)) if (!q.tree && q.r > 1.4 && _a.y < q.top + 0.6 && Math.hypot(q.x - _a.x, q.z - _a.z) < q.r + 0.4) _a.y = q.top + 0.6;
@@ -263,8 +293,13 @@ export class Game {
     if (asp < 1 && !demo) fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.pow(asp, 0.55))) * 180) / Math.PI; else if (demo && asp < 1) fov *= 1.12;
     const V = this.vo, kv = snap ? 1 : 1 - Math.exp(-5 * dt); V.x += (vx - V.x) * kv; V.y += (vy - V.y) * kv; if (Math.abs(V.x) + Math.abs(V.y) > 0.002) c.setViewOffset(W, H, V.x * W, V.y * H, W, H); else if (c.view?.enabled) c.clearViewOffset();
     c.fov = snap || demo ? fov : damp(c.fov, fov, 4, dt); c.updateProjectionMatrix();
-    c.position.copy(this.camPos); this.shake = damp(this.shake, 0, 4.5, dt); const rumble = this.state === 'ride' && S.shake && !P.air && !P.seat ? sat((P.speed - 20) / 24) * 0.02 : 0, k = this.shake * 0.28 + rumble, t = this.time * 38; if (k > 0.0005) { c.position.x += Math.sin(t * 1.1) * k; c.position.y += Math.sin(t * 1.7 + 2) * k; } c.up.set(0, 1, 0); c.lookAt(this.camLook);
+    c.position.copy(this.camPos); this.shake = damp(this.shake, 0, 4.5, dt); const rumble = this.state === 'ride' && S.shake && !P.air && !P.seat ? sat((P.speed - 20) / 24) * 0.02 : 0, k = this.shake * 0.28 + rumble, t = this.time * 38; if (k > 0.0005) { c.position.x += Math.sin(t * 1.1) * k; c.position.y += Math.sin(t * 1.7 + 2) * k; } c.up.set(0, 1, 0); c.lookAt(this.camLook); if (T.roll && this.state !== 'menu' && this.state !== 'results') c.rotateZ(T.roll); if (this.drop) this.swoop(dt, c);
     this.skier.bones[BONE.head].scale.setScalar(T.fp > 0.6 && (this.state === 'ride' || this.state === 'countdown') ? 0.001 : 1); c.updateMatrixWorld();
+  }
+  /** Dolot z mapy: widok z góry, północ u góry ekranu jak na mapie, płynnie przechodzi w kamerę za narciarzem. */
+  swoop(dt, c) {
+    const q = this.drop, P = this.player.pos; q.t += dt / 2.5; if (q.t >= 1 || this.state === 'menu' || this.state === 'results') { this.drop = null; return; } const k = smooth(0, 1, q.t), h = 950 * Math.exp(-k * 7) * (1 - k), m = smooth(0.12, 0.95, k);
+    _t0.copy(c.position); c.position.set(lerp(P.x, _t0.x, m), Math.max(_t0.y, P.y) * 1 + h + (1 - m) * 6, lerp(P.z, _t0.z, m)); _q1.copy(c.quaternion); _q0.setFromRotationMatrix(_m0.makeBasis(_t1.set(-1, 0, 0), _a.set(0, 0, 1), _b.set(0, 1, 0))); c.quaternion.slerpQuaternions(_q0, _q1, m); c.fov = lerp(60, c.fov, m); c.updateProjectionMatrix();
   }
   /** Dopasowuje rozdzielczość do wydajności urządzenia. */
   perf(raw) {

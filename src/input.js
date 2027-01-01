@@ -42,7 +42,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input, textarea, select')) return; if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.on.pause?.(); return; }
       if (!this.enabled) return; const a = KEYS[e.code]; if (a) { e.preventDefault(); if (a === 'crouch' && !this.k.crouch) this.edge = true; this.k[a] = 1; }
-      if (e.repeat) return; if (e.code === 'KeyR') this.on.restart?.(); if (e.code === 'KeyC') this.on.camera?.(); if (e.code === 'KeyT') this.on.rewind?.(); if (e.code === 'KeyF') this.on.physics?.();
+      if (e.repeat) return; if (e.code === 'KeyR') this.on.restart?.(); if (e.code === 'KeyC') this.on.camera?.(); if (e.code === 'KeyT') this.on.rewind?.(); if (e.code === 'KeyF') this.on.physics?.(); if (e.code === 'KeyM') this.on.map?.();
     });
     addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.k[a] = 0; });
     this.bind(root);

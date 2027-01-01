@@ -22,7 +22,7 @@ export class Player {
     const [v, t, j, s] = itemById('skis', id).st, k = (a, b, x) => lerp(a, b, (x - 1) / 9);
     Object.assign(this.rider.k, { drag: k(1.16, 0.8, v), glide: k(0.05, 0.026, v), turn: k(0.92, 1.1, t), carve: k(0.92, 1.18, t), grip: k(0.9, 1.2, t * 0.6 + s * 0.4), power: k(0.88, 1.12, j), stab: k(0.88, 1.25, s) });
   }
-  spawn(d, o, speed = 0) { const c = this.world.course; this.place(c.x(d) + o, -d, c.yaw(d), speed); }
+  spawn(d, o, speed = 0) { const w = this.world; if (w.open) return this.place(w.home.x, w.home.z, w.home.yaw, speed); const c = this.world.course; this.place(c.x(d) + o, -d, c.yaw(d), speed); }
   place(x, z, yaw, speed = 0) {
     this.rider.world = this.world; this.rider.place(x, z, yaw, speed); this.acc = 0; this.clear(speed, yaw);
     this.sync(1); this.off.copy(this.want()); this.sync(1);
@@ -68,9 +68,15 @@ export class Player {
   }
 
   // ---------------------------------------------------------------- LOT: pomiar tego, co robi ciało
-  takeoff() { const R = this.rider; if (this.pend) this.settle(); this.yaw0 = Math.atan2(-R.f.x, -R.f.z); const tr = Math.atan2(-R.t.x, -R.t.z), pre = wrapPi(this.yaw0 - tr - (R.dir < 0 ? PI : 0)); Object.assign(this, { flip: 0, spin: 0, head: Math.abs(pre) < 1 ? pre : 0, twist: 0, inv: false, flipV: 0, spinV: 0, segs: [], f0: 0, sp0: 0, grabs: {}, grabbing: null, peak: 0, told: false, trickLive: false, popped: R.popT < 0.5, dir0: R.dir, x0: R.B.com.x, z0: R.B.com.z }); this.s0.copy(R.s); }
+  /** Halfpipe: pomoc prowadzi lot tak, żeby narciarz wrócił na ścianę, z której wyleciał, a nie na koronę. Bez asysty nie działa. */
+  keep(h, B) {
+    const r = this.tube; if (!this.inPipe(r, B.com)) return; const k = Math.sign(this.pv), q = Math.abs(this.pv); if (q < 8) return; const c = Math.cos(r.yaw) * k, s = -Math.sin(r.yaw) * k, v = B.cv, dy = B.com.y - 0.9 - (this.world.height(r.x - Math.sin(r.yaw) * this.pu, r.z - Math.cos(r.yaw) * this.pu) + r.H - 0.6), t = Math.max(0.12, (v.y + Math.sqrt(Math.max(0, v.y * v.y + 19.6 * dy))) / 9.8), out = v.x * c + v.z * s, a = clamp(((10.1 - q) / t - out) * 7, -16, 16) * Math.min(1, this.assist * 1.2);
+    B.tag = 'asysta'; B.shove(c * a, s * a);
+  }
+  takeoff() { const R = this.rider; if (this.pend) this.settle(); this.yaw0 = Math.atan2(-R.f.x, -R.f.z); const tr = Math.atan2(-R.t.x, -R.t.z), pre = wrapPi(this.yaw0 - tr - (R.dir < 0 ? PI : 0)); Object.assign(this, { flip: 0, spin: 0, head: Math.abs(pre) < 1 ? pre : 0, twist: 0, inv: false, flipV: 0, spinV: 0, segs: [], f0: 0, sp0: 0, grabs: {}, grabbing: null, peak: 0, told: false, trickLive: false, popped: R.popT < 0.5, dir0: R.dir, x0: R.B.com.x, z0: R.B.com.z, tube: this.assist ? this.world.ramps?.find((r) => r.pipe && this.inPipe(r, R.B.com)) : null }); this.s0.copy(R.s); }
+  inPipe(r, p) { const X = p.x - r.x, Z = p.z - r.z, s = Math.sin(r.yaw), c = Math.cos(r.yaw); this.pu = -X * s - Z * c; this.pv = X * c - Z * s; return this.pu > 10 && this.pu < r.L - 8 && Math.abs(this.pv) < 15; }
   fly(h) {
-    const R = this.rider, A = R.air3, B = R.B; this.airT = R.airT; if (this.airT > 0.09 && !this.told) { this.told = true; if (this.grind > 0) this.endGrind(); this.cb.jump?.(this.popped, this.speed); } if (this.airT < 0.03) return;
+    const R = this.rider, A = R.air3, B = R.B; this.airT = R.airT; if (this.airT > 0.09 && !this.told) { this.told = true; if (this.grind > 0) this.endGrind(); this.cb.jump?.(this.popped, this.speed); } if (this.tube) this.keep(h, B); if (this.airT < 0.03) return;
     // obrót wokół osi poprzecznej z chwili wybicia to salto, a wokół osi ciała – śruba
     this.flipV = A.w.dot(this.s0); this.spinV = A.w.dot(A.u); this.flip += this.flipV * h; this.twist += this.spinV * h; if (A.u.y < 0.2) this.inv = true;
     // bez salta śrubę wyznacza kurs nart i bioder (także w pochyleniu), a do góry nogami – skręt wokół osi ciała
@@ -142,9 +148,15 @@ export class Player {
   }
   /** Narciarz wstaje tam, gdzie leży. `force`: ostatnia deska ratunku, gdy jest zaklinowany i sam nie wstał; dopiero wtedy gra odstawia go na trasę. */
   recover(force = false) {
-    const B = this.rider.B, c = this.world.course.closest(B.com.x, -B.com.z), d = clamp(-B.com.z, 4, this.world.course.len + 100), w = c.half(d), was = this.crashed || !!this.rider.rise, x = B.com.x, z = B.com.z, yaw = this.clearWay(x, z, c.yaw(d)), sp = clamp(-B.cv.x * Math.sin(yaw) - B.cv.z * Math.cos(yaw), 0, 4), keep = { near: this.near, cheer: this.cheer };
+    if (this.world.open) return this.recoverOpen(force); const B = this.rider.B, c = this.world.course.closest(B.com.x, -B.com.z), d = clamp(-B.com.z, 4, this.world.course.len + 100), w = c.half(d), was = this.crashed || !!this.rider.rise, x = B.com.x, z = B.com.z, yaw = this.clearWay(x, z, c.yaw(d)), sp = clamp(-B.cv.x * Math.sin(yaw) - B.cv.z * Math.cos(yaw), 0, 4), keep = { near: this.near, cheer: this.cheer };
     if (was && !force) { this.clear(sp, yaw); Object.assign(this, keep, { safeT: 3, getup: GETUP }); this.rider.getUp(yaw); return this.cb.recover?.(false); } // wstaje sam, w symulacji
     const gx = this.world.near(x, z).some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 1.2) || Math.abs(x - c.x(d)) > w ? c.x(d) + clamp(x - c.x(d), -w * 0.75, w * 0.75) : x; this.place(gx, z, yaw, 0); Object.assign(this, keep, { safeT: 1.8 }); this.cb.recover?.(true);
+  }
+  /** W otwartym terenie wstaje twarzą w dół stoku, a zaklinowany trafia na najbliższe wolne i w miarę płaskie miejsce. */
+  recoverOpen(force) {
+    const W = this.world, B = this.rider.B, was = this.crashed || !!this.rider.rise, x = B.com.x, z = B.com.z, sp0 = Math.hypot(B.cv.x, B.cv.z), yaw = this.clearWay(x, z, sp0 > 2 ? Math.atan2(-B.cv.x, -B.cv.z) : W.relief.down(x, z)), sp = clamp(-B.cv.x * Math.sin(yaw) - B.cv.z * Math.cos(yaw), 0, 4), keep = { near: this.near, cheer: this.cheer };
+    if (was && !force) { this.clear(sp, yaw); Object.assign(this, keep, { safeT: 3, getup: GETUP }); this.rider.getUp(yaw); return this.cb.recover?.(false); }
+    const [a, b] = W.free(x, z); this.place(a, b, this.clearWay(a, b, W.relief.down(a, b)), 0); Object.assign(this, keep, { safeT: 1.8 }); this.cb.recover?.(true);
   }
   /** Kierunek wstawania: wzdłuż trasy, a gdy tuż przed nartami stoi drzewo albo słupek, najbliższy wolny w bok. */
   clearWay(x, z, yaw) {
