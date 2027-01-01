@@ -161,12 +161,19 @@ local function speckle(): buffer
 end
 --- Obraz gór dwa razy gęstszy niż w danych: granice skał i śniegu stają się ostre i poszarpane, a skała dostaje ziarno.
 local function crisp(src: buffer, w: number, h: number): buffer
-	local N, W, H = speckle(), w * 2, h * 2 local o = buffer.create(W * H * 4) local ru8, rf, min, max = buffer.readu8, buffer.readf32, math.min, math.max
-	for y = 0, H - 1 do local sy = y // 2 local ty = if y % 2 == 1 then min(sy + 1, h - 1) else max(sy - 1, 0) local A, B, ny, nz = sy * w * 4, ty * w * 4, y % GN * GN, (y + 31) % GN * GN
-		for x = 0, W - 1 do local sx = x // 2 * 4 local tx = if x % 2 == 1 then min(sx + 4, w * 4 - 4) else max(sx - 4, 0) local a, b, c, d = A + sx, A + tx, B + sx, B + tx
-			local r = (9 * ru8(src, a) + 3 * (ru8(src, b) + ru8(src, c)) + ru8(src, d)) / 16 local g = (9 * ru8(src, a + 1) + 3 * (ru8(src, b + 1) + ru8(src, c + 1)) + ru8(src, d + 1)) / 16 local l = (9 * ru8(src, a + 2) + 3 * (ru8(src, b + 2) + ru8(src, c + 2)) + ru8(src, d + 2)) / 16
-			local L = (0.3 * r + 0.59 * g + 0.11 * l) / 255 local n, n2 = rf(N, (ny + x % GN) * 4), rf(N, (nz + (x + 97) % GN) * 4) local m = min(1, max(0, (L - 0.38) / 0.46)) local t = min(1, max(0, (m + n * 0.55 * (4 * m * (1 - m) + 0.12) - 0.34) / 0.44)) t = 0.75 * t * t * (3 - 2 * t) + 0.25 * m
-			local f = min(1.9, max(0.45, (1 + (t - m) * 0.46 / max(L, 0.2)) * (1 + n2 * 0.5 * (1 - m)) * (1 + n * 0.04 * m))) buffer.writeu32(o, (y * W + x) * 4, min(255, r * f) // 1 + min(255, g * f) // 1 * 256 + min(255, l * f) // 1 * 65536 + 4278190080) end if y % 32 == 0 then Mesh.breathe() end end
+	local N, W = speckle(), w * 2 local row = W * 4 local o = buffer.create(W * h * 8) local u32, w32, rf, band, bxor, shr = buffer.readu32, buffer.writeu32, buffer.readf32, bit32.band, bit32.bxor, bit32.rshift
+	for sy = 0, h - 1 do local A0, up, dn = sy * w * 4, math.max(sy - 1, 0) * w * 4, math.min(sy + 1, h - 1) * w * 4
+		for sx = 0, w - 1 do local q = sx * 4 local a0, at = u32(src, A0 + q), sy * 2 * row + sx * 8
+			if band(a0, 0xff00) > 0xdc00 then w32(o, at, a0) w32(o, at + 4, a0) w32(o, at + row, a0) w32(o, at + row + 4, a0) continue end -- gładki śnieg
+			local lf, rt = if sx > 0 then q - 4 else q, if sx < w - 1 then q + 4 else q
+			for dy = 0, 1 do local B = if dy == 1 then dn else up local y = sy * 2 + dy local ny, nz = y % GN * GN, (y + 31) % GN * GN local b0 = u32(src, B + q) local a1 = band(a0, b0) + shr(band(bxor(a0, b0), 0xfefefefe), 1) a1 = band(a1, a0) + shr(band(bxor(a1, a0), 0xfefefefe), 1)
+				for dx = 0, 1 do local tx, x = if dx == 1 then rt else lf, sx * 2 + dx
+					-- cztery sąsiednie punkty wymieszane 9:3:3:1, wszystkie barwy naraz
+					local c0, d = u32(src, A0 + tx), u32(src, B + tx) local c = band(c0, d) + shr(band(bxor(c0, d), 0xfefefefe), 1) c = band(c, c0) + shr(band(bxor(c, c0), 0xfefefefe), 1) c = band(a1, c) + shr(band(bxor(a1, c), 0xfefefefe), 1) local a = band(a1, c) + shr(band(bxor(a1, c), 0xfefefefe), 1)
+					local r, g, l = band(a, 255), band(shr(a, 8), 255), band(shr(a, 16), 255) local L = (0.3 * r + 0.59 * g + 0.11 * l) / 255 local n, n2 = rf(N, (ny + x % GN) * 4), rf(N, (nz + (x + 97) % GN) * 4)
+					local m = (L - 0.38) / 0.46 if m < 0 then m = 0 elseif m > 1 then m = 1 end local t = (m + n * 0.55 * (4 * m * (1 - m) + 0.12) - 0.34) / 0.44 if t < 0 then t = 0 elseif t > 1 then t = 1 end t = 0.75 * t * t * (3 - 2 * t) + 0.25 * m
+					local f = (1 + (t - m) * 0.46 / (if L > 0.2 then L else 0.2)) * (1 + n2 * 0.5 * (1 - m)) if f < 0.45 then f = 0.45 elseif f > 1.9 then f = 1.9 end r *= f g *= f l *= f
+					w32(o, at + dy * row + dx * 4, (if r < 255 then r // 1 else 255) + (if g < 255 then g // 1 else 255) * 256 + (if l < 255 then l // 1 else 255) * 65536 + 4278190080) end end end if sy % 8 == 0 then Mesh.breathe() end end
 	return o
 end
 function Bake.far(D: any, parent: Instance)
