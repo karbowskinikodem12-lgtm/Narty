@@ -10,7 +10,7 @@ local V3 = Vector3.new
 
 local last = 0
 --- Oddaje sterowanie, gdy budowa trwa dłużej niż jedna klatka ekranu wczytywania.
-function Mesh.breathe() if Mesh.live and os.clock() - last > 0.03 then task.wait() last = os.clock() end end
+function Mesh.breathe() if Mesh.live and os.clock() - last > 0.016 then task.wait() last = os.clock() end end
 local busy, fail = 0, nil :: any
 --- W grze uruchamia budowę części obok innych (do sześciu naraz), bo na zamrożenie każdej siatki czeka się klatkę. `w`: ile miejsc zajmuje część (duże obrazy więcej). W edycji buduje od razu.
 function Mesh.job(f: () -> (), w: number?) if not Mesh.live then f() return end local k = w or 1 while busy > 0 and busy + k > 6 do task.wait() end busy += k task.spawn(function() local ok, e = xpcall(f, debug.traceback) busy -= k if not ok then fail = e end end) end

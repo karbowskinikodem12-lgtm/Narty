@@ -17,7 +17,7 @@ function Bake.surfaces(data: any): any
 end
 
 --- Teren: rzędy co 2,6 m, gęsta środkowa część i rzadkie boki. Krawędź trasy biegnie dokładnie po brzegu sztruksu.
-local ROWS = 64
+local ROWS = 96
 function Bake.terrain(W: any, S: any, parent: Instance)
 	local T, C = W.terrain, W.course local nc, nr, off, cr, ds, d0, h, nx, ny, nz, pw, ic, ru, ao, vis = T.nc, T.nr, T.off, T.cr, T.ds, T.d0, T.h, T.nx, T.ny, T.nz, T.pw, T.ic, T.ru, T.ao, T.vis
 	-- komórka jest „ratrakowana", gdy oba jej brzegi leżą na trasie; brzegową kolumnę przesuwamy na sam brzeg
@@ -98,7 +98,7 @@ function Bake.models(lib: any, parent: Instance)
 end
 --- Lina wyciągu: cienka wstęga w dwóch płaszczyznach, pocięta na odcinki.
 function Bake.cable(loop: { { number } }, parent: Instance)
-	local n, w = #loop, 0.035 local i0 = 1 while i0 <= n do local P, N, I, C = {}, {}, {}, {} for i = i0, min(n, i0 + 23) do local a, b = loop[i], loop[i % n + 1] for _, q in { { w, 0 }, { 0, w } } do local v = #P // 3 for _, e in { { a, 1 }, { a, -1 }, { b, 1 }, { b, -1 } } do P[#P + 1] = (e[1][1] + q[1] * e[2]) * K P[#P + 1] = (e[1][2] + q[2] * e[2]) * K P[#P + 1] = e[1][3] * K N[#N + 1] = 0 N[#N + 1] = 1 N[#N + 1] = 0 C[#C + 1] = 0.12 C[#C + 1] = 0.13 C[#C + 1] = 0.15 end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end end local nm = "cable" .. i0 Mesh.job(function() local p = Mesh.build(nm, { P = P, N = N, I = I, C = C, two = true }) p.CastShadow = false p.Parent = parent end) i0 += 24 end
+	local n, w = #loop, 0.035 local i0 = 1 while i0 <= n do local P, N, I, C = {}, {}, {}, {} for i = i0, min(n, i0 + 69) do local a, b = loop[i], loop[i % n + 1] for _, q in { { w, 0 }, { 0, w } } do local v = #P // 3 for _, e in { { a, 1 }, { a, -1 }, { b, 1 }, { b, -1 } } do P[#P + 1] = (e[1][1] + q[1] * e[2]) * K P[#P + 1] = (e[1][2] + q[2] * e[2]) * K P[#P + 1] = e[1][3] * K N[#N + 1] = 0 N[#N + 1] = 1 N[#N + 1] = 0 C[#C + 1] = 0.12 C[#C + 1] = 0.13 C[#C + 1] = 0.15 end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end end local nm = "cable" .. i0 Mesh.job(function() local p = Mesh.build(nm, { P = P, N = N, I = I, C = C, two = true }) p.CastShadow = false p.Parent = parent end) i0 += 70 end
 end
 --- Las trasy: pola 60 × 90 m jak w grze; każde ma drzewa `near` (bryły) i `far` (obrazki), a scena pokazuje jedne albo drugie.
 function Bake.forest(D: any, kinds: any): any
@@ -109,7 +109,7 @@ end
 
 --- Alpy na horyzoncie: prawdziwa rzeźba z kolorem wypalonym z gry. Siatka Robloxa ma najwyżej 2048 studs, więc daleko za trasą odległości są zagęszczone
 --- (kierunek i wysokość nad horyzontem zostają), a pierścień jest pocięty na kawałki, które się w tym mieszczą.
-local NEAR, SOFT, LIMIT = 900, 2300, 1950
+local NEAR, SOFT, LIMIT = 900, 1700, 2000
 function Bake.far(D: any, parent: Instance)
 	local f = D.meta.far if not f then return end local p, A = Blob.get(D.blob, f.p), f.A for i = 1, #p do p[i] *= f.k end
 	local x0, x1, z0, z1, y0 = 1e9, -1e9, 1e9, -1e9, 0 for a = 1, A * 3, 3 do x0 = min(x0, p[a]) x1 = max(x1, p[a]) z0 = min(z0, p[a + 2]) z1 = max(z1, p[a + 2]) y0 += p[a + 1] / A end local mid = V3((x0 + x1) / 2, y0, (z0 + z1) / 2)
@@ -117,16 +117,25 @@ function Bake.far(D: any, parent: Instance)
 	local pos = table.create(f.R * A) for r = 0, f.R - 1 do for a = 0, A - 1 do local q = raw(r, a) - mid local d = math.sqrt(q.X * q.X + q.Z * q.Z) local e = if d > NEAR then (NEAR + SOFT * (1 - math.exp((NEAR - d) / SOFT))) / d else 1 pos[r * A + a + 1] = (q * e + mid) * K end end
 	local function pt(r, a) return pos[r * A + a % A + 1] end
 	local pics = {} for i, t in f.tex do Mesh.job(function() pics[i] = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) end) end Mesh.wait()
-	for i, t in f.tex do local im = pics[i] local n, s0 = 0, t.s * 85 local eu, ev = 0.5 / t.w, 0.5 / t.h
-		local function cut(r0: number, r1: number, a0: number, a1: number)
-			local lo, hi = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9) for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) lo = lo:Min(q) hi = hi:Max(q) end end local e = hi - lo
-			if max(e.X, e.Y, e.Z) > LIMIT and (r1 - r0 > 1 or a1 - a0 > 1) then local w, h = (pt(r1, a1) - pt(r1, a0)).Magnitude, (pt(r1, a0) - pt(r0, a0)).Magnitude if (w > h and a1 - a0 > 1) or r1 - r0 < 2 then local m = (a0 + a1) // 2 cut(r0, r1, a0, m) cut(r0, r1, m, a1) else local m = (r0 + r1) // 2 cut(r0, m, a0, a1) cut(m, r1, a0, a1) end return end
-			local P, N, U, I, c = {}, {}, {}, {}, 0 local w = a1 - a0 + 1
-			for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) P[c * 3 + 1] = q.X P[c * 3 + 2] = q.Y P[c * 3 + 3] = q.Z local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit N[c * 3 + 1] = m.X N[c * 3 + 2] = m.Y N[c * 3 + 3] = m.Z U[c * 2 + 1] = eu + (a - s0) / 85 * (1 - 2 * eu) U[c * 2 + 2] = ev + (r - t.r0) / (t.r1 - t.r0) * (1 - 2 * ev) c += 1 end end
-			local q = pt(r0, a0) local up = (pt(r0, a0 + 1) - q):Cross(pt(r0 + 1, a0) - q).Y > 0 for r = 0, r1 - r0 - 1 do for a = 1, w - 1 do local i = r * w + a local j, l, m = i + 1, i + w, i + w + 1 for _, v in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = v end end end
+	for i, t in f.tex do local im = pics[i] local n, s0 = 0, t.s * 85 local eu, ev = 0.5 / t.w, 0.5 / t.h local turn = 0 for r = t.r0, t.r1 - 1, 3 do for a = s0, s0 + 84, 3 do local q0 = pt(r, a) turn += math.sign((pt(r, a + 1) - q0):Cross(pt(r + 1, a) - q0).Y) end end local up = turn > 0
+		-- pola siatki dzielone na kawałki mieszczące się w limicie Robloxa; im mniej kawałków, tym krótsze wczytywanie
+		local function build(L: { number })
+			local P, N, U, I, id, c = {}, {}, {}, {}, {}, 0
+			local function vert(r: number, a: number): number
+				local k = r * 1000 + a local v = id[k] if v then return v end c += 1 id[k] = c local q = pt(r, a) P[c * 3 - 2] = q.X P[c * 3 - 1] = q.Y P[c * 3] = q.Z
+				local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit N[c * 3 - 2] = m.X N[c * 3 - 1] = m.Y N[c * 3] = m.Z U[c * 2 - 1] = eu + (a - s0) / 85 * (1 - 2 * eu) U[c * 2] = ev + (r - t.r0) / (t.r1 - t.r0) * (1 - 2 * ev) return c
+			end
+			for _, k in L do local r, a = k // 1000, k % 1000 local i, j, l, m = vert(r, a), vert(r, a + 1), vert(r + 1, a), vert(r + 1, a + 1) for _, v in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = v end end
 			n += 1 local nm = `{D.meta.id}_far{t.r0}_{t.s}_{n}` Mesh.job(function() local o = Mesh.build(nm, { P = P, N = N, U = U, I = I }) Mesh.paint(o, im) o.CastShadow = false o.Parent = parent end)
 		end
-		cut(t.r0, t.r1, s0, s0 + 85) end
+		local function split(L: { number })
+			local lo, hi, big = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9), Vector3.zero for _, k in L do local r, a = k // 1000, k % 1000 local p1, p2, p3, p4 = pt(r, a), pt(r, a + 1), pt(r + 1, a), pt(r + 1, a + 1) local u, v = p1:Min(p2):Min(p3):Min(p4), p1:Max(p2):Max(p3):Max(p4) lo = lo:Min(u) hi = hi:Max(v) big = big:Max(v - u) end
+			local e = hi - lo local m = max(e.X, e.Y, e.Z) if m <= LIMIT or #L < 2 then return build(L) end local ax = if m == e.X then "X" elseif m == e.Z then "Z" else "Y"
+			local parts = max(2, math.ceil((e :: any)[ax] / max(LIMIT * 0.5, LIMIT - (big :: any)[ax]))) local G = {} for i = 1, parts do G[i] = {} end for _, k in L do local r, a = k // 1000, k % 1000 local c = ((pt(r, a) + pt(r + 1, a + 1)) / 2 :: any)[ax] local g = G[math.clamp(floor((c - (lo :: any)[ax]) / (e :: any)[ax] * parts) + 1, 1, parts)] g[#g + 1] = k end
+			for _, g in G do if #g > 0 and #g < #L then split(g) elseif #g > 0 then build(g) end end
+		end
+		local L = {} for r = t.r0, t.r1 - 1 do for a = s0, s0 + 84 do L[#L + 1] = r * 1000 + a end end split(L)
+	end
 end
 
 --- Cała trasa w jednym folderze. `D`: dane fizyki, `V`: dane obrazu. Drzewa stawia dopiero gra (Bake.forest), bo to same kopie.
