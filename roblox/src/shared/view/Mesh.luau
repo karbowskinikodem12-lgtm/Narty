@@ -1,0 +1,46 @@
+--!native
+--!optimize 2
+-- Budowa siatek i obrazów z danych gry. Każda siatka powstaje raz; kopie to zwykłe klony części, więc Roblox rysuje je razem.
+local A = game:GetService("AssetService")
+local Blob = require(script.Parent.Parent.phys.Blob)
+local Mesh = { K = 3, meshes = {} :: { any }, images = {} :: { any }, tris = 0 }
+local K = Mesh.K
+local V3 = Vector3.new
+
+local function still(p: any) p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.Massless = true p.Locked = true end
+Mesh.still = still
+--- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
+function Mesh.build(name: string, o: any): any
+	local m = A:CreateEditableMesh() if not m then error("Brak pamięci na siatkę " .. name) end
+	local P, N, C, U, I = o.P, o.N, o.C, o.U, o.I local n = #P // 3 local lx, ly, lz, hx, hy, hz = 1e9, 1e9, 1e9, -1e9, -1e9, -1e9
+	local used = table.create(n, false) for i = 1, #I do used[I[i]] = true end
+	local v, nn, c, u = table.create(n), table.create(n), C and table.create(n), U and table.create(n)
+	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 local x, y, z = P[a], P[a + 1], P[a + 2] lx = math.min(lx, x) ly = math.min(ly, y) lz = math.min(lz, z) hx = math.max(hx, x) hy = math.max(hy, y) hz = math.max(hz, z) end
+	local cx, cy, cz = (lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2
+	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 v[i] = m:AddVertex(V3(P[a] - cx, P[a + 1] - cy, P[a + 2] - cz)) nn[i] = m:AddNormal(V3(N[a], N[a + 1], N[a + 2])) if C then c[i] = m:AddColor(Color3.new(C[a], C[a + 1], C[a + 2]), 1) end if U then u[i] = m:AddUV(Vector2.new(U[i * 2 - 1], U[i * 2])) end end
+	if o.bones then for _, b in o.bones do m:AddBone(b) end for i = 1, n do if used[i] then m:SetVertexBones(v[i], o.B[i]) m:SetVertexBoneWeights(v[i], o.W[i]) end end end
+	local back = nil if o.two then back = {} for i = 1, n do if used[i] then local a = i * 3 - 2 back[i] = m:AddNormal(V3(-N[a], -N[a + 1], -N[a + 2])) end end end
+	for t = 1, #I, 3 do local i, j, k = I[t], I[t + 1], I[t + 2] if i == j or j == k or i == k then continue end
+		local f = m:AddTriangle(v[i], v[j], v[k]) m:SetFaceNormals(f, { nn[i], nn[j], nn[k] }) if C then m:SetFaceColors(f, { c[i], c[j], c[k] }) end if U then m:SetFaceUVs(f, { u[i], u[j], u[k] }) end
+		if back then f = m:AddTriangle(v[i], v[k], v[j]) m:SetFaceNormals(f, { back[i], back[k], back[j] }) if C then m:SetFaceColors(f, { c[i], c[k], c[j] }) end if U then m:SetFaceUVs(f, { u[i], u[k], u[j] }) end end end
+	Mesh.tris += #I // 3 * (if back then 2 else 1)
+	local p = A:CreateMeshPartAsync(Content.fromObject(m), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = if o.lod then Enum.RenderFidelity.Automatic else Enum.RenderFidelity.Precise })
+	p.Name = name p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CFrame = CFrame.new(cx, cy, cz) still(p) p:SetAttribute("mesh", name) Mesh.meshes[#Mesh.meshes + 1] = { name = name, mesh = m, size = p.Size } return p
+end
+--- Siatka z pakietu: wierzchołki 16-bitowe w pudełku, normalne i kolory w bajtach.
+function Mesh.read(blob: buffer, d: any, k: number?): any
+	local s = k or K local p, q, I = Blob.get(blob, d.p), Blob.get(blob, d.q), Blob.get(blob, d.i) local lo, st = d.lo, d.st for i = 1, #p, 3 do p[i] = (p[i] * st[1] + lo[1]) * s p[i + 1] = (p[i + 1] * st[2] + lo[2]) * s p[i + 2] = (p[i + 2] * st[3] + lo[3]) * s end for i = 1, #q do q[i] /= 120 end for i = 1, #I do I[i] += 1 end
+	local c = d.c and Blob.get(blob, d.c) if c then for i = 1, #c do c[i] /= 255 end end local u = d.u and Blob.get(blob, d.u) if u then for i = 1, #u, 2 do u[i] = u[i] * d.us[1] + d.ul[1] u[i + 1] = u[i + 1] * d.us[2] + d.ul[2] end end
+	return { P = p, N = q, C = c, U = u, I = I }
+end
+--- Obraz z bufora RGBA.
+function Mesh.image(name: string, w: number, h: number, data: buffer): any
+	local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data) local o = { name = name, image = im, content = Content.fromObject(im) } Mesh.images[#Mesh.images + 1] = o return o
+end
+--- Nakłada obraz na część (`TextureContent`) i zapamiętuje jego nazwę, żeby dało się go potem podmienić na wgrany plik.
+function Mesh.paint(p: any, im: any) p.TextureContent = im.content p:SetAttribute("tex", im.name) end
+--- Pełny materiał: kolor, wypukłości, szorstkość.
+function Mesh.surface(p: any, col: any, nor: any, rough: any, alpha: boolean?): any
+	local s = Instance.new("SurfaceAppearance") :: any if alpha then s.AlphaMode = Enum.AlphaMode.Transparency end if col then s.ColorMapContent = col.content s:SetAttribute("col", col.name) end if nor then s.NormalMapContent = nor.content s:SetAttribute("nor", nor.name) end if rough then s.RoughnessMapContent = rough.content s:SetAttribute("rough", rough.name) end s.Parent = p return s
+end
+return Mesh

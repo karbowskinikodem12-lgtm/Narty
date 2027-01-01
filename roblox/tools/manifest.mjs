@@ -1,0 +1,4 @@
+// Spis plików potrzebnych na komputerze ze Studio (ścieżka → skrót sha256): node roblox/tools/manifest.mjs
+import fs from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { fileURLToPath } from 'node:url';
+const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), o = {}, walk = (d) => { for (const f of fs.readdirSync(path.join(R, d))) { const q = `${d}/${f}`; if (fs.statSync(path.join(R, q)).isDirectory()) walk(q); else if (/\.(luau|json|pk)$/.test(f)) o[q] = createHash('sha256').update(fs.readFileSync(path.join(R, q))).digest('hex'); } };
+for (const d of ['src', 'data', 'scenes']) if (fs.existsSync(path.join(R, d))) walk(d); for (const f of ['tools/studio.mjs', 'tools/pack.mjs', 'tools/fetch.mjs']) o[f] = createHash('sha256').update(fs.readFileSync(path.join(R, f))).digest('hex'); fs.writeFileSync(path.join(R, 'files.json'), JSON.stringify(o, null, 1) + '\n'); console.log(Object.keys(o).length, 'plików');

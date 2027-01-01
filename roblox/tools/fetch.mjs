@@ -1,0 +1,8 @@
+// Pobiera pliki wersji na Robloxa z publicznego repozytorium gry, z dokładnie wskazanego commita, i sprawdza ich skróty: node tools/fetch.mjs <pełny identyfikator commita>
+// Zapisuje tylko .luau, .json i .pk w src, data i scenes oraz trzy własne skrypty w tools; niczego nie uruchamia i niczego nie usuwa.
+import fs from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto'; import { fileURLToPath } from 'node:url';
+const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), sha = process.argv[2]; if (!/^[0-9a-f]{40}$/.test(sha || '')) throw new Error('Podaj pełny identyfikator commita');
+const URL_ = `https://raw.githubusercontent.com/karbowskinikodem12-lgtm/narty/${sha}/roblox/`, get = async (f) => { const r = await fetch(URL_ + f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); }, hash = (b) => createHash('sha256').update(b).digest('hex');
+const L = Object.entries(JSON.parse(await get('files.json'))).filter(([f]) => /^(src|data|scenes)\/[\w./-]+\.(luau|json|pk)$|^tools\/(studio|pack|fetch)\.mjs$/.test(f) && !f.includes('..')); let n = 0, size = 0;
+for (let i = 0; i < L.length; i += 6) await Promise.all(L.slice(i, i + 6).map(async ([f, h]) => { const q = path.join(R, f); if (fs.existsSync(q) && hash(fs.readFileSync(q)) === h) return; const b = await get(f); if (hash(b) !== h) throw new Error('Zły skrót: ' + f); fs.mkdirSync(path.dirname(q), { recursive: true }); fs.writeFileSync(q, b); n++; size += b.length; }));
+console.log(`plików: ${L.length}, pobrano: ${n} (${(size / 1e6).toFixed(1)} MB)`);

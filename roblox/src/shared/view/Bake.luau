@@ -1,0 +1,110 @@
+--!native
+--!optimize 2
+-- Budowa świata trasy z danych gry: teren ze sztruksem i puchem, skocznie, budynki, modele, las, Alpy na horyzoncie i wyciąg.
+local Blob = require(script.Parent.Parent.phys.Blob) local World = require(script.Parent.Parent.phys.World) local Mesh = require(script.Parent.Mesh)
+local K = Mesh.K local V3 = Vector3.new local floor, clamp, abs, min, max = math.floor, math.clamp, math.abs, math.min, math.max
+local Bake = {}
+local function srgb(v: number): number return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055 end
+local function sm(a: number, b: number, x: number): number local t = clamp((x - a) / (b - a), 0, 1) return t * t * (3 - 2 * t) end
+local function folder(n: string, p: Instance): Instance local f = Instance.new("Folder") f.Name = n f.Parent = p return f end
+Bake.folder = folder
+--- Kafelki powierzchni wspólne dla wszystkich tras: sztruks, puch, skała, szorstkość i siatka ochronna.
+function Bake.surfaces(data: any): any
+	local S: any = {} for k, t in data.meta.surf do S[k] = { W = t.W, H = t.H, c = Mesh.image(k .. "_c", t.w, t.h, Blob.bytes(data.blob, t.c)), n = Mesh.image(k .. "_n", t.w, t.h, Blob.bytes(data.blob, t.n)) } end
+	local function flat(name: string, w: number, h: number, f: (number, number) -> (number, number, number, number)) local b = buffer.create(w * h * 4) for y = 0, h - 1 do for x = 0, w - 1 do local r, g, bl, a = f(x, y) buffer.writeu32(b, (y * w + x) * 4, r + g * 256 + bl * 65536 + a * 16777216) end end return Mesh.image(name, w, h, b) end
+	S.r78 = flat("rough78", 16, 16, function() return 200, 200, 200, 255 end) S.r92 = flat("rough92", 16, 16, function() return 235, 235, 235, 255 end)
+	S.net = flat("net", 64, 64, function(x, y) local a, b = (x + y) % 16, (x - y) % 16 local on = a < 2 or b < 2 return 255, 255, 255, if on then 255 else 0 end) return S
+end
+
+--- Teren: rzędy co 2,6 m, gęsta środkowa część i rzadkie boki. Krawędź trasy biegnie dokładnie po brzegu sztruksu.
+local ROWS = 64
+function Bake.terrain(W: any, S: any, parent: Instance)
+	local T, C = W.terrain, W.course local nc, nr, off, cr, ds, d0, h, nx, ny, nz, pw, ic, ru, ao, vis = T.nc, T.nr, T.off, T.cr, T.ds, T.d0, T.h, T.nx, T.ny, T.nz, T.pw, T.ic, T.ru, T.ao, T.vis
+	-- komórka jest „ratrakowana", gdy oba jej brzegi leżą na trasie; brzegową kolumnę przesuwamy na sam brzeg
+	local O, side = table.create(nr), table.create(nr) for r = 0, nr - 1 do local d = d0 + r * ds local hw = C:half(d) local o = table.clone(off) local a, b = 0, 0 if d > -60 and d < C.len + 90 then local bl, br = 1e9, 1e9 for c = 2, nc - 1 do local e = abs(off[c] + hw) if e < bl then bl = e a = c end e = abs(off[c] - hw) if e < br then br = e b = c end end o[a] = -hw o[b] = hw end O[r + 1] = o side[r + 1] = { a, b } end
+	local function at(r: number, c: number): (number, number, number, number, number, number) -- położenie i normalna po przesunięciu kolumny
+		local i = r * nc + c local o = O[r + 1][c] local x, z = cr[r + 1] + o, -(d0 + r * ds) if o == off[c] then return x, h[i], z, nx[i], ny[i], nz[i] end
+		local q = if o < off[c] then c - 1 else c + 1 local t = (o - off[c]) / (off[q] - off[c]) local j = r * nc + q local X, Y, Z = nx[i] + (nx[j] - nx[i]) * t, ny[i] + (ny[j] - ny[i]) * t, nz[i] + (nz[j] - nz[i]) * t local l = 1 / math.sqrt(X * X + Y * Y + Z * Z) return x, h[i] + (h[j] - h[i]) * t, z, X * l, Y * l, Z * l
+	end
+	local function new() return { P = {}, N = {}, C = {}, U = {}, I = {}, map = {}, n = 0 } end
+	local function vert(M: any, r: number, c: number, kind: number, key: number): number
+		local k = (r * nc + c) * 8 + key local v = M.map[k] if v then return v end local x, y, z, X, Y, Z = at(r, c) local i = r * nc + c local a = #M.P
+		M.P[a + 1] = x * K M.P[a + 2] = y * K M.P[a + 3] = z * K M.N[a + 1] = X M.N[a + 2] = Y M.N[a + 3] = Z
+		local cR, cG, cB = 0.905, 0.922, 0.940 local rough, ice, pow = ru[i], ic[i], pw[i] if kind ~= 1 then cR, cG, cB = 0.945, 0.955, 0.968 end
+		if kind == 3 then cR, cG, cB = 1, 1, 1 else local p = sm(0.12, 0.62, pow) cR += (0.945 - cR) * p cG += (0.955 - cG) * p cB += (0.968 - cB) * p local q = sm(0.2, 0.7, rough) cR += (0.88 - cR) * q cG += (0.9 - cG) * q cB += (0.925 - cB) * q local e = sm(0.25, 0.75, ice) * (1 - p) * 0.88 cR += (0.655 - cR) * e cG += (0.757 - cG) * e cB += (0.83 - cB) * e local st = sm(0.75, 0.6, Y) * 0.7 if kind == 2 and st > 0 then cR += (0.3 - cR) * st cG += (0.29 - cG) * st cB += (0.28 - cB) * st end end
+		local s = (0.72 + 0.28 * ao[i]) * (0.74 + 0.26 * vis[i]) M.C[a + 1] = srgb(cR * s) M.C[a + 2] = srgb(cG * (s + (1 - s) * 0.12)) M.C[a + 3] = srgb(cB * (s + (1 - s) * 0.25))
+		local u = #M.U if kind == 1 then M.U[u + 1] = O[r + 1][c] / S.groom.W M.U[u + 2] = z / S.groom.H elseif kind == 2 then M.U[u + 1] = x / S.powder.W M.U[u + 2] = z / S.powder.H else local w = S.rock.W if key == 3 then M.U[u + 1] = z / w M.U[u + 2] = -y / w else M.U[u + 1] = x / w M.U[u + 2] = -y / w end end
+		v = M.n + 1 M.n = v M.map[k] = v return v
+	end
+	local zones = { { 1, nc } } for c = 1, nc do if off[c] >= -232 then zones = { { 1, c }, { c, nc + 1 - c }, { nc + 1 - c, nc } } break end end
+	for z, Z in zones do local rows = if z == 2 then ROWS else ROWS * 2
+		for r0 = 0, nr - 2, rows do local L = { new(), new(), new() }
+			for r = r0, min(r0 + rows, nr - 1) - 1 do local A, B = side[r + 1], side[r + 2]
+				for c = Z[1], Z[2] - 1 do
+					local i = r * nc + c local function tri(r1, c1, r2, c2, r3, c3) -- trójkąt trafia do sztruksu, puchu albo skały
+						local g = A[1] > 0 and B[1] > 0 if g then for _, e in { { r1, c1 }, { r2, c2 }, { r3, c3 } } do local s = if e[1] == r then A else B if e[2] < s[1] or e[2] > s[2] then g = false break end end end
+						local kind = if g then 1 elseif (ny[i] + ny[i + 1] + ny[i + nc] + ny[i + nc + 1]) / 4 < 0.66 then 3 else 2 local key = kind if kind == 3 then local X, Zz = abs(nx[i]), abs(nz[i]) key = if X > Zz then 3 else 4 end
+						local M = L[kind] local n = #M.I M.I[n + 1] = vert(M, r1, c1, kind, key) M.I[n + 2] = vert(M, r2, c2, kind, key) M.I[n + 3] = vert(M, r3, c3, kind, key) end
+					-- przekątna tam, gdzie krawędź trasy przechodzi do sąsiedniej kolumny, biegnie razem z krawędzią
+					local flip = (A[1] == c and B[1] == c + 1) or (A[2] == c and B[2] == c + 1)
+					if flip then tri(r, c, r, c + 1, r + 1, c + 1) tri(r, c, r + 1, c + 1, r + 1, c) else tri(r, c, r, c + 1, r + 1, c) tri(r, c + 1, r + 1, c + 1, r + 1, c) end
+				end end
+			for k, M in L do if #M.I == 0 then continue end local t = ({ "groom", "powder", "rock" })[k] local p = Mesh.build(`{t}_{z}_{r0}`, M) Mesh.surface(p, S[t].c, S[t].n, if k == 3 then S.r92 else S.r78) p.Parent = parent end
+			task.wait()
+		end end
+end
+
+--- Materiał części według rodzaju materiału z gry.
+local function dress(p: any, kind: string, d: any, S: any, tex: any)
+	if d.pic and d.pic >= 0 then Mesh.paint(p, tex[d.pic + 1]) p.Material = Enum.Material.SmoothPlastic if kind == "emit" then p:SetAttribute("lit", true) end
+	elseif kind == "snowy" then Mesh.surface(p, S.powder.c, S.powder.n, S.r78)
+	elseif kind == "net" then Mesh.surface(p, S.net, nil, S.r92, true) p.CastShadow = false
+	elseif kind == "metal" then p.Material = Enum.Material.Metal p.Reflectance = 0.08
+	elseif kind == "glow" or kind == "emit" then p.Material = Enum.Material.Neon p.CastShadow = false
+	elseif kind == "lamp" then p:SetAttribute("lit", true)
+	elseif d.rough and d.rough < 0.1 then p.Material = Enum.Material.Glass p.Reflectance = 0.25
+	else p.Material = Enum.Material.Plastic end
+	if d.tr == 1 and kind ~= "net" then p.Transparency = 0.35 p.CastShadow = false end
+end
+local function hexC(h: number): Color3 return Color3.fromRGB(bit32.rshift(h, 16), bit32.band(bit32.rshift(h, 8), 255), bit32.band(h, 255)) end
+--- Nieruchome siatki trasy i modele ustawione wiele razy.
+function Bake.props(D: any, S: any, parent: Instance)
+	local V, b = D.meta, D.blob local tex = {} for i, t in V.tex do tex[i] = Mesh.image(`{V.id}_t{i}`, t.w, t.h, Blob.bytes(b, t.d)) end local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
+	for i, s in V.stat do local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = dir(s.mode) end
+	local protos = {} for i, g in V.geos do local o = Mesh.read(b, g) o.lod = g.t > 400 local p = Mesh.build(`{V.id}_g{i}_{g.kind}`, o) dress(p, g.kind, g, S, tex) protos[i] = { p = p, c = p.Position, s = p.Size } end
+	local flipped = 0 for _, q in V.inst do local G = protos[q.g + 1] local m = Blob.get(b, q.m) for i = 0, q.n - 1 do local a = i * 12 local X, Y, Z = V3(m[a + 1], m[a + 2], m[a + 3]), V3(m[a + 4], m[a + 5], m[a + 6]), V3(m[a + 7], m[a + 8], m[a + 9]) local sx, sy, sz = X.Magnitude, Y.Magnitude, Z.Magnitude if X:Cross(Y):Dot(Z) < 0 then flipped += 1 X = -X end
+			local R = CFrame.fromMatrix(Vector3.zero, X / sx, Y / sy, Z / sz) local p = G.p:Clone() local s = V3(sx, sy, sz) p.Size = G.s * s p.CFrame = R * CFrame.new(G.c * s) + V3(m[a + 10], m[a + 11], m[a + 12]) * K if q.c then p.Color = hexC(q.c[i + 1]) end p.Parent = dir(q.mode) end end
+	if flipped > 0 then warn("odbicia lustrzane: " .. flipped) end return modes
+end
+
+--- Gatunki drzew: model z bliska i dwa skrzyżowane obrazki z daleka.
+function Bake.trees(lib: any): any
+	local L, b = lib.meta, lib.blob local A = L.tex[L.atlas + 1] local atlas, imp = Mesh.image("boughs", A.w, A.h, Blob.bytes(b, A.d)), Mesh.image("impostor", L.imp.w, L.imp.h, Blob.bytes(b, L.imp.d)) local out = {}
+	for i, t in L.trees do local o = Mesh.read(b, t, 1) o.two = true for j = 1, #o.N, 3 do o.N[j + 1] += 0.35 local l = 1 / math.sqrt(o.N[j] ^ 2 + o.N[j + 1] ^ 2 + o.N[j + 2] ^ 2) o.N[j] *= l o.N[j + 1] *= l o.N[j + 2] *= l end o.lod = true local p = Mesh.build("tree" .. i, o) Mesh.surface(p, atlas, nil, nil, true)
+		local P, N, U, I, n, w = {}, {}, {}, {}, #L.trees, 0.5 / 1.5 for q, a in { 0.3, 0.3 + math.pi / 2 } do local x, z, v = math.cos(a) * w, math.sin(a) * w, (q - 1) * 4 for j, e in { { -x, 0, -z, 0, 1 }, { x, 0, z, 1, 1 }, { -x, 1, -z, 0, 0 }, { x, 1, z, 1, 0 } } do P[#P + 1] = e[1] P[#P + 1] = e[2] P[#P + 1] = e[3] local s = if j % 2 == 1 then -1 else 1 local nn = V3(x / w * s * 0.6, if j < 3 then 0.75 else 1, z / w * s * 0.6).Unit N[#N + 1] = nn.X N[#N + 1] = nn.Y N[#N + 1] = nn.Z U[#U + 1] = (i - 1 + e[4] * 0.98 + 0.01) / n U[#U + 1] = e[5] end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end
+		local f = Mesh.build("far" .. i, { P = P, N = N, U = U, I = I, two = true }) Mesh.surface(f, imp, nil, nil, true) f.CastShadow = false out[i] = { near = p, far = f, c = p.Position, s = p.Size, fc = f.Position, fs = f.Size } end
+	return out
+end
+--- Las trasy: pola 60 × 90 m jak w grze; w każdym folderze `near` i `far`.
+function Bake.forest(D: any, kinds: any, parent: Instance)
+	local v = Blob.get(D.blob, D.meta.trees.v) local cells = {} for i = 0, D.meta.trees.n - 1 do local a = i * 9 local x, y, z, h, fat, kind, rot, tint, warm = v[a + 1], v[a + 2], v[a + 3], v[a + 4], v[a + 5], v[a + 6], v[a + 7], v[a + 8], v[a + 9] local G = kinds[kind + 1] local key = `{floor(-z / 60)}_{floor(x / 90)}` local C = cells[key] if not C then local f = folder(key, parent) C = { near = folder("near", f), far = folder("far", f) } cells[key] = C end
+		local R, s, o = CFrame.Angles(0, rot, 0), V3(h * fat, h, h * fat) * K, V3(x, y - 0.25, z) * K local col = Color3.new(min(1, srgb(tint * (1 + warm * 0.1))), min(1, srgb(tint)), min(1, srgb(tint * (1.01 - warm * 0.12))))
+		for _, q in { { "near", G.near, G.c, G.s }, { "far", G.far, G.fc, G.fs } } do local p = q[2]:Clone() p.Size = q[4] * s p.CFrame = R * CFrame.new(q[3] * s) + o p.Color = col p:FindFirstChildOfClass("SurfaceAppearance").Color = col p.Parent = C[q[1]] end end
+end
+
+--- Alpy na horyzoncie: prawdziwa rzeźba w kilku kawałkach z kolorem wypalonym z gry. Duże kawałki rysuje powiększona siatka.
+function Bake.far(D: any, parent: Instance)
+	local f = D.meta.far if not f then return end local p, A = Blob.get(D.blob, f.p), f.A for i = 1, #p do p[i] *= f.k end
+	local function pt(r, a) local i = (r * A + a % A) * 3 return V3(p[i + 1], p[i + 2], p[i + 3]) end
+	for _, t in f.tex do local P, N, U, I, ids, n = {}, {}, {}, {}, {}, 0 local r0, r1, a0 = t.r0, t.r1, t.s * 85 local a1 = min(a0 + 85, A - 1) local lo, hi = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9) for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) lo = lo:Min(q) hi = hi:Max(q) end end local c, e = (lo + hi) / 2, hi - lo local k = 1000 / max(e.X, e.Y, e.Z)
+		for r = r0, r1 do for a = a0, a1 do n += 1 ids[r * 1000 + a] = n local q = (pt(r, a) - c) * k P[n * 3 - 2] = q.X P[n * 3 - 1] = q.Y P[n * 3] = q.Z local u, v = pt(r, (a + 1) % (A - 1)) - pt(r, (a - 1) % (A - 1)), pt(min(r + 1, f.R - 1), a) - pt(max(r - 1, 0), a) local m = u:Cross(v) if m.Y < 0 then m = -m end m = m.Unit N[n * 3 - 2] = m.X N[n * 3 - 1] = m.Y N[n * 3] = m.Z U[n * 2 - 1] = (a - a0) / 85 U[n * 2] = (r - r0) / (r1 - r0) end end
+		local q = pt(r0, a0) local up = (pt(r0, a0 + 1) - q):Cross(pt(r0 + 1, a0) - q).Y > 0 for r = r0, r1 - 1 do for a = a0, a1 - 1 do local i, j, l, m = ids[r * 1000 + a], ids[r * 1000 + a + 1], ids[r * 1000 + 1000 + a], ids[r * 1000 + 1001 + a] for _, w in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = w end end end
+		local im = Mesh.image(`{D.meta.id}_far{r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) local o = Mesh.build(`{D.meta.id}_far{r0}_{t.s}`, { P = P, N = N, U = U, I = I }) local h = Instance.new("Part") :: any h.Name = o.Name Mesh.still(h) h.CastShadow = false h.Size = V3(4, 4, 4) h.CFrame = CFrame.new(c * K + o.Position / k * K) local s = Instance.new("SpecialMesh") :: any s.MeshType = Enum.MeshType.FileMesh s.MeshContent = o.MeshContent s.TextureContent = im.content s.Scale = V3(1, 1, 1) * (K / k) s.Parent = h h:SetAttribute("mesh", o.Name) h:SetAttribute("tex", im.name) h.Color = Color3.new(1, 1, 1) h.Parent = parent o:Destroy() end
+end
+
+--- Cała trasa w jednym folderze. `D`: dane fizyki, `V`: dane obrazu.
+function Bake.trail(D: any, V: any, S: any, kinds: any, parent: Instance): Instance
+	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick")
+	Bake.terrain(W, S, folder("terrain", F)) Bake.props(V, S, folder("props", F)) Bake.forest(V, kinds, folder("forest", F)) Bake.far(V, folder("far", F)) return F
+end
+return Bake
