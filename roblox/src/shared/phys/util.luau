@@ -43,8 +43,8 @@ local function rng(seed)
 end
 local function hashStr(s)
 	local h = 2166136261
-	for i = 0, s.length - 1 do
-		h = JS.imul(JS.bxor(h, s:charCodeAt(i)), 16777619)
+	for i = 1, #s do
+		h = JS.imul(JS.bxor(h, string.byte(s, i)), 16777619)
 	end
 	do return JS.rshift(h, 0) end
 end

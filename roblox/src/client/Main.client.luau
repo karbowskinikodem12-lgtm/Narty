@@ -1,0 +1,22 @@
+--!strict
+-- Start gry u gracza: zapis, grafiki, świat, menu i główna pętla.
+local Players, RS, Run, Http = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("RunService"), game:GetService("HttpService") local me = Players.LocalPlayer local pg = me:WaitForChild("PlayerGui")
+pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.All, false) end) pcall(function() (pg :: any).ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor end) task.spawn(function() for _ = 1, 20 do if pcall(function() game:GetService("StarterGui"):SetCore("ResetButtonCallback", false) end) then break end task.wait(0.5) end end)
+local P = RS:WaitForChild("Peakline") local A = RS:WaitForChild("PeaklineAssets") local Dir = script.Parent local Kit, Ui = require(Dir:WaitForChild("Kit")) :: any, require(Dir:WaitForChild("Ui")) :: any Kit.fit(workspace.CurrentCamera.ViewportSize)
+local ui = A:WaitForChild("ui") local J = Http:JSONDecode((ui:WaitForChild("map") :: any).Value) Kit.map = J.map or J Kit.drop = J.drop or {} Kit.sheet = function(p: any, m: any) local d = ui:FindFirstChild("ui" .. m[1]) :: any if d then p.ImageContent = d.TextureContent p.ImageRectOffset = Vector2.new(m[2], m[3]) p.ImageRectSize = Vector2.new(m[4], m[5]) end end
+local loader = Ui.Loader.new(pg) loader:on("Wczytywanie")
+local save, JS = require(P.phys.save) :: any, require(P.phys.JS) :: any local profile = save.profile
+
+-------------------------------------------------------------------- ZAPIS POSTĘPU
+--- Tablice liczone od zera zamienia na listę `{ "#": [...] }`, żeby przetrwały JSON.
+local function enc(v: any): any if type(v) ~= "table" then return if v ~= v or v == math.huge or v == -math.huge then nil else v end if JS.isArray(nil, v) then local o = {} for i = 0, v.length - 1 do local q = enc(v[i]) o[i + 1] = if q == nil then false else q end return { ["#"] = o } end local o = {} for k, q in v do o[tostring(k)] = enc(q) end return o end
+local function dec(v: any): any if type(v) ~= "table" then return v end if type(v["#"]) == "table" then local o = { length = #v["#"] } :: any for i, q in v["#"] do o[i - 1] = dec(q) end return JS.arr(o) end local o = {} for k, q in v do o[k] = dec(q) end return o end
+local net = RS:WaitForChild("PeaklineNet", 15) local stored = nil if net then local ok, t = pcall(function() return (net :: any).Load:InvokeServer() end) if ok and type(t) == "string" and t ~= "" then pcall(function() stored = dec(Http:JSONDecode(t)) end) end end
+if stored then pcall(function() profile:load(stored) end) else profile.d.name = string.sub(me.DisplayName, 1, 16) end if profile.d.look.hair == nil then profile.d.look.hair = "none" end
+local dirty = false profile.sink = function() dirty = true end task.spawn(function() while true do task.wait(4) if dirty and net then dirty = false pcall(function() (net :: any).Save:FireServer(Http:JSONEncode(enc(profile.d))) end) end end end)
+
+-------------------------------------------------------------------- ŚWIAT I MENU
+local Play, Controls, Sound = require(Dir.Play) :: any, require(Dir.Controls) :: any, require(Dir.Sound) :: any local input, audio = Controls.new(), Sound.new() audio:setVolume({ master = profile.d.settings.master, sfx = profile.d.settings.sfx }) Play.assets = A local trails = Play.trails()
+local menu = Ui.new(pg, input, audio, trails, loader) local g = Play.new(input, audio, menu) menu.g = g menu:quality(g.quality) g:loadTrail(trails[1], function(k, t) loader:set(k, t) end) g:applyInput() menu.h:sticks() g:showMenu("main") menu:show("title") menu.ready = true loader:off()
+local acc, n = 0, 0 local bad = 0
+Run:BindToRenderStep("Peakline", Enum.RenderPriority.Camera.Value + 1, function(dt) local ok, e = xpcall(function() g:update(math.min(dt, 0.1)) end, debug.traceback) if not ok then bad += 1 if bad <= 5 then warn("PEAKLINE: " .. tostring(e)) end end acc += dt n += 1 if acc >= 0.5 then if profile.d.settings.fps then menu.h.fps.Text = `{math.round(n / acc)} kl./s` end acc = 0 n = 0 end end)

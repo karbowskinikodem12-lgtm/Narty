@@ -29,6 +29,7 @@ const FILES = [
 ];
 /** Miejsca, w których JS porównuje brakujące pole z liczbą (wynik: fałsz); w Luau to błąd. */
 const PATCH = {
+  'save.js': [["d.text.replace('{n}', n.toLocaleString('pl-PL'))", "d.text.gsub('{n}', fmtN(n))"], ["k.startsWith('secret:')", "k.sub(1, 7) === 'secret:'"]],
   'phys/joints.js': [['J.k < 1)', '(J.k ?? 1) < 1)']],
 }, TAIL = { 'phys/body.js': BODY, 'util.js': `
 local Rng = { __call = function(r) local a = bit32.band(r.a + 0x6d2b79f5, 0xffffffff) r.a = a local im, x, s = imul32, bit32.bxor, bit32.rshift local t = im(x(a, s(a, 15)), bit32.bor(a, 1)) t = x(bit32.band(t + im(x(t, s(t, 7)), bit32.bor(t, 61)), 0xffffffff), t) return x(t, s(t, 14)) / 4294967296 end }
@@ -37,9 +38,9 @@ function Rng.range(r, lo, hi) return lo + r() * (hi - lo) end function Rng.int(r
 rng = function(seed) return setmetatable({ a = bit32.band(seed, 0xffffffff) }, Rng) end
 local function fmtTime(s) if s == nil or s ~= s or math.abs(s) == math.huge then return "--:--.--" end local m = math.floor(s / 60) return string.format("%d:%05.2f", m, s - m * 60) end
 local function fmtInt(n) local v = math.floor((n or 0) + 0.5) local q = string.format("%d", math.abs(v)):reverse():gsub("(%d%d%d)", "%1\\xA0\\xC2"):reverse() q = q:gsub("^\\xC2\\xA0", "") return (if v < 0 then "-" else "") .. q end` };
-const HEAD = { 'save.js': 'local function today() return os.date("!%Y-%m-%d") end\n', 'game.js': 'local function later(f, ms) task.delay(ms / 1000, f) end\n', 'util.js': 'local function imul32(a: number, b: number): number local al, ah, bl, bh = bit32.band(a, 65535), bit32.rshift(a, 16), bit32.band(b, 65535), bit32.rshift(b, 16) return bit32.band(al * bl + bit32.lshift(bit32.band(ah * bl + al * bh, 65535), 16), 4294967295) end\n' };
+const HEAD = { 'save.js': 'local function fmtN(n) return (require(script.Parent.util) :: any).fmtInt(n) end local function today() return os.date("!%Y-%m-%d") end\n', 'game.js': 'local function later(f, ms) task.delay(ms / 1000, f) end\n', 'util.js': 'local function imul32(a: number, b: number): number local al, ah, bl, bh = bit32.band(a, 65535), bit32.rshift(a, 16), bit32.band(b, 65535), bit32.rshift(b, 16) return bit32.band(al * bl + bit32.lshift(bit32.band(ah * bl + al * bh, 65535), 16), 4294967295) end\n' };
 /** Jeden przetłumaczony moduł. */
-export function one(f, o = FILES.find((q) => q[0] === f)?.[1] || {}) { let s = translate(fs.readFileSync(f.startsWith('/') ? f : SRC + f, 'utf8'), { file: f, req, ...o, patch: [...(PATCH[f] || []), ...(o.patch || [])] }); if (TAIL[f]) { const i = s.lastIndexOf('\nreturn {'); s = s.slice(0, i) + TAIL[f] + s.slice(i); if (f === 'util.js') s = s.replace('\nreturn {', '\nreturn {fmtTime = fmtTime, fmtInt = fmtInt, '); } if (HEAD[f]) s = s.replace(/\n(?=local )/, '\n' + HEAD[f]); return s; }
+export function one(f, o = FILES.find((q) => q[0] === f)?.[1] || {}) { let s = translate(fs.readFileSync(f.startsWith('/') ? f : SRC + f, 'utf8'), { file: f, req, ...o, patch: [...(PATCH[f] || []), ...(o.patch || [])] }); if (TAIL[f]) { const i = s.lastIndexOf('\nreturn {'); s = s.slice(0, i) + TAIL[f] + s.slice(i); if (f === 'util.js') s = s.replace('for i = 0, s.length - 1 do\n\t\th = JS.imul(JS.bxor(h, s:charCodeAt(i)), 16777619)', 'for i = 1, #s do\n\t\th = JS.imul(JS.bxor(h, string.byte(s, i)), 16777619)').replace('\nreturn {', '\nreturn {fmtTime = fmtTime, fmtInt = fmtInt, '); } if (HEAD[f]) s = s.replace(/\n(?=local )/, '\n' + HEAD[f]); return s; }
 export function modules(extra = []) { const out = {}; for (const [f, o = {}] of [...FILES, ...extra]) out[o.as || name(f)] = one(f, o); return out; }
 export const natives = () => Object.fromEntries(['JS', 'THREE', 'Solver', 'tracks', 'Blob', 'World'].map((n) => [n, fs.readFileSync(OUT + n + '.luau', 'utf8')]));
 /** Jeden plik dla programu `luau`: moduły jako funkcje, `require` z własnej tablicy. */

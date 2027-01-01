@@ -55,7 +55,7 @@ end
 -------------------------------------------------------------------- TRASA
 --- `assets`: gotowe części, `D`: dane fizyki, `def`: opis trasy z data.js. `q`: jakość grafiki.
 function Stage.new(assets: any, D: any, def: any, home: Instance, q: string?): any
-	local W = World.new(D.meta, D.blob, "freeride") :: any setmetatable(W, Stage) W.def = def W.open = false W.t = 0 W.quality = q or "high" W.home = nil
+	local W = World.new(D.meta, D.blob, "freeride") :: any setmetatable(W, Stage) W.def = def W.course.def = def W.open = false W.t = 0 W.quality = q or "high" W.home = nil
 	local src = assets["trail_" .. def.id] local F = Instance.new("Folder") F.Name = "trail" W.group = F W.src = src W.static = {} for _, n in { "terrain", "props", "cable", "far" } do local f = src:FindFirstChild(n) if f then local c = f:Clone() c.Parent = F W.static[n] = c end end
 	local kinds = Bake.kinds(assets.trees) local forest = Instance.new("Folder") forest.Name = "forest" forest.Parent = F W.forestDir = forest W.forest = Bake.forest(D, kinds) local live = Instance.new("Folder") live.Name = "live" live.Parent = F W.live = live
 	W.lift = lift(D.meta.lift, assets.models, live) local lamps = {} for i, l in D.meta.lamps do lamps[i] = { x = l[1], y = l[2], z = l[3] } end W.lampPos = lamps W.lit = {} for _, p in F:GetDescendants() do if p:GetAttribute("lit") then W.lit[#W.lit + 1] = p end end W.bulbs = {} for i = 1, 3 do local a = part(V3(0.2, 0.2, 0.2), CF(0, -5000, 0), Color3.new(1, 1, 1), SP, live) a.Transparency = 1 local l = Instance.new("PointLight") l.Range = 60 l.Color = Color3.fromRGB(255, 208, 154) l.Brightness = 0 l.Parent = a W.bulbs[i] = { a, l } end

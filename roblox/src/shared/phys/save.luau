@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 -- Przetłumaczone automatycznie z src/save.js (roblox/tools/js2luau.mjs). Zmiany wprowadzaj w pliku źródłowym gry.
-local function today() return os.date("!%Y-%m-%d") end
+local function fmtN(n) return (require(script.Parent.util) :: any).fmtInt(n) end local function today() return os.date("!%Y-%m-%d") end
 local JS = require(script.Parent.JS)
 local _arr = JS.arr
 local function _T(x: any): boolean return x ~= nil and x ~= false and x ~= 0 and x ~= "" end
@@ -132,7 +132,7 @@ function Profile.chapterUnlocked(self, i)
 	do return (self:starsOn(c.map) >= (if c.need ~= nil then c.need else CHAPTER_STARS[i])) end
 end
 function Profile._get.secretCount(self)
-	do return self.d.found:filter(function(k) return k:startsWith("secret:") end).length end
+	do return self.d.found:filter(function(k) return (k:sub(1, 7) == "secret:") end).length end
 end
 function Profile.eventUnlocked(self, e)
 	if _T(e.secret) then
@@ -332,7 +332,7 @@ function Profile._get.dailies(self)
 			local _37 = self.d.daily.base[d.stat]
 			have = math.min(n, math.max(0, (_38 - (if _T(_37) then _37 else 0))))
 		end
-		out:push({id = d.id, text = d.text:replace("{n}", n:toLocaleString("pl-PL")), n = n, have = have, coins = _round((d.coins * (1 + (tier * 0.6)))), done = (have >= n), claimed = self.d.daily.claimed:includes(d.id)})
+		out:push({id = d.id, text = d.text:gsub("{n}", fmtN(n)), n = n, have = have, coins = _round((d.coins * (1 + (tier * 0.6)))), done = (have >= n), claimed = self.d.daily.claimed:includes(d.id)})
 	end
 	do return out end
 end

@@ -1,0 +1,2 @@
+-- Spis zawartości otwartego miejsca: tylko czyta.
+local o = {} for _, s in { workspace, game.ReplicatedStorage, game.ServerStorage, game.ServerScriptService, game.StarterPlayer.StarterPlayerScripts, game.StarterPlayer.StarterCharacterScripts, game.StarterGui, game.Lighting } do local l = {} for _, c in s:GetChildren() do l[#l + 1] = `{c.Name}:{c.ClassName}({#c:GetDescendants()})` end o[#o + 1] = s.Name .. " = " .. table.concat(l, ", ") end return table.concat(o, "\n")
