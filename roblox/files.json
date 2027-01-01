@@ -58,7 +58,7 @@
  "src/shared/view/Bake.luau": "8562f0a63c7ac758aa0aea4f86d5b6df07a06a0ee795a688acc1ec15d2e5d1d2",
  "src/shared/view/Data.luau": "b9c0f039a59edf994a2e67f0d12ba199fc4ee91df04e3145f95fc86e478439b3",
  "src/shared/view/Env.luau": "a09d0aec1d96327b1280665828ca0f372fa94c83ee0db6213c9b230577b7a56d",
- "src/shared/view/Fx.luau": "a6391b76016e7ee04a243fa1ddfb917c1fd6cbd4465f5cba5486706cb63e3a59",
+ "src/shared/view/Fx.luau": "0904f66d49fe6c73a7021a94922d8dc60c750566ac011d1a323e8a64343bdb36",
  "src/shared/view/Live.luau": "24831f02f8472ddd098fd0201564533b780e4dbf56fd7665869e7d1124fc465b",
  "src/shared/view/Mesh.luau": "3a0be0587deae9087412c9991c05e2d8ec14c0a0cb010ef399815e834ca7ebe8",
  "src/shared/view/Rig.luau": "e11ffeadae938f35b7cc919918c377e03f3296f8dfa5df2b363fca0f8bec424b",

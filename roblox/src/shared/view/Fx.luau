@@ -35,13 +35,18 @@ end
 -- Narty gracza zostawiają prawdziwy rowek: dno, dwie ścianki i odsyp, tym wyższy, im głębszy śnieg. Siatka składa się z krótkich odcinków używanych w kółko.
 local Groove = {} Groove.__index = Groove Fx.Groove = Groove Fx.surf = nil :: any Fx.ground = nil :: any
 local A = game:GetService("AssetService") local SEC, CHUNKS, STEP, TAIL = 56, 9, 0.24, 0.9
-local function chunk(): any
-	local m = A:CreateEditableMesh() if not m then return nil end local v, n, c, u, far = {}, {}, {}, {}, {} for i, q in { V3(-75, -55, -75), V3(75, 55, 75), V3(75, -55, -75) } do far[i] = m:AddVertex(q) end m:AddTriangle(far[1], far[2], far[3])
+-- Siatka, do której można dokładać punkty, zajmuje w pamięci tyle co największa możliwa, więc powstaje tylko jeden wzór, a rowki to jego kopie o stałym rozmiarze.
+local function pattern(): any
+	local m = nil for _ = 1, 1800 do m = A:CreateEditableMesh() if m then break end task.wait(0.1) end if not m then return nil end local v, n, c, u, far = {}, {}, {}, {}, {} for i, q in { V3(-75, -55, -75), V3(75, 55, 75), V3(75, -55, -75) } do far[i] = m:AddVertex(q) end m:AddTriangle(far[1], far[2], far[3])
 	for i = 1, SEC * 7 do v[i] = m:AddVertex(Vector3.zero) n[i] = m:AddNormal(Vector3.yAxis) c[i] = m:AddColor(Color3.new(1, 1, 1), 1) u[i] = m:AddUV(Vector2.zero) end
 	for s = 0, SEC - 2 do for k = 1, 6 do local a = s * 7 + k local b = a + 7 for _, t in { { a, a + 1, b }, { a + 1, b + 1, b } } do local f = m:AddTriangle(v[t[1]], v[t[2]], v[t[3]]) m:SetFaceNormals(f, { n[t[1]], n[t[2]], n[t[3]] }) m:SetFaceColors(f, { c[t[1]], c[t[2]], c[t[3]] }) m:SetFaceUVs(f, { u[t[1]], u[t[2]], u[t[3]] }) end end end
-	local p = A:CreateMeshPartAsync(Content.fromObject(m), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }) p.Name = "groove" p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CastShadow = false Mesh.still(p) local S = Fx.surf if S then Mesh.surface(p, S.powder.c, S.powder.n, S.powder.r) end p.CFrame = CF(0, -5000, 0) p.Parent = Fx.home return { m = m, p = p, v = v, n = n, c = c, u = u, o = Vector3.zero, k = 0 }
+	return { m = m, v = v, n = n, c = c, u = u }
 end
-function Groove.new(): any local s = setmetatable({ list = {}, at = 0, q = {}, d = 0, last = 0, open = false, ready = false }, Groove) :: any task.spawn(function() local ok = pcall(function() for i = 1, CHUNKS do local c = chunk() if not c or s.dead then break end s.list[i] = c end end) s.ready = ok and #s.list > 2 end) return s end
+local function chunk(T: any): any
+	local m = A:CreateEditableMeshAsync(Content.fromObject(T.m), { FixedSize = true }) if not m then return nil end
+	local p = A:CreateMeshPartAsync(Content.fromObject(m), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }) p.Name = "groove" p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CastShadow = false Mesh.still(p) local S = Fx.surf if S then Mesh.surface(p, S.powder.c, S.powder.n, S.powder.r) end p.CFrame = CF(0, -5000, 0) p.Parent = Fx.home return { m = m, p = p, v = T.v, n = T.n, c = T.c, u = T.u, o = Vector3.zero, k = 0 }
+end
+function Groove.new(): any local s = setmetatable({ list = {}, at = 0, q = {}, d = 0, last = 0, open = false, ready = false }, Groove) :: any task.spawn(function() local T = pattern() if not T then return end local ok = pcall(function() for i = 1, CHUNKS do local c = chunk(T) if not c then break end s.list[i] = c if s.dead then c.p:Destroy() c.m:Destroy() break end end end) T.m:Destroy() s.ready = ok and #s.list > 2 end) return s end
 --- Zapisuje jeden przekrój. `flat`: przekrój zwinięty do punktu (początek albo koniec śladu).
 function Groove.section(s, q: any, flat: boolean, next: boolean?)
 	local C = s.list[s.at] if not C or C.k >= SEC then local prev = s.prev s.at = s.at % #s.list + 1 C = s.list[s.at] C.k = 0 C.o = V3(q[1], q[2], q[3]) * K C.p.CFrame = CF(C.o) for i = 1, SEC * 7 do C.m:SetPosition(C.v[i], Vector3.zero) end if s.open and prev and not next then s:section(prev, false, true) end end
