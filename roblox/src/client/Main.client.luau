@@ -3,6 +3,8 @@
 local t0 = os.clock()
 local Players, RS, Run, Http = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("RunService"), game:GetService("HttpService") local me = Players.LocalPlayer local pg = me:WaitForChild("PlayerGui")
 pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.All, false) end) pcall(function() (pg :: any).ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor end) task.spawn(function() for _ = 1, 20 do if pcall(function() game:GetService("StarterGui"):SetCore("ResetButtonCallback", false) end) then break end task.wait(0.5) end end)
+-- domyślny ekran ładowania Robloxa potrafi zostać pod naszym menu jako ciemne tło, więc wyłączamy go sami
+pcall(function() game:GetService("ReplicatedFirst"):RemoveDefaultLoadingScreen() end)
 local P = RS:WaitForChild("Peakline") local Dir = script.Parent local Kit, Ui = require(Dir:WaitForChild("Kit")) :: any, require(Dir:WaitForChild("Ui")) :: any Kit.fit(workspace.CurrentCamera.ViewportSize)
 local Live = require(P:WaitForChild("view"):WaitForChild("Live")) :: any
 local function sheets(ui: any) local J = Http:JSONDecode((ui:WaitForChild("map") :: any).Value) Kit.map = J.map or J Kit.drop = J.drop or {} Kit.sheet = function(p: any, m: any) local d = ui:FindFirstChild("ui" .. m[1]) :: any if d then p.ImageContent = d.TextureContent p.ImageRectOffset = Vector2.new(m[2], m[3]) p.ImageRectSize = Vector2.new(m[4], m[5]) end end end
