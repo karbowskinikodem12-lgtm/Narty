@@ -3,7 +3,7 @@
 -- Budowa siatek i obrazów z danych gry. Każda siatka powstaje raz; kopie to zwykłe klony części, więc Roblox rysuje je razem.
 local A = game:GetService("AssetService")
 local Blob = require(script.Parent.Parent.phys.Blob)
--- `live`: budowa w trakcie gry (oddaje czas ekranowi i nie używa pełnych materiałów, bo Roblox pozwala na nie tylko w edycji). `scope`: lista, do której trafiają nowe siatki i obrazy.
+-- `live`: budowa w trakcie gry (oddaje czas ekranowi i zamraża gotowe siatki, bo limit pamięci na edytowalne jest u gracza mały). `scope`: lista, do której trafiają nowe siatki i obrazy.
 local Mesh = { K = 3, scope = {} :: { any }, tris = 0, live = false }
 local K = Mesh.K
 local V3 = Vector3.new
@@ -15,6 +15,8 @@ function Mesh.breathe() if Mesh.live and os.clock() - last > 0.045 then task.wai
 function Mesh.free(L: { any }) for _, o in L do pcall(function() o:Destroy() end) end table.clear(L) end
 local function still(p: any) p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.Massless = true p.Locked = true end
 Mesh.still = still
+--- Zamienia edytowalną siatkę albo obraz na gotową treść, która nie zajmuje limitu pamięci gracza.
+local function freeze(c: any, name: string): any local r, o = A:CreateDataModelContentAsync(c) if r ~= Enum.CreateContentResult.Success then error(`Nie udało się zapisać {name}: {r}`) end return o end
 --- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
 function Mesh.build(name: string, o: any): any
 	Mesh.breathe() local m = A:CreateEditableMesh() if not m then error("Brak pamięci na siatkę " .. name) end
@@ -30,8 +32,9 @@ function Mesh.build(name: string, o: any): any
 		local f = m:AddTriangle(v[i], v[j], v[k]) m:SetFaceNormals(f, { nn[i], nn[j], nn[k] }) if C then m:SetFaceColors(f, { c[i], c[j], c[k] }) end if U then m:SetFaceUVs(f, { u[i], u[j], u[k] }) end
 		if back then f = m:AddTriangle(v[i], v[k], v[j]) m:SetFaceNormals(f, { back[i], back[k], back[j] }) if C then m:SetFaceColors(f, { c[i], c[k], c[j] }) end if U then m:SetFaceUVs(f, { u[i], u[k], u[j] }) end end end
 	Mesh.tris += #I // 3 * (if back then 2 else 1)
-	local p = A:CreateMeshPartAsync(Content.fromObject(m), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = if o.lod then Enum.RenderFidelity.Automatic else Enum.RenderFidelity.Precise })
-	p.Name = name p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CFrame = CFrame.new(cx, cy, cz) still(p) p:SetAttribute("mesh", name) Mesh.scope[#Mesh.scope + 1] = m return p
+	local src = Content.fromObject(m) if Mesh.live then src = freeze(src, name) m:Destroy() end
+	local p = A:CreateMeshPartAsync(src, { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = if o.lod then Enum.RenderFidelity.Automatic else Enum.RenderFidelity.Precise })
+	p.Name = name p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CFrame = CFrame.new(cx, cy, cz) still(p) p:SetAttribute("mesh", name) if not Mesh.live then Mesh.scope[#Mesh.scope + 1] = m end return p
 end
 --- Siatka z pakietu: wierzchołki 16-bitowe w pudełku, normalne i kolory w bajtach.
 function Mesh.read(blob: buffer, d: any, k: number?): any
@@ -39,15 +42,18 @@ function Mesh.read(blob: buffer, d: any, k: number?): any
 	local c = d.c and Blob.get(blob, d.c) if c then for i = 1, #c do c[i] /= 255 end end local u = d.us and d.u and Blob.get(blob, d.u) if u then for i = 1, #u, 2 do u[i] = u[i] * d.us[1] + d.ul[1] u[i + 1] = u[i + 1] * d.us[2] + d.ul[2] end end
 	return { P = p, N = q, C = c, U = u, I = I }
 end
---- Obraz z bufora RGBA.
-function Mesh.image(name: string, w: number, h: number, data: buffer): any
-	Mesh.breathe() local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) if not im then error("Brak pamięci na obraz " .. name) end im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data) local o = { name = name, image = im, content = Content.fromObject(im) } Mesh.scope[#Mesh.scope + 1] = im return o
+--- Obraz z bufora RGBA. `keep`: zostaje edytowalny, bo tylko takie przyjmuje pełny materiał.
+function Mesh.image(name: string, w: number, h: number, data: buffer, keep: boolean?): any
+	Mesh.breathe() local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) if not im then error("Brak pamięci na obraz " .. name) end im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data)
+	local src = Content.fromObject(im) if Mesh.live and not keep then src = freeze(src, name) im:Destroy() else Mesh.scope[#Mesh.scope + 1] = im end return { name = name, content = src }
 end
 --- Nakłada obraz na część (`TextureContent`) i zapamiętuje jego nazwę, żeby dało się go potem podmienić na wgrany plik.
 function Mesh.paint(p: any, im: any) p.TextureContent = im.content p:SetAttribute("tex", im.name) end
---- Pełny materiał: kolor, wypukłości, szorstkość. W grze zostaje sam kolor, w który `Bake.surfaces` wtapia cień wypukłości.
+--- Pełny materiał: kolor, wypukłości, szorstkość. Jeden na zestaw obrazów, reszta to kopie.
+local looks: { [string]: any } = {}
 function Mesh.surface(p: any, col: any, nor: any, rough: any, alpha: boolean?): any
-	if Mesh.live then Mesh.paint(p, col) if alpha then p.Transparency = 0.02 end return nil end
-	local s = Instance.new("SurfaceAppearance") :: any if alpha then s.AlphaMode = Enum.AlphaMode.Transparency end if col then s.ColorMapContent = col.content s:SetAttribute("col", col.name) end if nor then s.NormalMapContent = nor.content s:SetAttribute("nor", nor.name) end if rough then s.RoughnessMapContent = rough.content s:SetAttribute("rough", rough.name) end s.Parent = p return s
+	local key = `{col and col.name}|{nor and nor.name}|{rough and rough.name}|{alpha == true}` local q = looks[key]
+	if not q then q = A:CreateSurfaceAppearanceAsync({ ColorMap = col and col.content, NormalMap = nor and nor.content, RoughnessMap = rough and rough.content }) if alpha then q.AlphaMode = Enum.AlphaMode.Transparency end looks[key] = q end
+	local s = q:Clone() s.Parent = p return s
 end
 return Mesh
