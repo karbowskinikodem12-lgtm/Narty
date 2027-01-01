@@ -54,13 +54,16 @@ function Mesh.image(name: string, w: number, h: number, data: buffer, keep: bool
 	Mesh.breathe() local im = fresh(name, function() return A:CreateEditableImage({ Size = Vector2.new(w, h) }) end) im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data)
 	local src = Content.fromObject(im) if Mesh.live and not keep then src = freeze(src, name) im:Destroy() else Mesh.scope[#Mesh.scope + 1] = im end return { name = name, content = src }
 end
---- Czy zostaje jeszcze miejsce na obrazy i siatki potrzebne przy budowie trasy.
-function Mesh.room(): boolean local a = A:CreateEditableImage({ Size = Vector2.new(1024, 1024) }) local b = a and A:CreateEditableImage({ Size = Vector2.new(1024, 1024) }) if a then a:Destroy() end if b then b:Destroy() end return b ~= nil end
---- Obraz materiału, który musi zostać w pamięci. Gdy jej brakuje, powstaje o połowę mniejszy (co drugi punkt), a w ostateczności nic.
-function Mesh.keep(name: string, w: number, h: number, data: buffer): any
-	Mesh.breathe() local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) if im and Mesh.live and not Mesh.room() then im:Destroy() im = nil end if im then im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data) Mesh.scope[#Mesh.scope + 1] = im return { name = name, content = Content.fromObject(im), im = im } end
+--- Obrazy pełnych materiałów muszą zostać w pamięci przez całą grę. `cap` to ich łączny limit w MB: tyle trzymała wersja, która wczytywała wszystkie trasy, więc reszta zostaje na budowę siatek.
+Mesh.cap = 18.5 Mesh.used = 0 Mesh.held = {} :: { [string]: any }
+--- Obraz materiału. Gdy nie mieści się w limicie, `free` może zwolnić coś niepotrzebnego; potem powstaje o połowę mniejszy, a w ostateczności wcale.
+function Mesh.keep(name: string, w: number, h: number, data: buffer, free: (() -> boolean)?): any
+	Mesh.breathe() local mb = w * h / 262144 while Mesh.live and Mesh.used + mb > Mesh.cap and free and free() do end
+	if not Mesh.live or Mesh.used + mb <= Mesh.cap then local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) if im then im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data) Mesh.used += mb Mesh.held[name] = im return { name = name, content = Content.fromObject(im), im = im, mb = mb } end end
 	if w < 64 or h < 64 then return nil end Mesh.small = (Mesh.small or 0) + 1 local W, H = w // 2, h // 2 local o = buffer.create(W * H * 4) for y = 0, H - 1 do for x = 0, W - 1 do buffer.writeu32(o, (y * W + x) * 4, buffer.readu32(data, (y * 2 * w + x * 2) * 4)) end end return Mesh.keep(name, W, H, o)
 end
+--- Oddaje pamięć obrazu materiału, którego nikt już nie używa.
+function Mesh.drop(o: any) if Mesh.held[o.name] ~= o.im then return end Mesh.held[o.name] = nil Mesh.used -= o.mb Mesh.forget(o.name .. "|") o.im:Destroy() end
 --- Nakłada obraz na część (`TextureContent`) i zapamiętuje jego nazwę, żeby dało się go potem podmienić na wgrany plik.
 function Mesh.paint(p: any, im: any) p.TextureContent = im.content p:SetAttribute("tex", im.name) end
 --- Pełny materiał: kolor, wypukłości, szorstkość, metal. Jeden na zestaw obrazów, reszta to kopie.
