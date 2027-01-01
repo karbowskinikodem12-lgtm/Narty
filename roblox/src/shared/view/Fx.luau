@@ -18,7 +18,7 @@ end
 function Spray.emit(s, x, y, z, vx, vy, vz, size, life, alpha, kind) local n = s.n if n >= 260 then n = math.random(0, 259) else s.n = n + 1 end local o = s.q[n + 1] if not o then o = {} s.q[n + 1] = o end o[1] = x o[2] = y o[3] = z o[4] = vx o[5] = vy o[6] = vz o[7] = size o[8] = life o[9] = alpha o[10] = kind or 0 end
 function Spray.chip(s, g, x, y, z, vx, vy, vz, size, power)
 	local pw, ic, ru = g and g.pw or 0, g and g.ic or 0, g and g.ru or 0 local r = math.random() local k = if r < ic * 0.75 then 2 elseif r < ic * 0.75 + (0.34 + 0.3 * ru) * (1 - 0.72 * pw) * (1 - ic) then 1 else 0
-	if k == 0 then s:emit(x, y, z, vx, vy, vz, size * (0.8 + 0.6 * pw) * (1 - 0.5 * ic), 0.4 + math.random() * (0.5 + 1.1 * pw), (0.3 + 0.04 * pw) * (1 - 0.6 * ic), 0) else local q = math.random() s:emit(x, y, z, vx * 1.15, vy * 1.15 + 0.4 * power, vz * 1.15, if k == 2 then 0.012 + 0.018 * q else 0.02 + (0.035 + 0.05 * ru) * q * q, 0.35 + math.random() * 0.45, 0.95, k) end
+	if k == 0 then s:emit(x, y, z, vx, vy, vz, size * (0.8 + 0.6 * pw) * (1 - 0.5 * ic), 0.4 + math.random() * (0.5 + 1.1 * pw), (0.24 + 0.1 * pw) * (1 - 0.6 * ic), 0) else local q = math.random() s:emit(x, y, z, vx * 1.15, vy * 1.15 + 0.4 * power, vz * 1.15, if k == 2 then 0.012 + 0.018 * q else 0.02 + (0.035 + 0.05 * ru) * q * q, 0.35 + math.random() * 0.45, 0.95, k) end
 end
 function Spray.burst(s, p, n, power, size, g) size = size or 0.5 n = n * (1 + 0.6 * (g and g.pw or 0)) for _ = 1, n do local a, q, l = math.random() * 6.28, power * (0.3 + math.random()), 0.15 + math.random() * 0.4 local c, d = math.cos(a), math.sin(a) s:chip(g, p.x + c * l, p.y + 0.05, p.z + d * l, c * q, math.random() * power * 0.8 + 0.4, d * q, size * (0.5 + math.random()), 1) end end
 --- Cząstki z tej klatki: sąsiednie łączą się po kilka i wylatują jednym emiterem ze średnią prędkością.
@@ -33,6 +33,7 @@ end
 
 -------------------------------------------------------------------- ŚLADY NART
 -- Narty gracza zostawiają prawdziwy rowek: dno, dwie ścianki i odsyp, tym wyższy, im głębszy śnieg. Siatka składa się z krótkich odcinków używanych w kółko.
+local function tone(v: number): number return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055 end
 local Groove = {} Groove.__index = Groove Fx.Groove = Groove Fx.surf = nil :: any Fx.ground = nil :: any
 local A = game:GetService("AssetService") local SEC, CHUNKS, STEP, TAIL = 56, 9, 0.24, 0.9
 -- Siatka, do której można dokładać punkty, zajmuje w pamięci tyle co największa możliwa, więc powstaje tylko jeden wzór, a rowki to jego kopie o stałym rozmiarze.
@@ -51,8 +52,9 @@ function Groove.new(): any local s = setmetatable({ list = {}, at = 0, q = {}, d
 function Groove.section(s, q: any, flat: boolean, next: boolean?)
 	local C = s.list[s.at] if not C or C.k >= SEC then local prev = s.prev s.at = s.at % #s.list + 1 C = s.list[s.at] C.k = 0 C.o = V3(q[1], q[2], q[3]) * K C.p.CFrame = CF(C.o) for i = 1, SEC * 7 do C.m:SetPosition(C.v[i], Vector3.zero) end if s.open and prev and not next then s:section(prev, false, true) end end
 	local i0 = C.k * 7 local x, y, z, sx, sy, sz, hw, h, ice = q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9] local bw = 0.035 + h * 1.5 local L, H = { -hw - bw, -hw - bw * 0.35, -hw, 0, hw, hw + bw * 0.35, hw + bw }, { -0.02, h * q[10], 0.02, 0.018, 0.02, h * q[11], -0.02 }
-	for k = 1, 7 do local i = i0 + k local o = if flat then 0 else L[k] local wx, wz = x + sx * o, z + sz * o C.m:SetPosition(C.v[i], V3(wx, y + sy * o + (if flat then -0.02 else H[k]), wz) * K - C.o) local t = ({ -0.75, -0.1, 0.7, 0, -0.7, 0.1, 0.75 })[k] * min(1, 0.35 + h * 14) C.m:SetNormal(C.n[i], V3(sx * t, 1, sz * t).Unit) C.m:SetUV(C.u[i], Vector2.new(wx / 8, wz / 8))
-		local e = if k == 3 or k == 5 then 0.62 elseif k == 4 then 0.84 else 1 if ice > 0 then e = e + (0.97 - e) * ice end C.m:SetColor(C.c[i], Color3.new(0.95 * e, 0.965 * (e + (1 - e) * 0.25), 0.98 * (e + (1 - e) * 0.55))) end
+	local amp = if flat then 0 else q[12] or 1 -- rowek wyłania się stopniowo, zamiast zaczynać się ostrym brzegiem
+	for k = 1, 7 do local i = i0 + k local o = L[k] local wx, wz = x + sx * o, z + sz * o C.m:SetPosition(C.v[i], V3(wx, y + sy * o + (H[k] + 0.035) * amp - 0.035, wz) * K - C.o) local t = ({ -0.75, -0.1, 0.7, 0, -0.7, 0.1, 0.75 })[k] * min(1, 0.35 + h * 14) C.m:SetNormal(C.n[i], V3(sx * t, 1, sz * t).Unit) C.m:SetUV(C.u[i], Vector2.new(wx / 8, wz / 8))
+		local e = if k == 3 or k == 5 then 0.66 elseif k == 4 then 0.84 else 1 if ice > 0 then e = e + (0.97 - e) * ice end C.m:SetColor(C.c[i], Color3.new(tone(0.94 * e), tone(0.952 * (e + (1 - e) * 0.16)), tone(0.967 * (e + (1 - e) * 0.34)))) end
 	C.k += 1 s.prev = q
 	for i = C.k * 7 + 1, SEC * 7 do if C.k > 1 then break end C.m:SetPosition(C.v[i], V3(x, y - 0.02, z) * K - C.o) end
 	if C.k < SEC then for k = 1, 7 do C.m:SetPosition(C.v[C.k * 7 + k], V3(x, y - 0.02, z) * K - C.o) end end
@@ -60,7 +62,7 @@ end
 function Groove.add(s, x, y, z, sx, sy, sz, w, _alpha)
 	if not s.ready then return end local q = s.q local p = q[#q] if p then local d = sqrt((x - p[1]) ^ 2 + (z - p[3]) ^ 2) if d < 0.05 then return end if d > 6 then s:lift() else s.d += d end end
 	local g = Fx.ground and Fx.ground(x, z) local pw, ic = if g then g.pw or 0 else 0, if g then g.ic or 0 else 0 local deep = (0.014 + 0.085 * pw) * (1 - 0.75 * ic) q[#q + 1] = { x, y, z, sx, sy, sz, max(0.05, w * 0.5), min(0.085, 0.010 + deep * 0.6 + max(0, w - 0.2) * 0.03 * (1 - ic)), ic, 0.55 + math.random() * 0.7, 0.55 + math.random() * 0.7, d = s.d }
-	while q[1] and s.d - q[1].d > TAIL do local o = table.remove(q, 1) if not s.open then s:section(o, true) s.open = true s.last = o.d elseif o.d - s.last >= STEP then s:section(o, false) s.last = o.d end end
+	while q[1] and s.d - q[1].d > TAIL do local o = table.remove(q, 1) o[12] = min(1, 0.12 + (o.d - (s.from or 0)) / 1.3) if not s.open then s.from = o.d s:section(o, true) s.open = true s.last = o.d elseif o.d - s.last >= STEP then s:section(o, false) s.last = o.d end end
 end
 function Groove.lift(s) table.clear(s.q) if s.open then if s.prev then s:section(s.prev, true) end s.open = false s.prev = nil end end
 function Groove.clear(s) s:lift() for _, C in s.list do C.p.CFrame = CF(0, -5000, 0) C.k = SEC end end

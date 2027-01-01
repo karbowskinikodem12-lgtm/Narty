@@ -17,8 +17,8 @@ function Bake.surfaces(data: any): any
 		local full = src or t.mask local W, H = if full then w else w // 2, if full then h else h // 2 local c = buffer.create(W * H * 4) local hw, hh = w // 2, h // 2 local r = buffer.create(hw * hh * 4) -- barwa i szorstkość są łagodniejsze niż wypukłości, więc wystarczy im połowa punktów
 		if src then for i = 0, m - 1 do buffer.writeu32(c, i * 4, buffer.readu8(src, i * 3) + buffer.readu8(src, i * 3 + 1) * 256 + buffer.readu8(src, i * 3 + 2) * 65536 + 4278190080) end elseif full then for i = 0, m - 1 do local a = buffer.readu8(d, i * 3 + 2) buffer.writeu32(c, i * 4, D + (if a > 250 then 255 else a) * 16777216) end end
 		for y = 0, hh - 1 do for x = 0, hw - 1 do local i = (y * 2 * w + x * 2) * 3 local a = if src then 0 else (buffer.readu8(d, i + 2) + buffer.readu8(d, i + 5) + buffer.readu8(d, i + w * 3 + 2) + buffer.readu8(d, i + w * 3 + 5)) // 4 if a > 250 then a = 255 end local j = (y * hw + x) * 4 if not full then buffer.writeu32(c, j, D + a * 16777216) end buffer.writeu32(r, j, min(255, r0 + r1 * a) // 1 * 65793 + 4278190080) end end Mesh.breathe()
-		for _ = 1, floor((t.glint or 0) * t.W * t.H) do local x, y = rnd:NextInteger(0, w - 1), rnd:NextInteger(0, h - 1) local q, e = rnd:NextNumber() * 6.283, math.sqrt(rnd:NextNumber()) * 0.8 buffer.writeu32(n, (y * w + x) * 4, (math.cos(q) * e * 127.5 + 127.5) // 1 + (math.sin(q) * e * 127.5 + 127.5) // 1 * 256 + (math.sqrt(1 - e * e) * 127.5 + 127.5) // 1 * 65536 + 4278190080) buffer.writeu32(r, (y // 2 * hw + x // 2) * 4, 36 * 65793 + 4278190080) end
-		S[k] = { W = t.W, H = t.H, n = Mesh.keep(k .. "_n", w, h, n), c = Mesh.keep(k .. "_c", W, H, c), r = Mesh.keep(k .. "_r", hw, hh, r) } Mesh.breathe() end
+		for _ = 1, min(floor((t.glint or 0) * t.W * t.H), m // 40) do local x, y = rnd:NextInteger(0, w - 1), rnd:NextInteger(0, h - 1) local q, e = rnd:NextNumber() * 6.283, math.sqrt(rnd:NextNumber()) * 0.42 buffer.writeu32(n, (y * w + x) * 4, (math.cos(q) * e * 127.5 + 127.5) // 1 + (math.sin(q) * e * 127.5 + 127.5) // 1 * 256 + (math.sqrt(1 - e * e) * 127.5 + 127.5) // 1 * 65536 + 4278190080) buffer.writeu32(r, (y // 2 * hw + x // 2) * 4, 36 * 65793 + 4278190080) end
+		S[k] = { W = if k == "rock" then t.W * 2.4 else t.W, H = if k == "rock" then t.H * 2.4 else t.H, n = Mesh.keep(k .. "_n", w, h, n), c = Mesh.keep(k .. "_c", W, H, c), r = Mesh.keep(k .. "_r", hw, hh, r) } Mesh.breathe() end
 	local function flat(name: string, w: number, h: number, f: (number, number) -> (number, number, number, number)) local b = buffer.create(w * h * 4) for y = 0, h - 1 do for x = 0, w - 1 do local r, g, bl, a = f(x, y) buffer.writeu32(b, (y * w + x) * 4, r + g * 256 + bl * 65536 + a * 16777216) end end return Mesh.keep(name, w, h, b) end
 	for _, v in { 12, 30, 45, 60, 78, 92 } do S["r" .. v] = flat("rough" .. v, 8, 8, function() local q = v * 255 // 100 return q, q, q, 255 end) end S.metal = flat("metal", 8, 8, function() return 255, 255, 255, 255 end) S.clear = flat("clear", 8, 8, function() return 255, 255, 255, 0 end)
 	S.net = flat("net", 64, 64, function(x, y) local a, b = (x + y) % 16, (x - y) % 16 local on = a < 2 or b < 2 return 255, 255, 255, if on then 255 else 0 end) return S
@@ -149,13 +149,33 @@ end
 --- Alpy na horyzoncie: prawdziwa rzeźba z kolorem wypalonym z gry. Siatka Robloxa ma najwyżej 2048 studs, więc daleko za trasą odległości są zagęszczone
 --- (kierunek i wysokość nad horyzontem zostają), a pierścień jest pocięty na kawałki, które się w tym mieszczą.
 local NEAR, SOFT, LIMIT = 900, 1700, 2000
+-- Powtarzalny szum do faktury dalekich gór: trzy gęstości razem.
+local grain: buffer? = nil local GN = 256
+local function speckle(): buffer
+	if grain then return grain end local o, rnd = buffer.create(GN * GN * 4), Random.new(3)
+	for _, q in { { 16, 0.55 }, { 40, 0.5 }, { 96, 0.45 } } do local p, amp = q[1], q[2] * 1.5 local gx, gy = table.create(p * p), table.create(p * p) for i = 1, p * p do local a = rnd:NextNumber() * 2 * math.pi gx[i] = math.cos(a) gy[i] = math.sin(a) end
+		for y = 0, GN - 1 do local Y = (y + 0.5) * p / GN local j = Y // 1 local e = Y - j local v = e * e * (3 - 2 * e) local j0, j1 = j % p * p, (j + 1) % p * p
+			for x = 0, GN - 1 do local X = (x + 0.5) * p / GN local i = X // 1 local f = X - i local u = f * f * (3 - 2 * f) local i0, i1 = i % p + 1, (i + 1) % p + 1
+				local a, b = gx[j0 + i0] * f + gy[j0 + i0] * e, gx[j0 + i1] * (f - 1) + gy[j0 + i1] * e local c, d = gx[j1 + i0] * f + gy[j1 + i0] * (e - 1), gx[j1 + i1] * (f - 1) + gy[j1 + i1] * (e - 1) a += (b - a) * u c += (d - c) * u local at = (y * GN + x) * 4 buffer.writef32(o, at, buffer.readf32(o, at) + (a + (c - a) * v) * amp) end end end
+	grain = o return o
+end
+--- Obraz gór dwa razy gęstszy niż w danych: granice skał i śniegu stają się ostre i poszarpane, a skała dostaje ziarno.
+local function crisp(src: buffer, w: number, h: number): buffer
+	local N, W, H = speckle(), w * 2, h * 2 local o = buffer.create(W * H * 4) local ru8, rf, min, max = buffer.readu8, buffer.readf32, math.min, math.max
+	for y = 0, H - 1 do local sy = y // 2 local ty = if y % 2 == 1 then min(sy + 1, h - 1) else max(sy - 1, 0) local A, B, ny, nz = sy * w * 4, ty * w * 4, y % GN * GN, (y + 31) % GN * GN
+		for x = 0, W - 1 do local sx = x // 2 * 4 local tx = if x % 2 == 1 then min(sx + 4, w * 4 - 4) else max(sx - 4, 0) local a, b, c, d = A + sx, A + tx, B + sx, B + tx
+			local r = (9 * ru8(src, a) + 3 * (ru8(src, b) + ru8(src, c)) + ru8(src, d)) / 16 local g = (9 * ru8(src, a + 1) + 3 * (ru8(src, b + 1) + ru8(src, c + 1)) + ru8(src, d + 1)) / 16 local l = (9 * ru8(src, a + 2) + 3 * (ru8(src, b + 2) + ru8(src, c + 2)) + ru8(src, d + 2)) / 16
+			local L = (0.3 * r + 0.59 * g + 0.11 * l) / 255 local n, n2 = rf(N, (ny + x % GN) * 4), rf(N, (nz + (x + 97) % GN) * 4) local m = min(1, max(0, (L - 0.38) / 0.46)) local t = min(1, max(0, (m + n * 0.55 * (4 * m * (1 - m) + 0.12) - 0.34) / 0.44)) t = 0.75 * t * t * (3 - 2 * t) + 0.25 * m
+			local f = min(1.9, max(0.45, (1 + (t - m) * 0.46 / max(L, 0.2)) * (1 + n2 * 0.5 * (1 - m)) * (1 + n * 0.04 * m))) buffer.writeu32(o, (y * W + x) * 4, min(255, r * f) // 1 + min(255, g * f) // 1 * 256 + min(255, l * f) // 1 * 65536 + 4278190080) end if y % 32 == 0 then Mesh.breathe() end end
+	return o
+end
 function Bake.far(D: any, parent: Instance)
 	local f = D.meta.far if not f then return end local p, A = Blob.get(D.blob, f.p), f.A for i = 1, #p do p[i] *= f.k end
 	local x0, x1, z0, z1, y0 = 1e9, -1e9, 1e9, -1e9, 0 for a = 1, A * 3, 3 do x0 = min(x0, p[a]) x1 = max(x1, p[a]) z0 = min(z0, p[a + 2]) z1 = max(z1, p[a + 2]) y0 += p[a + 1] / A end local mid = V3((x0 + x1) / 2, y0, (z0 + z1) / 2)
 	local function raw(r, a) local i = (r * A + a % A) * 3 return V3(p[i + 1], p[i + 2], p[i + 3]) end
 	local pos = table.create(f.R * A) for r = 0, f.R - 1 do for a = 0, A - 1 do local q = raw(r, a) - mid local d = math.sqrt(q.X * q.X + q.Z * q.Z) local e = if d > NEAR then (NEAR + SOFT * (1 - math.exp((NEAR - d) / SOFT))) / d else 1 pos[r * A + a + 1] = (q * e + mid) * K end end
 	local function pt(r, a) return pos[r * A + a % A + 1] end
-	local pics = {} for i, t in f.tex do Mesh.job(function() pics[i] = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) end) end Mesh.wait()
+	local pics = {} for i, t in f.tex do Mesh.job(function() pics[i] = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w * 2, t.h * 2, crisp(Blob.bytes(D.blob, t.d), t.w, t.h)) end, 2) end Mesh.wait()
 	for i, t in f.tex do local im = pics[i] local n, s0 = 0, t.s * 85 local eu, ev = (t.g or 0.5) / t.w, 0.5 / t.h local turn = 0 for r = t.r0, t.r1 - 1, 3 do for a = s0, s0 + 84, 3 do local q0 = pt(r, a) turn += math.sign((pt(r, a + 1) - q0):Cross(pt(r + 1, a) - q0).Y) end end local up = turn > 0
 		-- pola siatki dzielone na kawałki mieszczące się w limicie Robloxa; im mniej kawałków, tym krótsze wczytywanie
 		local function build(L: { number })
