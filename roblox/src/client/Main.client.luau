@@ -7,7 +7,7 @@ local Live = require(P:WaitForChild("view"):WaitForChild("Live")) :: any
 local function sheets(ui: any) local J = Http:JSONDecode((ui:WaitForChild("map") :: any).Value) Kit.map = J.map or J Kit.drop = J.drop or {} Kit.sheet = function(p: any, m: any) local d = ui:FindFirstChild("ui" .. m[1]) :: any if d then p.ImageContent = d.TextureContent p.ImageRectOffset = Vector2.new(m[2], m[3]) p.ImageRectSize = Vector2.new(m[4], m[5]) end end end
 Kit.map = {} Kit.drop = {} local loader = Ui.Loader.new(pg) loader:on("Wczytywanie") task.wait()
 -- bez zgody na siatki gra nie ma z czego zbudować gór: zamiast białych klocków pokazujemy, co włączyć
-local A = Live.found() if not A and not Live.allowed() then loader:stop("Gra potrzebuje jednej zgody", "W Roblox Studio otwórz: File → Experience Settings → Security, włącz „Allow Mesh / Image APIs”, zapisz i uruchom grę jeszcze raz.") repeat task.wait(0.5) A = Live.found() until A or Live.allowed() loader:on("Wczytywanie") end
+local A = Live.found() if not A and not Live.allowed() then loader:stop("Gra potrzebuje jednej zgody", "W Roblox Studio otwórz: File → Experience Settings → Security, włącz „Allow Mesh / Image APIs”, zapisz i uruchom grę jeszcze raz.") repeat task.wait(15) A = Live.found() until A or Live.allowed() loader:on("Wczytywanie") end
 if A then sheets(A:WaitForChild("ui")) else A = Live.base(function(k, t) loader:set(k * 0.6, t) end, function(ui) sheets(ui) loader:on("Wczytywanie") end) end
 local save, JS = require(P.phys.save) :: any, require(P.phys.JS) :: any local profile = save.profile
 
