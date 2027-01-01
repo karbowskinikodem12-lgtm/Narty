@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 -- Budowa świata trasy z danych gry: teren ze sztruksem i puchem, skocznie, budynki, modele, las, Alpy na horyzoncie i wyciąg.
-local Blob = require(script.Parent.Parent.phys.Blob) local World = require(script.Parent.Parent.phys.World) local Mesh = require(script.Parent.Mesh)
+local Blob = require(script.Parent.Parent.phys.Blob) local World = require(script.Parent.Parent.phys.World) local Mesh = require(script.Parent.Mesh) local Look = require(script.Parent.Look)
 local K = Mesh.K local V3 = Vector3.new local floor, clamp, abs, min, max = math.floor, math.clamp, math.abs, math.min, math.max
 local Bake = {}
 local function srgb(v: number): number return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055 end
@@ -18,37 +18,26 @@ function Bake.surfaces(data: any): any
 		if src then for i = 0, m - 1 do buffer.writeu32(c, i * 4, buffer.readu8(src, i * 3) + buffer.readu8(src, i * 3 + 1) * 256 + buffer.readu8(src, i * 3 + 2) * 65536 + 4278190080) end elseif full then for i = 0, m - 1 do local a = buffer.readu8(d, i * 3 + 2) buffer.writeu32(c, i * 4, D + (if a > 250 then 255 else a) * 16777216) end end
 		for y = 0, hh - 1 do for x = 0, hw - 1 do local i = (y * 2 * w + x * 2) * 3 local a = if src then 0 else (buffer.readu8(d, i + 2) + buffer.readu8(d, i + 5) + buffer.readu8(d, i + w * 3 + 2) + buffer.readu8(d, i + w * 3 + 5)) // 4 if a > 250 then a = 255 end local j = (y * hw + x) * 4 if not full then buffer.writeu32(c, j, D + a * 16777216) end buffer.writeu32(r, j, min(255, r0 + r1 * a) // 1 * 65793 + 4278190080) end end Mesh.breathe()
 		for _ = 1, min(floor((t.glint or 0) * t.W * t.H), m // 40) do local x, y = rnd:NextInteger(0, w - 1), rnd:NextInteger(0, h - 1) local q, e = rnd:NextNumber() * 6.283, math.sqrt(rnd:NextNumber()) * 0.42 buffer.writeu32(n, (y * w + x) * 4, (math.cos(q) * e * 127.5 + 127.5) // 1 + (math.sin(q) * e * 127.5 + 127.5) // 1 * 256 + (math.sqrt(1 - e * e) * 127.5 + 127.5) // 1 * 65536 + 4278190080) buffer.writeu32(r, (y // 2 * hw + x // 2) * 4, 36 * 65793 + 4278190080) end
-		S[k] = { W = if k == "rock" then t.W * 2.4 else t.W, H = if k == "rock" then t.H * 2.4 else t.H, n = Mesh.keep(k .. "_n", w, h, n), c = Mesh.keep(k .. "_c", W, H, c), r = Mesh.keep(k .. "_r", hw, hh, r) } Mesh.breathe() end
+		local flat, best = 0, 1e9 for x = 0, w - 1 do local e = 0 for y = 0, h - 1, 8 do e += abs(buffer.readu8(n, (y * w + x) * 4) - 127.5) end if e < best then best = e flat = (x + 0.5) / w end end -- kolumna bez pochylenia: na niej dno rowka jest gładkie
+		S[k] = { W = if k == "rock" then t.W * 2.4 else t.W, H = if k == "rock" then t.H * 2.4 else t.H, flat = flat, n = Mesh.keep(k .. "_n", w, h, n), c = Mesh.keep(k .. "_c", W, H, c), r = Mesh.keep(k .. "_r", hw, hh, r) } Mesh.breathe() end
 	local function flat(name: string, w: number, h: number, f: (number, number) -> (number, number, number, number)) local b = buffer.create(w * h * 4) for y = 0, h - 1 do for x = 0, w - 1 do local r, g, bl, a = f(x, y) buffer.writeu32(b, (y * w + x) * 4, r + g * 256 + bl * 65536 + a * 16777216) end end return Mesh.keep(name, w, h, b) end
 	for _, v in { 12, 30, 45, 60, 78, 92 } do S["r" .. v] = flat("rough" .. v, 8, 8, function() local q = v * 255 // 100 return q, q, q, 255 end) end S.metal = flat("metal", 8, 8, function() return 255, 255, 255, 255 end) S.clear = flat("clear", 8, 8, function() return 255, 255, 255, 0 end)
 	S.net = flat("net", 64, 64, function(x, y) local a, b = (x + y) % 16, (x - y) % 16 local on = a < 2 or b < 2 return 255, 255, 255, if on then 255 else 0 end) return S
 end
 local ROWS = 96 -- najwyżej; szerszy teren dostaje krótsze kawałki, bo siatka Robloxa ma limit 20 000 trójkątów
 function Bake.terrain(W: any, S: any, parent: Instance)
-	local T, C = W.terrain, W.course local nc, nr, off, cr, ds, d0, h, nx, ny, nz, pw, ic, ru, ao, vis = T.nc, T.nr, T.off, T.cr, T.ds, T.d0, T.h, T.nx, T.ny, T.nz, T.pw, T.ic, T.ru, T.ao, T.vis
-	-- komórka jest „ratrakowana", gdy oba jej brzegi leżą na trasie; brzegową kolumnę przesuwamy na sam brzeg
-	local O, side = table.create(nr), table.create(nr) for r = 0, nr - 1 do local d = d0 + r * ds local hw = C:half(d) local o = table.clone(off) local a, b = 0, 0 if d > -60 and d < C.len + 90 then local bl, br = 1e9, 1e9 for c = 2, nc - 1 do local e = abs(off[c] + hw) if e < bl then bl = e a = c end e = abs(off[c] - hw) if e < br then br = e b = c end end o[a] = -hw o[b] = hw end O[r + 1] = o side[r + 1] = { a, b } end
+	local T = W.terrain local nc, nr, off, cr, ds, d0, h, nx, ny, nz = T.nc, T.nr, T.off, T.cr, T.ds, T.d0, T.h, T.nx, T.ny, T.nz local look = Look.of(W) local O, side, low = look.O, look.side, look.low
 	local function at(r: number, c: number): (number, number, number, number, number, number) -- położenie i normalna po przesunięciu kolumny
 		local i = r * nc + c local o = O[r + 1][c] local x, z = cr[r + 1] + o, -(d0 + r * ds) if o == off[c] then return x, h[i], z, nx[i], ny[i], nz[i] end
 		local q = if o < off[c] then c - 1 else c + 1 local t = (o - off[c]) / (off[q] - off[c]) local j = r * nc + q local X, Y, Z = nx[i] + (nx[j] - nx[i]) * t, ny[i] + (ny[j] - ny[i]) * t, nz[i] + (nz[j] - nz[i]) * t local l = 1 / math.sqrt(X * X + Y * Y + Z * Z) return x, h[i] + (h[j] - h[i]) * t, z, X * l, Y * l, Z * l
 	end
 	local function new() return { P = {}, N = {}, C = {}, A = {}, U = {}, I = {}, map = {}, n = 0 } end
-	local noise = math.noise
-	-- rodzaje śniegu w punkcie siatki: krycie każdej nakładki. Granice są poszarpane szumem, a nie równe, jak w shaderze gry
-	local Q = {} local function kinds(r: number, c: number): { number }
-		local i = r * nc + c local q = Q[i] if q then return q end local o = O[r + 1][c] local x, z = cr[r + 1] + o, -(d0 + r * ds) local brk = noise(x * 0.16, z * 0.16, 3.1) * 0.34 + noise(x * 0.43, z * 0.43, 8.7) * 0.2
-		local p = sm(0.12, 0.62, pw[i] + (if pw[i] > 0.02 then brk * 0.5 else 0)) local e = sm(0.25, 0.75, ic[i] + (if ic[i] > 0.02 then brk else 0)) * (1 - p) local u = sm(0.2, 0.7, ru[i] + (if ru[i] > 0.02 then brk * 0.8 else 0)) * (1 - e)
-		local sd = side[r + 1] local hw = if sd[1] > 0 then O[r + 1][sd[2]] else 0 local out = abs(o) - hw -- metry poza brzegiem trasy
-		local wear = sm(-0.25, 0.3, noise(x * 0.05, z * 0.03, 1.7)) local wild = sm(0.5, 9, out) * sm(0.7, 0.82, ny[i])
-		q = { if out > 0 then 0 else (0.35 + 0.65 * wear) * (1 - p) * (1 - 0.5 * e) * (1 - 0.6 * u), if out > 0 then sm(-0.05, 0.3, noise(x * 0.016, z * 0.016, 5.5) + noise(x * 0.05, z * 0.05, 2.2) * 0.4) * wild * sm(170, 120, abs(o)) else 0, u, e, if out > 0 then 0 else max(p, sm(-2.6, -0.2, out + brk * 4)) } Q[i] = q return q
-	end
-	local LIFT = { 0, 0, 0, 0.005, 0.005, 0.008, 0.011, 0.014 } local TILE = { S.groom, S.powder, S.rock, S.tracks, S.wind, S.rough, S.ice, S.powder }
-	local BASE = { { 0.905, 0.922, 0.94 }, { 0.945, 0.955, 0.968 }, { 1, 1, 1 }, { 0.9, 0.92, 0.942 }, { 0.94, 0.951, 0.966 }, { 0.885, 0.903, 0.927 }, { 0.6, 0.715, 0.8 }, { 0.945, 0.955, 0.968 } }
+	local function kinds(r: number, c: number): { number } return look:kinds(r, c) end
+	local LIFT, TILE = Look.LIFT, {} for i, n in Look.TILES do TILE[i] = S[n] end
 	local function vert(M: any, r: number, c: number, kind: number, key: number): number
-		local k = (r * nc + c) * 8 + key local v = M.map[k] if v then return v end local x, y, z, X, Y, Z = at(r, c) local i = r * nc + c local a = #M.P local up = LIFT[kind]
+		local k = (r * nc + c) * 8 + key local v = M.map[k] if v then return v end local x, y, z, X, Y, Z = at(r, c) local i = r * nc + c local a = #M.P local up = LIFT[kind] y -= low[i]
 		M.P[a + 1] = (x + X * up) * K M.P[a + 2] = (y + Y * up) * K M.P[a + 3] = (z + Z * up) * K M.N[a + 1] = X M.N[a + 2] = Y M.N[a + 3] = Z
-		local B = BASE[kind] local cR, cG, cB = B[1], B[2], B[3] if kind == 7 then local t = clamp(0.5 + noise(x * 0.11, z * 0.07, 4.4) * 0.9, 0, 1) cR += 0.12 * t cG += 0.09 * t cB += 0.065 * t elseif kind == 1 and (O[r + 1][c] / 9.4) % 1 >= 0.5 then cR *= 0.962 cG *= 0.972 cB *= 0.985 end
-		local s = (0.66 + 0.34 * ao[i]) * (0.74 + 0.26 * vis[i]) * (1 + 0.03 * noise(x * 0.03, z * 0.03, 9.9)) M.C[a + 1] = min(1, srgb(cR * s)) M.C[a + 2] = min(1, srgb(cG * (s + (1 - s) * 0.14))) M.C[a + 3] = min(1, srgb(cB * (s + (1 - s) * 0.32)))
+		local q = look:tint(kind, r, c) M.C[a + 1] = q.X M.C[a + 2] = q.Y M.C[a + 3] = q.Z
 		local T = TILE[kind] local u = #M.U if kind == 1 then M.U[u + 1] = O[r + 1][c] / T.W elseif kind == 3 then M.U[u + 1] = (if key == 3 then z else x) / T.W else M.U[u + 1] = x / T.W end M.U[u + 2] = (if kind == 3 then -y else z) / T.H
 		v = M.n + 1 M.n = v M.map[k] = v M.A[v] = if kind > 3 then kinds(r, c)[kind - 3] else 1 return v
 	end
@@ -60,7 +49,7 @@ function Bake.terrain(W: any, S: any, parent: Instance)
 		for _, T in { M.P, M.N, M.C } do for q = -2, 0 do local x = T[a * 3 + q] T[v * 3 + q] = x + (T[b * 3 + q] - x) * t end end M.A[v] = 1 for q = -1, 0 do local x = M.U[a * 2 + q] M.U[v * 2 + q] = x + (M.U[b * 2 + q] - x) * t end return v
 	end
 	local zones = { { 1, nc } } for c = 1, nc do if off[c] >= -232 then zones = { { 1, c }, { c, nc + 1 - c }, { nc + 1 - c, nc } } break end end
-	local NAMES = { "groom", "powder", "rock", "tracks", "wind", "rough", "ice", "fresh" }
+	local NAMES = Look.NAMES
 	local function put(k: number, tag: string, M: any) if #M.I == 0 then return end local T = TILE[k] if k <= 3 then M.A = nil end Mesh.job(function() local p = Mesh.build(`{NAMES[k]}_{tag}`, M) if k > 3 then p.Transparency = 0.02 p.CastShadow = false end Mesh.surface(p, T.c, T.n, T.r, if k == 4 then "Transparency" else "Overlay") p.Parent = parent end) end
 	for z, Z in zones do local rows = min(if z == 2 then ROWS else ROWS * 2, 16500 // (2 * max(1, Z[2] - Z[1]))) local X: { any } = {}
 		for r0 = 0, nr - 2, rows do local L = { new(), new(), new() } for k = 4, 8 do if not X[k] then X[k] = new() X[k].from = r0 end end

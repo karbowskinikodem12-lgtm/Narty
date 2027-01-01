@@ -23,6 +23,7 @@ local function cell(T, x: number, z: number): (number, number, number, number)
 	local c = T.lut[floor((oc + m) * T.lk) + 1] while c < nc - 2 and off[c + 2] <= oc do c += 1 end
 	return r * nc + c + 1, (oc - off[c + 1]) / (off[c + 2] - off[c + 1]), t, o
 end
+Terrain.cell = cell
 function Terrain.height(T, x, z) local i, u, t = cell(T, x, z) local h, j = T.h, i + T.nc local y = if u + t <= 1 then h[i] + u * (h[i + 1] - h[i]) + t * (h[j] - h[i]) else h[j + 1] + (1 - u) * (h[j] - h[j + 1]) + (1 - t) * (h[i + 1] - h[j + 1]) local ru = T.ru[i] if ru + T.ru[i + 1] + T.ru[j] + T.ru[j + 1] > 0 then T:sample(x, z, T.tmp) return T.tmp.h end return y end
 local bump = { b = 0, bx = 0, bz = 0 }
 function Terrain.sample(T, x, z, out)
@@ -50,7 +51,7 @@ function World.new(meta: any, blob: buffer, mode: string?): any
 	T.nx = nx T.ny = ny T.nz = nz
 	local C = meta.course local function path(p: any): any return setmetatable({ len = C.len, d0 = C.d0, d1 = C.d1, cx = Blob.get(blob, p.cx), el = Blob.get(blob, p.el), hw = Blob.get(blob, p.hw) }, Path) end
 	local course = path(C.act) course.main = path(C.main) course.routes = list({ course }) if C.routes then local R = {} for _, p in C.routes do R[#R + 1] = path(p) end course.routes = list(R) end for i = 0, course.routes.length - 1 do course.routes[i].routes = course.routes end
-	local W = setmetatable({ terrain = T, course = course, cells = {}, meta = meta, nets = list(meta.nets or {}), ramps = list({}), rampIdx = {}, resort = C.routes ~= nil }, World) :: any
+	local W = setmetatable({ terrain = T, course = course, cells = {}, meta = meta, blob = blob, nets = list(meta.nets or {}), ramps = list({}), rampIdx = {}, resort = C.routes ~= nil }, World) :: any
 	local O = Blob.get(blob, meta.obst.v) local K, msg = Blob.get(blob, meta.obst.k), meta.obst.msg for i = 0, meta.obst.n - 1 do W:obstacle({ x = O[i * 4 + 1], z = O[i * 4 + 2], r = O[i * 4 + 3], top = O[i * 4 + 4], msg = msg[K[i * 2 + 1] + 1], tree = K[i * 2 + 2] == 1 }) end
 	W:setMode(mode or "trick") return W
 end
