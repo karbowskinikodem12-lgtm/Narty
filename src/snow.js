@@ -76,7 +76,12 @@ export function snowMaterial({ field = false, fine = null, open = null } = {}) {
         // granice rodzajów śniegu są poszarpane, a nie równe
         gPow = smoothstep(0.12, 0.62, vType.x + brk * 0.5 * step(0.02, vType.x)); gIce = smoothstep(0.25, 0.75, vType.y + brk * step(0.02, vType.y)) * (1.0 - gPow); float rough = smoothstep(0.2, 0.7, vType.z + brk * 0.8 * step(0.02, vType.z)) * (1.0 - gIce); gPack = groom * (1.0 - gPow) * (1.0 - gIce) * (1.0 - rough); gCut = 0.0; gShade = 1.0; gDeep = 0.0;
         vec3 s1 = vec3(0.5); if (dist < 100.0) s1 = texture2D(uSnowT, P * 0.43).rgb; vec3 s2 = texture2D(uSnowT, P.yx * 0.093 + 0.31).rgb;
-        gRock = smoothstep(0.75, 0.60, wn.y + (t2.b - 0.5) * 0.24 + (t3.b - 0.5) * 0.16) * (1.0 - groom);
+        #ifdef OPEN
+        float upY = wn.y / sqrt(wn.y * wn.y + (1.0 - wn.y * wn.y) * 0.5487); // nachylenie prawdziwych gór, bez przewyższenia
+        #else
+        float upY = wn.y;
+        #endif
+        gRock = smoothstep(0.75, 0.60, upY + (t2.b - 0.5) * 0.24 + (t3.b - 0.5) * 0.16) * (1.0 - groom);
         vec2 n1 = vec2(s1.r * 2.0 - 1.0, 1.0 - s1.g * 2.0), n2 = vec2(1.0 - s2.g * 2.0, s2.r * 2.0 - 1.0), nT = t2.rg * 2.0 - 1.0;
         float soft = max(gPow, 1.0 - groom) * (1.0 - 0.42 * gPow);
         // drobna faktura: puch jest miękki i falisty, ubity śnieg równy, rozjeżdżony grudkowaty, a lód gładki

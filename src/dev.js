@@ -22,9 +22,9 @@ export function autopilot(game, { trick = false, skill = 1, vmax = 27, plan = [[
 /** Slalom: gładki tor przez środki bramek, zwalnianie pługiem przed ciasnym łukiem i skręt proporcjonalny do potrzebnej krzywizny. */
 function slalom(P, c, G, d, v, i, skill) {
   const path = (s) => { const k = G.findIndex((q) => q.d > s), b = G[k], a = G[k - 1] || { d: 0, o: 0 }; if (!b) return G[G.length - 1].o * 0.5; return a.o + (b.o - a.o) * (0.5 - Math.cos(((s - a.d) / (b.d - a.d)) * Math.PI) / 2); }, X = (s) => c.x(s) + path(s);
-  const cur = (s, h = 5) => (X(s + h) - 2 * X(s) + X(s - h)) / (h * h) / (1 + ((X(s + h) - X(s - h)) / (2 * h)) ** 2) ** 1.5; let vm = 28; for (let s = d; s < d + v * 2.4; s += 4) vm = Math.min(vm, Math.sqrt((4 * skill) / Math.max(Math.abs(cur(s)), 0.004)) + Math.max(0, s - d - v * 0.3) * 0.1);
-  const D = clamp(v * 0.7, 6, 16), e = wrapPi(Math.atan2(X(d + D) - P.pos.x, D) - Math.atan2(P.vel.x, -P.vel.z)); i.lx = clamp((((2 * Math.sin(e)) / D) * 0.85 + cur(d + v * 0.45) * 0.35) * v * v * 0.115 + e * 0.3, -1, 1); i.vm = vm;
-  if (v > vm) { const k = clamp((v - vm) * 0.3, 0.2, 1); if (Math.abs(i.lx) < 0.15) i.ly = -k; else { i.ly = -Math.min(0.75, 0.35 + k * 0.4); i.lx = Math.sign(i.lx) * Math.min(1, Math.abs(i.lx) * 1.5); } } else if (v < 7) i.ly = 1; return i;
+  const cur = (s, h = 5) => (X(s + h) - 2 * X(s) + X(s - h)) / (h * h) / (1 + ((X(s + h) - X(s - h)) / (2 * h)) ** 2) ** 1.5; let vm = 23; for (let s = d; s < d + v * 2.8; s += 4) vm = Math.min(vm, Math.sqrt((4 * skill) / Math.max(Math.abs(cur(s)), 0.004)) + Math.max(0, s - d - v * 0.3) * 0.08);
+  const D = clamp(v * 1.1, 6, 28), e = wrapPi(Math.atan2(X(d + D) - P.pos.x, D) - Math.atan2(P.vel.x, -P.vel.z)); i.lx = clamp((((2 * Math.sin(e)) / D) * 0.85 + cur(d + v * 0.45) * 0.35) * v * v * 0.115 + e * 0.3, -1, 1); i.vm = vm;
+  if (v > vm) { const k = clamp((v - vm) * 0.45, 0.2, 1); if (Math.abs(i.lx) < 0.15) i.ly = -k; else i.ly = -(0.5 + k * 0.25); } else if (v < 7) i.ly = 1; return i;
 }
 /** Lot: trzyma gałkę, dopóki do celu zostaje więcej, niż ciało dokręci samo, a potem puszcza i pozwala się wyrównać do lądowania. */
 export function stunt(R, P, i, f, s, g) {

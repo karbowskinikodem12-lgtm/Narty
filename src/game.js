@@ -45,11 +45,13 @@ export class Game {
   /** Przełącza między pojedynczymi trasami a otwartym masywem; oba światy korzystają z tego samego lasu, śniegu i narciarza. */
   use(w) { if (this.world === w) return; if (this.world.group) this.world.dispose(); this.world = this.crowd.world = w; if (this.player) this.player.world = w; }
   async loadTrail(id, progress, at) {
-    this.loadingTrail = true; this.crowd.clear(); this.use(id === 'massif' ? this.massif : this.alps); await this.world.build(trailById(id), progress, at); this.trail = trailById(id); this.env.thin = this.world.open ? 0.42 : 1; this.env.valley = this.world.course.y(this.world.course.len) - 6; this.world.setMode('freeride'); this.modeSet = 'freeride';
+    this.loadingTrail = true; this.crowd.clear(); this.use(id === 'massif' ? this.massif : this.alps); await this.world.build(trailById(id), progress, at); this.trail = trailById(id); this.env.thin = this.world.open ? 0.42 : 1; this.fogLevel(); this.world.setMode('freeride'); this.modeSet = 'freeride';
     this.player ||= new Player(this.world, this.skier, this.callbacks()); this.player.spawn(0, 0); for (const t of this.tracks) t.clear(); this.loadingTrail = false; this.camYaw = 0; await this.warm();
   }
   /** Kompiluje shadery w tle, dla tego samego celu renderowania, w którym będą użyte: bez zacięć w pierwszych klatkach. */
   async warm() { this.env.update(0, this.player.pos, this.camera); this.forest.update(this.player.pos); const R = this.renderer; R.setRenderTarget(this.view.composer?.renderTarget1 || null); const p = R.compileAsync(this.scene, this.camera); R.setRenderTarget(null); await Promise.race([p, new Promise((r) => setTimeout(r, 9000))]); }
+  /** Poziom, poniżej którego zalega mgła: dno najbliższej doliny. */
+  fogLevel() { this.env.valley = this.world.course.y(this.world.course.len) - 6; }
   get free() { return FREE(this.run?.mode); }
 
   showMenu(view = 'main') {
@@ -60,7 +62,7 @@ export class Game {
 
   // ---------------------------------------------------------------- START PRZEJAZDU
   async start(cfg, progress) {
-    this.state = 'loading'; this.input.enabled = false; this.audio.playSong(null); const trail = trailById(cfg.trail); if (this.trail !== trail) await this.loadTrail(cfg.trail, progress, cfg.spot); else if (cfg.spot) await this.world.moveTo(cfg.spot, progress);
+    this.state = 'loading'; this.input.enabled = false; this.audio.playSong(null); const trail = trailById(cfg.trail); if (this.trail !== trail) await this.loadTrail(cfg.trail, progress, cfg.spot); else if (cfg.spot) { await this.world.moveTo(cfg.spot, progress); this.fogLevel(); }
     this.cfg = cfg; if (this.modeSet !== cfg.mode) { this.world.setMode(cfg.mode); this.modeSet = cfg.mode; }
     this.env.set(cfg.hour ?? trail.hour, cfg.weather ?? trail.weather); this.env.speed = FREE(cfg.mode) ? 1 / 38 : 1 / 240; this.env.dynamic = cfg.mode === 'freeride' && !!cfg.dynamic; this.env.nextChange = 50; this.redress(); this.begin();
   }
@@ -78,7 +80,7 @@ export class Game {
   restart() { if (!this.run || !['ride', 'countdown', 'paused', 'results', 'finish'].includes(this.state)) return; this.ui.hideOverlays(); if (!this.world.open) return this.begin(); this.state = 'loading'; const s = this.cfg.spot || this.world.home; this.ui.fade(() => this.world.moveTo(s).then(() => { if (this.state === 'loading') this.begin(); })); }
   /** Przenosi trwający przejazd w inne miejsce masywu: wynik i odkrycia zostają. */
   async jumpTo(s, progress) {
-    const P = this.player, r = this.run; this.state = 'loading'; P.bank(); this.leaveLift(); await this.world.moveTo(s, progress); if (this.run !== r) return; this.cfg = { ...this.cfg, spot: s }; P.place(s.x, s.z, s.yaw, 0); for (const t of this.tracks) t.clear(); this.field?.clear(); this.crowd.clear(); this.crowd.addLeisure(this.trail.npc, 60);
+    const P = this.player, r = this.run; this.state = 'loading'; P.bank(); this.leaveLift(); await this.world.moveTo(s, progress); this.fogLevel(); if (this.run !== r) return; this.cfg = { ...this.cfg, spot: s }; P.place(s.x, s.z, s.yaw, 0); for (const t of this.tracks) t.clear(); this.field?.clear(); this.crowd.clear(); this.crowd.addLeisure(this.trail.npc, 60);
     r.lifting = false; r.seenD = r.dist; this.input.clear(); this.input.enabled = true; this.orb.y = this.orb.p = 0; this.camYaw = P.yaw; this.camSnap = true; this.count = 0.3; this.state = 'countdown'; this.drop = { t: 0 };
   }
   pause() { if (this.state === 'ride' || this.state === 'countdown') { this.prev = this.state; this.state = 'paused'; this.input.enabled = false; this.ui.showPause(true); } else if (this.state === 'paused') this.resume(); }
@@ -89,13 +91,13 @@ export class Game {
   callbacks() {
     const menu = () => this.state === 'menu', st = profile.d.stats, live = () => (this.run && !this.run.over ? this.run : null);
     return {
-      jump: () => { this.spray.burst(this.player.pos, 14, 2.6, 0.35, this.player.g); if (!menu()) this.audio.jump(); },
+      jump: () => { this.spray.burst(this.player.pos, 14, 2.6, 0.35, this.player.g); if (!menu()) { this.audio.jump(); this.ui.grabTip(); } },
       land: (v) => { this.spray.burst(this.player.pos, Math.min(90, 14 + v * 7), 2 + v * 0.36, 0.5, this.player.g); if (menu()) return; this.audio.land(v); if (profile.d.settings.shake) this.shake = Math.max(this.shake, sat(v / 14) * 0.5); },
       air: (t, dist, h) => { const r = live(); if (!r) return; r.airSum += t; r.bestJump = Math.max(r.bestJump, dist); r.bestHeight = Math.max(r.bestHeight, h); st.maxAir = Math.max(st.maxAir, t); this.ui.trickLive(null); if (dist > 40 && dist > st.bestJump) this.ui.toast('Rekord skoku', `${Math.round(dist)} m`); if (dist > st.bestJump) { st.bestJump = Math.round(dist * 10) / 10; st.bestHeight = Math.max(st.bestHeight, Math.round(h * 10) / 10); } },
       trickLive: (T) => { if (!menu()) this.ui.trickLive(T); },
       grind: (t) => { if (!menu()) this.ui.trickLive({ title: `${this.player.slideR?.label || 'Box'} Slide`, pts: 130 + t * 320 }); },
       trick: (t) => {
-        const r = live(); if (!r) return; if (t.real) { r.tricks++; st.maxSpin = Math.max(st.maxSpin, t.deg || 0); r.flips += t.flips || 0; if (t.slide) r.slides++; }
+        const r = live(); if (!r) return; if (t.real) { r.tricks++; st.maxSpin = Math.max(st.maxSpin, t.deg || 0); r.flips += t.flips || 0; if (t.slide) r.slides++; if (t.grabs?.length) st.grabs++; }
         if (t.real && t.pts > r.bestTrick) { r.bestTrick = t.pts; r.bestName = t.title; } if (t.real && t.pts > st.bestTrick) { st.bestTrick = t.pts; st.bestTrickName = t.title; } if (t.real) profile.top('trick', t.pts, t.title);
         st.maxCombo = Math.max(st.maxCombo, t.mult); this.audio.trick(Math.min(8, t.chain.n)); this.ui.trickDone(t); if (t.pts >= 1000) { this.ui.big(t.title, t.pts); this.punch = 1; } if (t.real) this.missions((m) => m.trick?.(t));
       },
@@ -183,7 +185,7 @@ export class Game {
     r.laps++; profile.d.stats.runs++; r.zone = 0; for (const t of this.tracks) t.clear(); this.world.crystals.reset(); this.camSnap = true; r.lifting = false; this.input.clear(); this.ui.toast('Szczyt', `Zjazd nr ${r.laps + 1}`);
   }
   /** Otwarty świat: górna stacja, kurs w dół stoku albo wzdłuż najbliższej trasy. */
-  topOpen(r, P) { const W = this.world, l = W.lift.l || {}, s = startSpots().find((q) => q.kind === 'lift' && q.id === l.id); r.laps++; profile.d.stats.runs++; if (!s) { r.lifting = false; return; } W.moveTo(s).then(() => { if (this.run !== r) return; P.place(s.x, s.z, s.yaw, 3); for (const t of this.tracks) t.clear(); this.camSnap = true; this.input.clear(); r.lifting = false; this.ui.toast('Szczyt', `${s.name.replace('Wyciąg ', '')}, ${s.alt} m`); }); }
+  topOpen(r, P) { const W = this.world, l = W.lift.l || {}, s = startSpots().find((q) => q.kind === 'lift' && q.id === l.id); r.laps++; profile.d.stats.runs++; if (!s) { r.lifting = false; return; } W.moveTo(s, undefined, true).then(() => { if (this.run !== r) return; P.place(s.x, s.z, s.yaw, 3); for (const t of this.tracks) t.clear(); this.camSnap = true; this.input.clear(); r.lifting = false; this.ui.toast('Szczyt', `${s.name.replace('Wyciąg ', '')}, ${s.alt} m`); }); }
   /** Zasady otwartego świata: granica masywu i punkt kontrolny na wypadek awarii symulacji. */
   roam(dt) {
     const r = this.run, P = this.player, W = this.world; if (!W.relief.inside(P.pos.x, P.pos.z) && !r.lifting) { r.lifting = true; P.bank(); this.ui.pop('Koniec masywu', 'Powrót na ostatni punkt', 'bad'); this.ui.fade(() => { if (this.run !== r) return; P.spawn(0, 0); this.camSnap = true; r.lifting = false; }); return; }

@@ -1,14 +1,15 @@
-// Masyw: jeden otwarty świat 17 × 21 km. Składa teren z kafli, las, skały, snowparki, wyciągi i zabudowę, a wszystko poza rzeźbą powstaje dopiero w pobliżu narciarza.
+// Masyw: jeden otwarty świat 99 × 51 km. Składa teren z kafli, las, skały, snowparki, wyciągi i zabudowę, a wszystko poza rzeźbą powstaje dopiero w pobliżu narciarza.
 import * as THREE from 'three';
 import { World } from './world.js';
-import { Relief, toX, toZ } from './relief.js';
+import { Relief, toX, toZ, toU, toV } from './relief.js';
+import { SPOT_AT } from './massif-spots.js';
 import { Tiles, Patch } from './tiles.js';
 import { snowMaterial } from './snow.js';
-import { rockGeometries, rockMaterial, treeU } from './flora.js';
+import { rockGeometries, rockGeometriesFar, rockMaterial, treeU } from './flora.js';
 import { shared } from './terrain.js';
 import { assets } from './assets.js';
 import * as P from './props.js';
-import { AREA, PARKS, COLORS, VILLAGES, SUMMIT_STARTS } from './massif-data.js';
+import { AREA, altitude, PARKS, COLORS, VILLAGES, SUMMIT_STARTS } from './massif-data.js';
 import { rng, T as M4, clamp, sat, lerp, smooth, disposeTree, freeze } from './util.js';
 
 const CH = 64, SB = 256, CELLT = 7.1, tick = () => new Promise((r) => setTimeout(r)), _o = { full: true }, _v = new THREE.Vector3(), _p = {}, NONE = [];
@@ -18,40 +19,48 @@ export const relief = () => (RELIEF ||= new Relief(assets.alps));
 
 /** Zjazd z punktu wzdłuż spadku: zwraca kurs startowy i ocenę (im niżej, tym lepiej). Narty muszą od razu stać w linii spadku, a stok nie może zaraz wypłaszczyć się ani przechodzić w urwisko. */
 function runout(R, x, z) {
-  const G = (X, Z, d) => { const a = (R.height(X + d, Z) - R.height(X - d, Z)) / (2 * d), b = (R.height(X, Z + d) - R.height(X, Z - d)) / (2 * d); return [a, b, Math.hypot(a, b)]; }, n = G(x, z, 1.6), w = G(x, z, 6), W = (v) => Math.max(0, 0.2 - v) * 7 + Math.max(0, v - 0.55) * 3; if (w[2] < 0.06) return [0, 9];
+  const G = (X, Z, d) => { const a = (R.height(X + d, Z) - R.height(X - d, Z)) / (2 * d), b = (R.height(X, Z + d) - R.height(X, Z - d)) / (2 * d); return [a, b, Math.hypot(a, b)]; }, n = G(x, z, 1.6), w = G(x, z, 6), W = (v) => Math.max(0, 0.2 - v) * 7 + Math.max(0, v - 0.66) * 3; if (w[2] < 0.06) return [0, 9];
   const yaw = Math.atan2(w[0], w[1]), off = 1 - (n[0] * w[0] + n[1] * w[1]) / (n[2] * w[2] + 1e-6); let q = W(w[2]) * 1.5 + off * 6, dx = -w[0] / w[2], dz = -w[1] / w[2], y = R.height(x, z), X = x, Z = z; for (let i = 0; i < 7; i++) { X += dx * 9; Z += dz * 9; const g = G(X, Z, 4), h = R.height(X, Z), k = (y - h) / 9; q += W(k) * (i < 3 ? 1 : 0.5); y = h; dx = dx * 0.5 - (g[0] / (g[2] + 1e-6)) * 0.5; dz = dz * 0.5 - (g[1] / (g[2] + 1e-6)) * 0.5; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; } return [yaw, q];
 }
 /** Wolne miejsce w pobliżu punktu, z którego da się od razu zjechać: bez drzew, skał, budynków i skoczni. Zwraca [x, z, kurs]. */
 export function safeSpot(R, x, z, rough = 1) {
   let best = null, m = 1e9; for (let k = 0; k < 130; k++) {
-    const r = Math.sqrt(k) * 6, a = k * 2.4, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!R.inside(X, Z, 20)) continue; const o = R.at(X, Z, _o); let s = Math.max(0, o.g - 0.62 * rough) * 5 + o.f * 2 + r * 0.006; if (R.q.ch && Math.abs(R.q.ce) < 2) s += 1; if (s >= m) continue; if (R.huts.some((q) => Math.hypot(q.x - X, q.z - Z) < q.r + 8)) continue; if (R.lifts.some((l) => Math.hypot(l.x0 - X, l.z0 - Z) < 11 || Math.hypot(l.x1 - X, l.z1 - Z) < 11)) continue; if (rocky(X, Z)) s += 2;
+    const r = Math.sqrt(k) * 6, a = k * 2.4, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (!R.inside(X, Z, 20)) continue; const o = R.at(X, Z, _o); let s = Math.max(0, o.g - 0.74 * rough) * 5 + o.f * 2 + r * 0.006; if (R.q.ch && Math.abs(R.q.ce) < 2) s += 1; if (s >= m) continue; if (R.huts.some((q) => Math.hypot(q.x - X, q.z - Z) < q.r + 8)) continue; if (R.lifts.some((l) => Math.hypot(l.x0 - X, l.z0 - Z) < 11 || Math.hypot(l.x1 - X, l.z1 - Z) < 11)) continue; if (rocky(X, Z)) s += 2; if (o.alt < 2350 && o.f > 0.02) s += 0.6;
     if (s >= m) continue; const [yaw, q] = runout(R, X, Z); s += q; if (s < m) { m = s; best = [X, Z, yaw]; } if (s < 0.06) break; } return best || [x, z, R.down(x, z)];
 }
 /** Czy w polu 64 × 64 m wylosowano w tym miejscu skałę (te same liczby, których użyje las i skały). */
 const ROCKS = new Map();
 function rocky(x, z) { const R = relief(), ci = Math.floor(x / CH), cj = Math.floor(-z / CH); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = (ci + i) * 8192 + cj + j; let L = ROCKS.get(k); if (!L) { if (ROCKS.size > 400) ROCKS.clear(); ROCKS.set(k, (L = rockSpots(R, ci + i, cj + j))); } for (const o of L) if (Math.hypot(o.x - x, o.z - z) < o.s + 3.5) return true; } return false; }
 function rockSpots(R, ci, cj) {
-  const r = rng((ci * 374761393) ^ (cj * 668265263) ^ 1409), x0 = ci * CH, d0 = cj * CH; R.base(x0 + CH / 2, -d0 - CH / 2); const g0 = Math.hypot(R.bx, R.bz), q = R.zoneAt(x0 + CH / 2, -d0 - CH / 2), rk = q?.feat.rock || 0, n = Math.floor(0.35 + 5 * smooth(0.45, 0.85, g0) + rk * 3.5 + r() * 1.4), L = [];
+  const r = rng(((ci + R.ox / CH) * 374761393) ^ ((cj - R.oz / CH) * 668265263) ^ 1409), x0 = ci * CH, d0 = cj * CH; R.base(x0 + CH / 2, -d0 - CH / 2); const g0 = Math.hypot(R.bx, R.bz) / AREA.vs, q = R.zoneAt(x0 + CH / 2, -d0 - CH / 2), rk = q?.feat.rock || 0, n = Math.floor(0.35 + 5 * smooth(0.45, 0.85, g0) + rk * 3.5 + r() * 1.4), L = [];
   for (let i = 0; i < n; i++) { const x = x0 + r() * CH, z = -d0 - r() * CH, s = r.range(0.7, 2.1) * (r() < 0.3 ? r.range(1, 2.6) : 1), e = { x, z, s, sy: s * r.range(0.8, 1.3), ry: r() * 6.28, t1: r.range(-0.2, 0.2) }, flat = r() < 0.6, o = R.at(x, z, _o), ch = R.q.ch && R.q.ce < 1.5 + s; if (o.t < 6 + s || ch || (o.g < 0.3 && flat) || R.q.lift < 200) continue; e.h = o.h; L.push(e); } return L;
 }
 /** Czy punkt leży przy miejscu startu albo na pierwszych 60 m zjazdu z niego (tam nie stawiamy skał). */
 function onLine(a, x, z, r) { const X = x - a.x, Z = z - a.z; if (X * X + Z * Z > 5000) return false; const u = -X * Math.sin(a.yaw) - Z * Math.cos(a.yaw), v = Math.abs(X * Math.cos(a.yaw) - Z * Math.sin(a.yaw)); return X * X + Z * Z < (9 + r) ** 2 || (u > 0 && u < 60 && v < 4 + r + u * 0.06); }
 /** Pierwsze miejsce na trasie, z którego narty same ruszają: już wyrównane i z równym spadkiem przed sobą. */
-export function wayStart(w) { const R = relief(); if (w.start) return w.start; for (const [lim, k] of [[0.07, 1], [0.12, 1], [0.12, 0.55], [0.4, 0.7]]) for (let s = 3; s < Math.min(k < 1 ? 2100 : 420, w.len * 0.5); s += 3) { const p = w.at(s), c = Math.cos(p.yaw), n = Math.sin(p.yaw), h = (d, o) => R.height(p.x - n * d + c * o, p.z - c * d - n * o), y = h(0, 0); if (Math.abs(h(0, 4) - h(0, -4)) / 8 < lim && Math.abs(h(0, 1.2) - h(0, -1.2)) / 2.4 < lim && y - h(2, 0) > 0.26 * k && h(-1.5, 0) > y && y - h(8, 0) > 1.2 * k && y - h(20, 0) > 3.2 * k && w.y(s + 6) - w.y(s + 60) > 7 * k) return (w.start = s); } return (w.start = 10); }
-/** Wszystkie punkty startu na mapie. */
+export function wayStart(w) { const R = relief(); if (w.start) return w.start; for (const [lim, k, far] of [[0.07, 1, 420], [0.12, 1, 420], [0.26, 0.75, 420], [0.26, 0.5, 900], [0.14, 0.4, 2100], [0.4, 0.4, 2100]]) for (let s = 3; s < Math.min(far, w.len * 0.5); s += 3) { const p = w.at(s), c = Math.cos(p.yaw), n = Math.sin(p.yaw), h = (d, o) => R.height(p.x - n * d + c * o, p.z - c * d - n * o), y = h(0, 0); if (Math.abs(h(0, 4) - h(0, -4)) / 8 < lim && Math.abs(h(0, 1.2) - h(0, -1.2)) / 2.4 < lim && y - h(2, 0) > 0.42 * k && h(-1.5, 0) > y && y - h(8, 0) > 1.9 * k && y - h(20, 0) > 5 * k && w.y(s + 6) - w.y(s + 60) > 13 * k) return (w.start = s); } return (w.start = 10); }
+/** Opis miejsca startu. Położenie na mapie (u, v) jest stałe; x i z liczą się od bieżącego punktu zero. */
+export function spotAt(R, kind, id, name, x, z, yaw, text, extra = {}) { const o = R.at(x, z, _o); return { kind, id, name, x, z, u: toU(x), v: toV(z), yaw, text, alt: Math.round(altitude(o.h)), region: R.region(x, z).id, ...extra }; }
+/** Przelicza miejsce na współrzędne bieżącego świata. */
+const settle = (s) => { if (s.u !== undefined) { s.x = toX(s.u); s.z = toZ(s.v); } return s; };
+/** Kurs na starcie trasy: prosto w dół zbocza, ale najwyżej 30° od osi. Ustawiony w poprzek narciarz po kilku metrach by się zatrzymał. */
+function aim(R, x, z, yaw) { const d = 4, a = Math.atan2(R.height(x + d, z) - R.height(x - d, z), R.height(x, z + d) - R.height(x, z - d)) - yaw, k = Math.atan2(Math.sin(a), Math.cos(a)); return yaw + Math.max(-0.52, Math.min(0.52, k)); }
+/** Wszystkie punkty startu na mapie. Gotowe położenia są w massif-spots.js, bo szukanie zjazdu z 200 miejsc trwałoby na telefonie kilka sekund; `search` liczy je od nowa. */
 let SPOTS = null;
-export function startSpots(R = relief()) {
-  if (SPOTS) return SPOTS; const L = [], add = (kind, id, name, x, z, yaw, text, extra = {}) => { const o = R.at(x, z, _o); L.push({ kind, id, name, x, z, yaw, text, alt: Math.round(o.h + AREA.sea), region: R.region(x, z).id, ...extra }); };
-  for (const l of R.lifts) { const q = R.near(l.x0, l.z0), W = q.way?.kind === 'piste' && q.t < 60 && q.s < 160 ? q.way : null; let x, z, yaw; if (W) { const p = W.at(Math.max(wayStart(W), q.s), -W.wid * 0.45); [x, z, yaw] = [p.x, p.z, p.yaw]; } else [x, z, yaw] = safeSpot(R, l.x0 - Math.sin(l.yaw) * 20, l.z0 - Math.cos(l.yaw) * 20); add('lift', l.id, `Wyciąg ${l.name}`, x, z, yaw, 'Górna stacja wyciągu'); }
+export function startSpots(R = relief(), search = false) {
+  if (SPOTS && !search) return SPOTS; const L = [], known = (kind, id, f) => { const a = !search && SPOT_AT[`${kind}:${id}`]; return a ? [toX(a[0]), toZ(a[1]), a[2]] : f(); }, add = (kind, id, name, [x, z, yaw], text, extra) => L.push(spotAt(R, kind, id, name, x, z, yaw, text, extra));
+  for (const l of R.lifts) add('lift', l.id, `Wyciąg ${l.name}`, known('lift', l.id, () => { const q = R.near(l.x0, l.z0), W = q.way?.kind === 'piste' && q.t < 60 && q.s < 160 ? q.way : null; if (!W) return safeSpot(R, l.x0 - Math.sin(l.yaw) * 20, l.z0 - Math.cos(l.yaw) * 20); const p = W.at(Math.max(wayStart(W), q.s), -W.wid * 0.45); return [p.x, p.z, aim(R, p.x, p.z, p.yaw)]; }), 'Górna stacja wyciągu');
   for (const w of R.ways) {
-    if (w.kind === 'chute') { const p = w.at(wayStart(w), 0); add('chute', w.id, w.name, p.x, p.z, p.yaw, 'Ukryty żleb między skałami', { len: Math.round(w.len), drop: Math.round(w.y(0) - w.y(w.len)) }); }
-    else { const p = w.at(w.kind === 'park' ? 3 : wayStart(w), 0); add(w.kind, w.id, w.name, p.x, p.z, p.yaw, w.kind === 'park' ? w.def.text : `${COLORS[w.def.color][0]} trasa`, { len: Math.round(w.len), drop: Math.round(w.y(0) - w.y(w.len)), color: w.def.color, diff: w.def.diff }); }
+    const P = known(w.kind, w.id, () => { const p = w.at(w.kind === 'park' ? 3 : wayStart(w), 0); return [p.x, p.z, w.kind === 'piste' ? aim(R, p.x, p.z, p.yaw) : p.yaw]; }), E = { len: Math.round(w.len), drop: Math.round((w.y(0) - w.y(w.len)) / AREA.vs) };
+    if (w.kind === 'chute') add('chute', w.id, w.name, P, 'Ukryty żleb między skałami', E); else add(w.kind, w.id, w.name, P, w.kind === 'park' ? w.def.text : `${COLORS[w.def.color][0]} trasa`, { ...E, color: w.def.color, diff: w.def.diff });
   }
-  for (const q of R.zones) { let a = q.P[0], b = q.P[1]; if (q.feat.tree) for (let i = 0; i < 30 && R.base(a, b) + AREA.sea > 2230; i++) { const t = (i / 30) * (q.P.length / 2 - 1), k = Math.floor(t) * 2; a = lerp(q.P[k], q.P[k + 2], t % 1); b = lerp(q.P[k + 1], q.P[k + 3], t % 1); } const [x, z, yaw] = safeSpot(R, a, b); add('zone', q.id, q.name, x, z, yaw, q.text, { diff: q.diff, type: q.kind }); }
-  for (const p of R.peaks) { const e = R.down(p.x, p.z), [x, z, yaw] = safeSpot(R, p.x - Math.sin(e) * 14, p.z - Math.cos(e) * 14, 1.25); add('peak', p.name, p.name, x, z, yaw, 'Szczyt', { start: SUMMIT_STARTS.includes(p.name), top: p.alt }); }
-  for (const V of VILLAGES) { const X = toX(V.at[0]), Z = toZ(V.at[1]), [x, z, yaw] = safeSpot(R, X, Z); add('village', V.name, V.name, x, z, yaw, 'Wioska w dolinie'); }
-  return (SPOTS = L);
+  for (const q of R.zones) add('zone', q.id, q.name, known('zone', q.id, () => { let a = q.P[0], b = q.P[1]; if (q.feat.tree) for (let i = 0; i < 30 && altitude(R.base(a, b)) > 2230; i++) { const t = (i / 30) * (q.P.length / 2 - 1), k = Math.floor(t) * 2; a = lerp(q.P[k], q.P[k + 2], t % 1); b = lerp(q.P[k + 1], q.P[k + 3], t % 1); } return safeSpot(R, a, b); }), q.text, { diff: q.diff, type: q.kind });
+  for (const p of R.peaks) add('peak', p.name, p.name, known('peak', p.name, () => { const e = R.down(p.x, p.z); return safeSpot(R, p.x - Math.sin(e) * 14, p.z - Math.cos(e) * 14, 1.25); }), 'Szczyt', { start: SUMMIT_STARTS.includes(p.name), top: p.alt });
+  for (const V of VILLAGES) add('village', V.name, V.name, known('village', V.name, () => safeSpot(R, toX(V.at[0]), toZ(V.at[1]))), 'Wioska w dolinie');
+  return search ? L : (SPOTS = L);
 }
+/** Przenosi punkt zero świata w okolicę miejsca startu. */
+export function rebase(R, s) { if (s.u !== undefined && R.rebase(s.u, s.v)) { ROCKS.clear(); if (SPOTS) SPOTS.forEach(settle); } return settle(s); }
 
 /** Wyciąg krzesełkowy ustawiony pod dowolnym kątem: wewnątrz pracuje ten sam wyciąg co na innych trasach. */
 class SlantLift {
@@ -68,16 +77,17 @@ class SlantLift {
 const IDLE = { boost: 0, hide: -1, held: false, far: true, boardAt: { x: 1e9, z: 1e9 }, exitAt: { x: 0, z: 0 }, up: 1, total: 1, update() {}, board: () => 0, lx: 1e9 };
 
 export class Massif extends World {
-  constructor(scene, forest, quality) { super(scene, forest, quality); this.open = true; this.near0 = quality === 'low' ? 250 : quality === 'medium' ? 390 : quality === 'high' ? 640 : 800; }
+  constructor(scene, forest, quality) { super(scene, forest, quality); this.open = true; this.rockR = { low: 45, medium: 70, high: 100 }[quality] || 135; this.near0 = quality === 'low' ? 250 : quality === 'medium' ? 390 : quality === 'high' ? 640 : 800; }
   async build(def, onProgress = () => {}, at = null) {
     this.dispose(); this.def = def; this.cells.clear(); this.nets = null; this.gates = null; this.mist = null; this.models = []; this.chimneys = []; this.lampPos = []; this.huts = []; const q = this.quality; onProgress(0.04, 'Wypiętrzanie masywu'); await tick();
-    const R = (this.relief = relief()); onProgress(0.12, 'Wypiętrzanie masywu'); await tick(); this.group = new THREE.Group(); this.scene.add(this.group); const T = (this.terrain = this.tiles = new Tiles(R, q, !!this.field)); this.scene.add(T.group); this.snow = snowMaterial({ field: !!this.field });
-    this.course = { def, len: 1e9, d0: -1e9, d1: 1e9, routes: [1], x: () => 0, y: () => -780, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, closest() { return this; } }; this.lift = IDLE; this.lifts = []; this.sb = new Map(); this.ch = new Map(); this.sites = []; this.hash = new Map(); this.siteT = 0; this.ramps = []; this.rampSets = {}; treeU.uTreeD.value = this.near0; this.scene.add(this.forest.group); this.plan(); this.home = at || startSpots(R)[0];
-    await this.moveTo(this.home, (k) => onProgress(0.15 + k * 0.8, k < 0.5 ? 'Rzeźbienie zboczy' : 'Sadzenie lasu'));
+    const R = (this.relief = relief()); at ||= startSpots(R)[0]; rebase(R, at); onProgress(0.12, 'Wypiętrzanie masywu'); await tick(); this.group = new THREE.Group(); this.scene.add(this.group); const T = (this.terrain = this.tiles = new Tiles(R, q, !!this.field)); this.scene.add(T.group); this.snow = snowMaterial({ field: !!this.field });
+    let low = 1e9; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) low = Math.min(low, R.base(at.x + i * 900, at.z + j * 900)); this.course = { def, len: 1e9, d0: -1e9, d1: 1e9, routes: [1], x: () => 0, y: () => low + 60, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, closest() { return this; } }; this.lift = IDLE; this.lifts = []; this.sb = new Map(); this.ch = new Map(); this.sites = []; this.hash = new Map(); this.siteT = 0; this.ramps = []; this.rampSets = {}; treeU.uTreeD.value = this.near0; this.scene.add(this.forest.group); this.plan();
+    await this.moveTo(at, (k) => onProgress(0.15 + k * 0.8, k < 0.5 ? 'Rzeźbienie zboczy' : 'Sadzenie lasu'));
   }
-  /** Przygotowuje okolicę punktu, zanim pojawi się tam narciarz. */
-  async moveTo(s, onProgress = () => {}) {
-    const R = this.relief, eye = _v.set(s.x, R.height(s.x, s.z) + 4, s.z).clone(); this.home = { x: s.x, z: s.z, yaw: s.yaw }; for (const [a, b] of CORNERS) this.tiles.ensure(s.x + a * 45, s.z + b * 45);
+  /** Przygotowuje okolicę punktu, zanim pojawi się tam narciarz. Dalekie miejsce dostaje nowy świat z punktem zero w pobliżu (`keep`: bez tego, na przykład na szczycie wyciągu). */
+  async moveTo(s, onProgress = () => {}, keep = false) {
+    const R = this.relief; settle(s); if (!keep && Math.hypot(s.x, s.z) > 9000) return this.build(this.def, onProgress, s);
+    const eye = _v.set(s.x, R.height(s.x, s.z) + 4, s.z).clone(); this.home = { x: s.x, z: s.z, u: s.u, v: s.v, yaw: s.yaw }; for (const [a, b] of CORNERS) this.tiles.ensure(s.x + a * 45, s.z + b * 45);
     await this.tiles.prime(eye, tick, (k) => onProgress(k * 0.6)); for (let i = 0; i < 400 && this.woods(eye, 24); i++) { onProgress(0.6 + 0.3 * sat(i / 30)); await tick(); } this.siteT = 0; for (let i = 0; i < 60 && this.stream(eye); i++) { onProgress(0.9 + 0.1 * sat(i / 20)); await tick(); }
     if (this.field && !this.patch) { this.patch = new Patch(this.tiles); this.patch.move(s.x, s.z); this.field.attach(this.patch, { far: this.tiles.range[2] }); } this.follow(s.x, s.z); onProgress(1);
   }
@@ -135,7 +145,7 @@ export class Massif extends World {
 
   /** Drzewa i skały w polu 64 × 64 m: zawsze takie same dla danego miejsca. */
   grow(ci, cj) {
-    const k = ci * 8192 + cj, c = this.ch.get(k); if (c) return c; const R = this.relief, r = rng((ci * 374761393) ^ (cj * 668265263) ^ 977), x0 = ci * CH, d0 = cj * CH, trees = [], rocks = [], obst = [], mid = R.base(x0 + CH / 2, -d0 - CH / 2) + AREA.sea, busy = (x, z, m) => this.rampsNear(x, z).some((q) => Math.hypot(q.x - x, q.z - z) < q.L + m);
+    const k = ci * 8192 + cj, c = this.ch.get(k); if (c) return c; const R = this.relief, r = rng(((ci + R.ox / CH) * 374761393) ^ ((cj - R.oz / CH) * 668265263) ^ 977), x0 = ci * CH, d0 = cj * CH, trees = [], rocks = [], obst = [], mid = altitude(R.base(x0 + CH / 2, -d0 - CH / 2)), busy = (x, z, m) => this.rampsNear(x, z).some((q) => Math.hypot(q.x - x, q.z - z) < q.L + m);
     if (mid < 2520) for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const x = x0 + (i + r.range(0.12, 0.88)) * CELLT, z = -d0 - (j + r.range(0.12, 0.88)) * CELLT, u = r(), a = r(), b = r(), e = r(), o = R.at(x, z, _o); if (o.f <= 0.04 || u > o.f * 0.96) continue; const edge = smooth(0.1, 0.7, o.f), h = (5 + 6 * a) * (b < 0.16 ? 0.5 : 1) * lerp(0.62, 1.12, edge) * (1 - 0.35 * smooth(1950, 2300, o.alt)); trees.push({ x, y: o.h, z, h, fat: 0.85 + e * 0.27, kind: b < 0.5 ? 0 : b < 0.8 ? 1 : 2, rot: u * 50, tint: 0.78 + 0.3 * e }); obst.push({ x, z, r: 0.22 + h * 0.018, top: o.h + h * 0.9, tree: true, msg: 'Drzewo!' }); }
     for (const e of rockSpots(R, ci, cj)) { if (busy(e.x, e.z, 30) || startSpots(R).some((a) => onLine(a, e.x, e.z, e.s))) continue; rocks.push(M4(e.x, e.h - e.sy * 0.16, e.z, e.t1, e.ry, -e.t1, e.s * 1.1, e.sy, e.s)); obst.push({ x: e.x, z: e.z, r: e.s * 0.95, top: e.h + e.sy * 0.92, msg: 'Skała!' }); }
     const out = { k, trees, rocks, obst, reg: false }; this.ch.set(k, out); return out;
@@ -145,13 +155,20 @@ export class Massif extends World {
   woods(p, ms) {
     const R = this.near0 + 30, end = performance.now() + ms, a0 = Math.floor((p.x - R) / SB), a1 = Math.floor((p.x + R) / SB), b0 = Math.floor((-p.z - R) / SB), b1 = Math.floor((-p.z + R) / SB), far = (i, j, r) => Math.hypot(Math.max(i * SB - p.x, 0, p.x - (i + 1) * SB), Math.max(j * SB + p.z, 0, -p.z - (j + 1) * SB)) > r; let L = [];
     for (let i = a0; i <= a1; i++) for (let j = b0; j <= b1; j++) { const k = i * 8192 + j, s = this.sb.get(k); if (s?.done || far(i, j, R)) continue; L.push([Math.hypot((i + 0.5) * SB - p.x, (j + 0.5) * SB + p.z), i, j, k]); }
-    for (const [k, s] of this.sb) if (far(s.i, s.j, R + 150)) { if (s.block) this.forest.dropBlock(s.block); if (s.mesh) { s.mesh.removeFromParent(); s.mesh.dispose(); } const O = []; for (const c of s.c) { if (c.reg) O.push(...c.obst); this.ch.delete(c.k); } if (O.length) this.unpin(O); this.sb.delete(k); }
+    for (const [k, s] of this.sb) if (far(s.i, s.j, R + 150)) { if (s.block) this.forest.dropBlock(s.block); if (s.mesh) for (const q of s.mesh) { q.removeFromParent(); q.dispose(); } const O = []; for (const c of s.c) { if (c.reg) O.push(...c.obst); this.ch.delete(c.k); } if (O.length) this.unpin(O); this.sb.delete(k); }
     if (!L.length) return false; L.sort((a, b) => a[0] - b[0]);
     for (const [, i, j, k] of L) {
       let s = this.sb.get(k); if (!s) this.sb.set(k, (s = { i, j, c: [], done: false })); while (s.c.length < 16) { const n = s.c.length; s.c.push(this.grow(i * 4 + (n & 3), j * 4 + (n >> 2))); if (performance.now() > end) return true; } for (const c of s.c) this.root(c);
-      if (s.c.some((c) => c.trees.length)) s.block = this.forest.addBlock(s.c.map((c) => c.trees)); const rocks = s.c.flatMap((c) => c.rocks); if (rocks.length) { const q = new THREE.InstancedMesh(rockGeometries()[(i * 7 + j * 3 + 300) % 3], rockMaterial(), rocks.length); rocks.forEach((m, n) => q.setMatrixAt(n, m)); q.castShadow = q.receiveShadow = true; q.userData.shared = true; q.computeBoundingSphere(); q.matrixAutoUpdate = false; s.mesh = q; this.group.add(q); } s.done = true; if (performance.now() > end) return true;
+      if (s.c.some((c) => c.trees.length)) s.block = this.forest.addBlock(s.c.map((c) => c.trees)); const rocks = s.c.flatMap((c) => c.rocks); if (rocks.length) { const v = (i * 7 + j * 3 + 300) % 3; s.rocks = rocks; s.mesh = [rockGeometriesFar()[v], rockGeometries()[v]].map((g) => { const q = new THREE.InstancedMesh(g, rockMaterial(), rocks.length); rocks.forEach((m, n) => q.setMatrixAt(n, m)); q.castShadow = q.receiveShadow = true; q.userData.shared = true; q.computeBoundingSphere(); q.matrixAutoUpdate = false; this.group.add(q); return q; }); this.sift(s, p); } s.done = true; if (performance.now() > end) return true;
     }
     return false;
+  }
+
+  /** Bliskie skały mają pełny model, a dalekie lżejszy. */
+  sift(s, p) {
+    const [lo, hi] = s.mesh, R = this.rockR, out = Math.hypot(Math.max(s.i * SB - p.x, 0, p.x - (s.i + 1) * SB), Math.max(s.j * SB + p.z, 0, -p.z - (s.j + 1) * SB)) > R + 8; if (out && s.nearN === 0) return;
+    let a = 0, b = 0; for (const m of s.rocks) { const e = m.elements; if (!out && Math.hypot(e[12] - p.x, e[14] - p.z) < R + e[5] * 4) hi.setMatrixAt(b++, m); else lo.setMatrixAt(a++, m); }
+    s.nearN = b; lo.count = a; hi.count = b; lo.visible = a > 0; hi.visible = b > 0; lo.instanceMatrix.needsUpdate = hi.instanceMatrix.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------- ZAPYTANIA FIZYKI
@@ -162,11 +179,11 @@ export class Massif extends World {
   free(x, z) { let b = [x, z], m = 1e9; for (let k = 0; k < 120; k++) { const r = Math.sqrt(k) * 1.7, a = k * 2.4, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, g = this.tiles.sample(X, Z, _p), hit = this.near(X, Z).some((o) => Math.hypot(o.x - X, o.z - Z) < o.r + 1.4) || this.rampAt(X, Z) > 0, s = (hit ? 5 : 0) + Math.max(0, 0.8 - g.ny) * 6 + r * 0.03; if (s < m) { m = s; b = [X, Z]; } if (!hit && g.ny > 0.8) break; } return b; }
 
   update(dt, focus, spray, eye = focus) {
-    this.t += dt; const T = this.tiles; for (const [a, b] of CORNERS) T.ensure(focus.x + a * 40, focus.z + b * 40); T.update(eye, this.quality === 'low' ? 2.5 : 3.5); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.root(this.grow(Math.floor(focus.x / CH) + i, Math.floor(-focus.z / CH) + j)); this.woods(focus, 1.6); if ((this.siteT -= dt) <= 0) this.siteT = this.stream(focus) ? 0.05 : 0.5;
+    this.t += dt; const T = this.tiles; for (const [a, b] of CORNERS) T.ensure(focus.x + a * 40, focus.z + b * 40); T.update(eye, this.quality === 'low' ? 2.5 : 3.5); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.root(this.grow(Math.floor(focus.x / CH) + i, Math.floor(-focus.z / CH) + j)); this.woods(focus, 1.6); if (Math.hypot(focus.x - (this.siftX ?? 1e9), focus.z - this.siftZ) > 9) { this.siftX = focus.x; this.siftZ = focus.z; for (const s of this.sb.values()) if (s.mesh) this.sift(s, focus); } if ((this.siteT -= dt) <= 0) this.siteT = this.stream(focus) ? 0.05 : 0.5;
     if (((this.n = (this.n || 0) + 1) & 15) === 0) this.pick(focus); for (const L of this.lifts) if (!L.held) L.update(dt, focus); this.forest.update(focus); for (const m of this.models) m.update(focus);
     if (this.field && this.patch) { this.follow(focus.x, focus.z); const on = eye.distanceTo(focus) < T.range[0] * 0.45; if (on !== !this.field.off) { this.field.off = !on; if (on) this.field.key = ''; else this.patch.show(); } }
     if (spray) for (const c of this.chimneys) if (Math.hypot(c.z - focus.z, c.x - focus.x) < 260 && Math.random() < dt * 9) spray.emit(c.x, c.y, c.z, 0.5 + shared.uWind.value * 2, 3.8 + Math.random() * 1.6, 0.3, 1.3, 3.4, 0.24);
   }
-  dispose() { this.field?.detach(); if (this.field) this.field.off = false; if (this.sites) for (const s of this.sites) if (s.group) this.raze(s); if (this.sb) for (const s of this.sb.values()) s.mesh?.dispose(); this.sb = this.ch = null; this.tiles?.dispose(); this.tiles = this.patch = null; if (this.group) disposeTree(this.group); this.forest.clear(); this.group = null; treeU.uTreeD.value = 1e9; }
+  dispose() { this.field?.detach(); if (this.field) this.field.off = false; if (this.sites) for (const s of this.sites) if (s.group) this.raze(s); if (this.sb) for (const s of this.sb.values()) s.mesh?.forEach((q) => q.dispose()); this.sb = this.ch = null; this.tiles?.dispose(); this.tiles = this.patch = null; if (this.group) disposeTree(this.group); this.forest.clear(); this.group = null; treeU.uTreeD.value = 1e9; }
 }
 const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]], hk = (x, z) => Math.floor(x / 24) * 100003 + Math.floor(z / 24);

@@ -3,7 +3,7 @@
 //   legs – siła nóg · joints – mięśnie w stawach · ski, contact, snowsurface – narta i śnieg · air, landing – lot i lądowanie · assist – pomoc · fall – upadek
 // Położeń ani prędkości nikt nie ustawia wprost: ciałem poruszają śnieg, grawitacja i praca mięśni. Wyjątkiem jest `place` na starcie przejazdu.
 import * as THREE from 'three';
-import { clamp, lerp } from '../util.js';
+import { clamp, lerp, smooth } from '../util.js';
 import { RiderPhysics, P, NP } from './body.js';
 import { bodyContact, netContact } from './contact.js';
 import { SkiPhysics } from './ski.js';
@@ -60,15 +60,15 @@ export class Rider {
   step(inp) {
     const B = this.B; B.tag = 'mięśnie'; const [A, D] = this.ski, W = this.world; this.balance.sense(this.landing.contact()); this.balance.curve(); this.stick.read(inp);
     if (this.rise) this.down.rising(); else if (this.tum) this.down.tumble(); else if (!this.limp) { if (this.air) { this.flight.pose(); this.aid.air(this.land); } else this.ground(inp); this.joints.drive(); }
-    B.tag = 'mięśnie'; this.legs.pair(); this.flight.grips(); B.tag = 'śnieg'; this.load = A.apply(B, W, this.k, this.sp) + D.apply(B, W, this.k, this.sp);
+    B.tag = 'mięśnie'; this.legs.pair(); this.flight.grips(); B.tag = 'śnieg'; this.k.heap = this.air ? 0 : 0.36 * this.plow * smooth(6, 15, this.sp); /* w pługu narty zgarniają przed sobą śnieg: im szybciej, tym mocniej to hamuje */ this.load = A.apply(B, W, this.k, this.sp) + D.apply(B, W, this.k, this.sp);
     B.tag = 'upadek'; bodyContact(B, W, this.hit); this.netIn = netContact(B, W, this.hit, (this.net ||= new THREE.Vector4())) || 0; B.tag = 'powietrze'; this.drag(); B.obstacles(W.near(B.p[0].x, B.p[0].z)); B.step();
   }
   ground(inp) {
     const c = this.cmd, o = this.aim; this.lower.begin(c, inp); this.lower.brake(c); this.lower.lean(c); this.edges.solve(c); this.lower.steer(c); this.legs.height(c); this.lower.feet(c, o); this.upper.ground(c, o); stance(this, o);
     this.legs.anchor(c); this.legs.push(c); this.thr = this.upper.takeoff(clamp(this.load / 348, 0, 1)); this.balance.press(c, this.thr); this.aid.ground(c);
   }
-  /** Opór powietrza: rośnie z kwadratem prędkości i zależy od sylwetki. */
-  drag() { const v = this.B.cv, s = v.length(); if (s < 0.5) return; const tall = clamp((this.H - 0.4) / 0.25, 0, 1), cda = this.limp ? 0.5 : lerp(0.2, 0.52, this.air ? 0.6 : tall) * this.k.drag; _v.copy(v).multiplyScalar(-0.5 * 1.1 * cda * s * 0.5); this.B.force(1, _v); this.B.force(0, _v); }
+  /** Opór powietrza: rośnie z kwadratem prędkości i zależy od sylwetki. Powyżej ok. 50 km/h narciarz składa się ciaśniej, więc szybka jazda jest naprawdę szybka. */
+  drag() { const v = this.B.cv, s = v.length(); if (s < 0.5) return; const tall = clamp((this.H - 0.4) / 0.25, 0, 1), cda = this.limp ? 0.5 : lerp(0.2, 0.52, this.air ? 0.6 : tall) * (this.air ? 1 : 1 - 0.36 * smooth(13, 27, s)) * this.k.drag; _v.copy(v).multiplyScalar(-0.5 * 1.1 * cda * s * 0.5); this.B.force(1, _v); this.B.force(0, _v); }
 
   getUp(yaw) { this.down.getUp(yaw); }
   fall() { this.down.start(); }

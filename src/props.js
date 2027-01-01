@@ -274,8 +274,8 @@ export function buildCrowd(terrain, spots, seed) {
 export class Gates {
   constructor(terrain, course, seed) {
     const r = rng(seed + 99), L = []; let side = r.sign(), d = 75, i = 0;
-    const steep = (q) => clamp((Math.atan((course.y(q - 30) - course.y(q + 60)) / 90) * 57.3 - 13) / 11, 0, 1.4); // im stromiej, tym szybciej: bramki rzadziej i bliżej środka
-    while (d < course.len - 45) { const w = course.half(d), k = steep(d), amp = Math.min(w - 4.5, lerp(4.6, 6.8, r()) * (1 - k * 0.45)); L.push({ d, o: side * amp * (i % 7 === 6 ? 0.15 : 1), half: 2.9, red: i % 2 === 0, state: 0 }); side = -side; d += lerp(43, 51, r()) + k * 30; i++; }
+    const steep = (q) => clamp((Math.atan((course.y(q - 30) - course.y(q + 60)) / 90) * 57.3 - 13) / 11, 0, 2.2); // im stromiej, tym szybciej: bramki rzadziej i bliżej środka
+    while (d < course.len - 45) { const w = course.half(d), k = steep(d), amp = Math.min(w - 4.5, lerp(4.6, 6.8, r()) * Math.max(0.34, 1 - k * 0.45)); L.push({ d, o: side * amp * (i % 7 === 6 ? 0.15 : 1), half: 2.9 + k * 0.45, red: i % 2 === 0, state: 0 }); side = -side; d += lerp(43, 51, r()) + k * 30 + Math.max(0, k - 0.7) * 26; i++; }
     this.list = L; this.group = new THREE.Group();
     const pole = new Geo().cyl(0.045, 0.045, 2.3, 0, 1.05, 0, 0xffffff, { seg: 8 }).cyl(0.06, 0.06, 0.25, 0, 0.1, 0, 0x22262f, { seg: 8 }).build();
     const n = L.length * 2, mk = () => { const q = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }); q.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * 0.55;'); }; return q; };

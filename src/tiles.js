@@ -1,27 +1,27 @@
 // Otwarty teren: drzewo kwadratowych kafli, gęstych przy narciarzu i coraz rzadszych w oddali. Kafle powstają po kawałku w wolnym czasie klatki
-// i płynnie przechodzą jeden w drugi, więc świat 17 × 21 km nie ma ekranów wczytywania ani skoków siatki.
+// i płynnie przechodzą jeden w drugi, więc świat 99 × 51 km nie ma ekranów wczytywania ani skoków siatki.
 import * as THREE from 'three';
 import { sat, clamp, lerp } from './util.js';
 import { bumpAt } from './snowmap.js';
 import { snowMaterial } from './snow.js';
-import { massifFar } from './terrain.js';
+import { massifFar, placeFar } from './terrain.js';
 
 export const DS = 2; // najdrobniejsza siatka (m): po tych samych trójkątach jeździ fizyka
-const TOP = 7, SNOW = 2, B = 2, _o = { full: true }, _h = { full: false }, _b = {}, _v = new THREE.Vector3();
+const TOP = 7, SNOW = 2, NEAR = 4, B = 2, _o = { full: true }, _h = { full: false }, _b = {}, _v = new THREE.Vector3();
 const key = (L, i, j) => (L * 4096 + i + 2048) * 4096 + j + 2048;
 
 export class Tiles {
   constructor(relief, quality, field) {
     this.R = relief; this.q = quality; const N = (this.N = quality === 'ultra' ? 64 : quality === 'high' ? 48 : 32), K = quality === 'ultra' ? 2.1 : quality === 'high' ? 1.9 : 1.6; this.S0 = N * DS; this.range = Array.from({ length: TOP + 1 }, (_, L) => K * this.S0 * 2 ** L);
     this.map = new Map(); this.group = new THREE.Group(); this.queue = []; this.frame = 0; this.max = quality === 'ultra' ? 420 : quality === 'high' ? 380 : 300; this.holes = null; this.last = null; this.nc = N + 1; this.cost = 1;
-    const far = this.range[SNOW]; this.mats = this.range.map((r, L) => (L <= SNOW ? snowMaterial({ field, open: { range: r, far } }) : massifFar(r)));
+    const far = this.range[SNOW]; placeFar(this.range[NEAR] * 0.62, this.range[NEAR] * 0.92); this.mats = this.range.map((r, L) => (L <= SNOW ? snowMaterial({ field, open: { range: r, far } }) : massifFar(r, L <= NEAR)));
     // wspólny spis trójkątów; brzeg kafla ma opuszczoną falbankę, która zakrywa szczeliny między różnymi gęstościami
     const m = N + 1, I = []; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const a = r * m + c; I.push(a, a + 1, a + m, a + 1, a + m + 1, a + m); }
     const E = []; for (let c = 0; c < N; c++) E.push([c, 0, c + 1, 0]); for (let r = 0; r < N; r++) E.push([N, r, N, r + 1]); for (let c = N; c > 0; c--) E.push([c, N, c - 1, N]); for (let r = N; r > 0; r--) E.push([0, r, 0, r - 1]);
     this.rim = E.map(([c, r]) => r * m + c); const w = m * m, n = E.length; E.forEach(([c, r, c1, r1], k) => { const a = r * m + c, b = r1 * m + c1, A = w + k, Q = w + ((k + 1) % n); I.push(a, A, b, b, A, Q); }); this.verts = w + n; this.index = new THREE.BufferAttribute(new Uint16Array(I), 1);
   }
   get(L, i, j) {
-    const k = key(L, i, j); let t = this.map.get(k); if (!t) { const S = this.S0 * 2 ** L, x = i * S, d = j * S; t = { L, i, j, k, x, d, S, ready: false, row: 0, seen: this.frame, lo: -900, hi: 2400, mesh: null, h: null }; const p = L < TOP && this.map.get(key(L + 1, i >> 1, j >> 1)); if (p?.ready) { t.lo = p.lo - 30; t.hi = p.hi + 30; } this.map.set(k, t); } return t;
+    const k = key(L, i, j); let t = this.map.get(k); if (!t) { const S = this.S0 * 2 ** L, x = i * S, d = j * S; t = { L, i, j, k, x, d, S, ready: false, row: 0, seen: this.frame, lo: -2500, hi: 3600, mesh: null, h: null }; const p = L < TOP && this.map.get(key(L + 1, i >> 1, j >> 1)); if (p?.ready) { t.lo = p.lo - 30; t.hi = p.hi + 30; } this.map.set(k, t); } return t;
   }
   dist(t, p) { const x = Math.max(t.x - p.x, 0, p.x - t.x - t.S), z = Math.max(t.d + p.z, 0, -p.z - t.d - t.S), y = Math.max(t.lo - p.y, 0, p.y - t.hi); return Math.sqrt(x * x + y * y + z * z); }
 
@@ -38,19 +38,20 @@ export class Tiles {
     this.finish(t, M, ds); return true;
   }
   finish(t, M, ds) {
-    const { N, verts } = this, m = N + 1, w = m * m, H = t.H, fine = t.L <= SNOW, P = new Float32Array(verts * 3), A = new Float32Array(verts * 4), nr = new Float32Array(w * 3), h = new Float32Array(w), at = (c, r) => H[(r + B) * M + c + B]; let lo = 1e9, hi = -1e9;
+    const { N, verts } = this, m = N + 1, w = m * m, H = t.H, fine = t.L <= SNOW, norm = t.L <= NEAR, P = new Float32Array(verts * 3), A = new Float32Array(verts * 4), nr = new Float32Array(w * 3), h = new Float32Array(w), at = (c, r) => H[(r + B) * M + c + B]; let lo = 1e9, hi = -1e9;
     const nrm = (c, r, s, out, k) => { const x = at(c - s, r) - at(c + s, r), z = at(c, r + s) - at(c, r - s), y = 2 * s * ds, l = 1 / Math.sqrt(x * x + y * y + z * z); out[k] = x * l; out[k + 1] = y * l; out[k + 2] = z * l; };
-    for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) { const k = r * m + c, y = at(c, r); h[k] = y; if (y < lo) lo = y; if (y > hi) hi = y; P[k * 3] = c * ds; P[k * 3 + 1] = y; P[k * 3 + 2] = -r * ds; if (fine) nrm(c, r, 1, nr, k * 3); }
+    for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) { const k = r * m + c, y = at(c, r); h[k] = y; if (y < lo) lo = y; if (y > hi) hi = y; P[k * 3] = c * ds; P[k * 3 + 1] = y; P[k * 3 + 2] = -r * ds; if (norm) nrm(c, r, 1, nr, k * 3); }
     // kształt, do którego kafel zmierza na granicy swojego zasięgu: dokładnie ten, który ma rzadszy sąsiad
-    const C = new Float32Array(w * 3); if (fine) for (let r = 0; r < m; r += 2) for (let c = 0; c < m; c += 2) nrm(c, r, 2, C, (r * m + c) * 3); const q = [0, 0, 0];
+    const C = new Float32Array(w * 3); if (norm) for (let r = 0; r < m; r += 2) for (let c = 0; c < m; c += 2) nrm(c, r, 2, C, (r * m + c) * 3); const q = [0, 0, 0];
     for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) {
       const k = r * m + c, oc = c & 1, or = r & 1; let a = k, b = k, y = h[k]; if (oc && or) { a = (r - 1) * m + c + 1; b = (r + 1) * m + c - 1; } else if (oc) { a = k - 1; b = k + 1; } else if (or) { a = k - m; b = k + m; } if (oc || or) y = (h[a] + h[b]) / 2; if (t.L === 4) { const f = (i) => this.R.base(t.x + (i % m) * ds, -(t.d + ((i / m) | 0) * ds)); y = (f(a) + f(b)) / 2; }
-      A[k * 4] = y - h[k]; if (fine) { for (let i = 0; i < 3; i++) q[i] = C[a * 3 + i] + C[b * 3 + i]; const l = 1 / Math.hypot(q[0], q[1], q[2]); for (let i = 0; i < 3; i++) A[k * 4 + 1 + i] = q[i] * l; }
+      A[k * 4] = y - h[k]; if (norm) { for (let i = 0; i < 3; i++) q[i] = C[a * 3 + i] + C[b * 3 + i]; const l = 1 / Math.hypot(q[0], q[1], q[2]); for (let i = 0; i < 3; i++) A[k * 4 + 1 + i] = q[i] * l; }
     }
     const drop = ds * 0.8 + 0.4, full = (S, n) => { const Z = new S.constructor(verts * n); Z.set(S); this.rim.forEach((k, i) => { for (let e = 0; e < n; e++) Z[(w + i) * n + e] = S[k * n + e]; }); return Z; }; this.rim.forEach((k, i) => { const e = (w + i) * 3; P[e] = P[k * 3]; P[e + 1] = P[k * 3 + 1] - drop; P[e + 2] = P[k * 3 + 2]; A.copyWithin((w + i) * 4, k * 4, k * 4 + 4); });
     const g = (t.geo = new THREE.BufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    if (fine) { const nn = new Int16Array(w * 4); for (let i = 0; i < w; i++) for (let e = 0; e < 3; e++) nn[i * 4 + e] = nr[i * 3 + e] * 32767; g.setAttribute('normal', new THREE.BufferAttribute(full(nn, 4), 4, true)); g.setAttribute('aData', new THREE.BufferAttribute(full(t.D, 4), 4)); const yy = new Uint8Array(w * 4); for (let i = 0; i < w * 4; i++) yy[i] = clamp(t.Y[i], 0, 1) * 255; g.setAttribute('aType', new THREE.BufferAttribute(full(yy, 4), 4, true)); g.setAttribute('aMorph', new THREE.BufferAttribute(A, 4)); }
-    else { const mm = new Float32Array(verts); for (let i = 0; i < verts; i++) mm[i] = A[i * 4]; g.setAttribute('aMorph', new THREE.BufferAttribute(mm, 1)); }
+    if (norm) { const nn = new Int16Array(w * 4); for (let i = 0; i < w; i++) for (let e = 0; e < 3; e++) nn[i * 4 + e] = nr[i * 3 + e] * 32767; g.setAttribute('normal', new THREE.BufferAttribute(full(nn, 4), 4, true)); g.setAttribute('aMorph', new THREE.BufferAttribute(A, 4)); }
+    if (fine) { g.setAttribute('aData', new THREE.BufferAttribute(full(t.D, 4), 4)); const yy = new Uint8Array(w * 4); for (let i = 0; i < w * 4; i++) yy[i] = clamp(t.Y[i], 0, 1) * 255; g.setAttribute('aType', new THREE.BufferAttribute(full(yy, 4), 4, true)); }
+    else if (!norm) { const mm = new Float32Array(verts); for (let i = 0; i < verts; i++) mm[i] = A[i * 4]; g.setAttribute('aMorph', new THREE.BufferAttribute(mm, 1)); }
     g.setIndex(this.index); g.boundingBox = new THREE.Box3(new THREE.Vector3(0, lo - drop, -t.S), new THREE.Vector3(t.S, hi, 0)); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     const mesh = (t.mesh = new THREE.Mesh(g, this.mats[t.L])); mesh.position.set(t.x, 0, -t.d); mesh.updateMatrix(); mesh.matrixWorld.copy(mesh.matrix); mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false; mesh.receiveShadow = fine; mesh.visible = false; mesh.renderOrder = fine ? 1 : 2; mesh.userData.shared = true; this.group.add(mesh);
     t.lo = lo; t.hi = hi; t.ready = true; t.H = null; if (t.L === 0) { t.h = h; t.n = nr; } else t.D = t.Y = null;

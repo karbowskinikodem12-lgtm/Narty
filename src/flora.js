@@ -143,3 +143,16 @@ export function rockMaterial() {
   m.customProgramCacheKey = () => 'rock'; return m;
 }
 export const rockGeometries = () => [0, 1, 2].map((i) => model(`rock${i}`)[0].geometry);
+/** Lżejsza skała na większą odległość: wierzchołki z jednej kostki siatki zlewają się w jeden, a szwy tekstury zostają na miejscu. */
+let farRocks = null;
+export const rockGeometriesFar = () => (farRocks ||= rockGeometries().map((g) => thin(g, 7)));
+function thin(g, n) {
+  const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index, cell = new Map(), vert = new Map(), to = [], out = [], v = new THREE.Vector3(); g.computeBoundingBox(); const b = g.boundingBox, s = b.getSize(new THREE.Vector3()), m = Math.max(s.x, s.y, s.z) / n;
+  for (let i = 0; i < P.count; i++) {
+    const k = ['x', 'y', 'z'].map((a) => Math.round((P['get' + a.toUpperCase()](i) - b.min[a]) / m)).join(), c = cell.get(k) || { p: new THREE.Vector3(), n: new THREE.Vector3(), c: 0, k }; cell.set(k, c); c.p.add(v.fromBufferAttribute(P, i)); c.n.add(v.fromBufferAttribute(N, i)); c.c++;
+    const q = U ? `${k}|${Math.round(U.getX(i) * 6)}|${Math.round(U.getY(i) * 6)}` : k; let e = vert.get(q); if (!e) { vert.set(q, (e = { i: vert.size, c, u: 0, v: 0, m: 0 })); } if (U) { e.u += U.getX(i); e.v += U.getY(i); } e.m++; to.push(e);
+  }
+  const E = [...vert.values()], a = (f, w) => new THREE.BufferAttribute(new Float32Array(E.flatMap(f)), w), G = new THREE.BufferGeometry(); for (const c of cell.values()) { c.p.multiplyScalar(1 / c.c); c.n.normalize(); }
+  for (let i = 0; i < I.count; i += 3) { const [x, y, z] = [0, 1, 2].map((j) => to[I.getX(i + j)]); if (x.c !== y.c && y.c !== z.c && z.c !== x.c) out.push(x.i, y.i, z.i); }
+  G.setAttribute('position', a((e) => e.c.p.toArray(), 3)); G.setAttribute('normal', a((e) => e.c.n.toArray(), 3)); if (U) G.setAttribute('uv', a((e) => [e.u / e.m, e.v / e.m], 2)); G.setIndex(out); G.computeBoundingSphere(); return G;
+}

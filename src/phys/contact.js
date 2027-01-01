@@ -2,7 +2,7 @@
 // a w każdym lewą i prawą krawędź. Dla każdego punktu solver zna miejsce, normalną, zagłębienie, prędkość względną, nacisk i tarcie.
 // Tu jest też kontakt samego ciała ze śniegiem przy upadku i z siatką ochronną.
 import * as THREE from 'three';
-import { clamp } from '../util.js';
+import { clamp, smooth } from '../util.js';
 import { DT } from './body.js';
 import { SNOW, snowAt, pressure, grip, plough, glide } from './snowsurface.js';
 import { ZS, NS, HW, DW, ROCK, TIP, TAIL } from './skigeo.js';
@@ -54,7 +54,7 @@ export class SkiContactSolver {
       const vl = v.dot(t), vs = v.dot(l), al = Math.abs(vl); grip(snow, ed, vs * tilt >= 0, k); const lim = plough(snow, Math.abs(vs) / (al + 0.8)) * N;
       // boczna siła rowka: sprężysta do granicy tarcia, potem narta się ześlizguje
       let y = S.slipS[s]; y += (vs - (al * y) / SNOW.relax) * DT; let Sd = -(SNOW.ks * y + SNOW.cs * vs); if (Math.abs(Sd) > lim) { Sd = Math.sign(Sd) * lim; y = clamp(-(Sd + SNOW.cs * vs) / SNOW.ks, -0.05, 0.05); } S.slipS[s] = y;
-      const D = -(Math.min(1, al * 6) * Math.sign(vl) * glide(snow, k) * N + snow.pow * (2.6 + 12 * Math.max(0, P.gap)) * vl * 0.42); S.FS[s] = Sd; S.FD[s] = D;
+      const D = -(Math.min(1, al * 6) * Math.sign(vl) * (glide(snow, k) + (k.heap || 0) * (1 - 0.5 * snow.ic)) * N + snow.pow * (1.1 + 5 * Math.max(0, P.gap)) * (1 - 0.3 * smooth(8, 20, al)) * vl * 0.42); S.FS[s] = Sd; S.FD[s] = D;
       f.copy(n).multiplyScalar(N).addScaledVector(l, Sd).addScaledVector(t, D); const roll = P.share * N * HW[s]; P.roll = roll * cy; load += N; lat += Sd; cop += N * -z; sv += vs * N; sl += vl * N; e0 += tilt * N; pw += snow.pow * N; S.n.addScaledVector(n, N);
       if (!mid) { P.fx = f.dot(Y) - N * cy; f.addScaledVector(Y, -f.dot(Y) + S.FD0[s]); } // część prostopadła do narty przechodzi przez belkę, reszta prosto na but
       this.push(); T.addScaledVector(_t.crossVectors(X, n), roll);
@@ -86,7 +86,7 @@ export function netContact(B, world, hit, H) {
   const L = world.nets; if (!L) return; const k = world.course, dd = -B.p[0].z; let deep = 0, trunk = 0;
   for (const M of L) { if (dd < M.d0 - 2 || dd > M.d1 + 2 || M.s * (B.p[0].x - k.x(dd)) < k.half(dd) - 0.5) continue; for (const [i, R, a] of MESH) {
     r.set(a[0], a[1], a[2]).applyQuaternion(B.q[i]); c.copy(B.p[i]).add(r); const d = -c.z; if (d < M.d0 || d > M.d1) continue; const tx = k.dx(d), q = 1 / Math.hypot(1, tx), out = (M.s * (c.x - k.x(d)) - k.half(d) - 2.2) * q + R; if (out <= 0 || out > 1.8 || c.y - world.terrain.height(c.x, c.z) > 1.75 + R) continue;
-    n.set(-M.s * q, 0, -M.s * tx * q); v.crossVectors(B.o[i], r).add(B.v[i]); const vn = v.dot(n), big = i < 2, N = clamp((big ? 3200 : 1300) * out * (1 - 0.8 * clamp(vn * 2, 0, 1)) - (big ? 420 : 90) * vn, 0, big ? 6000 : 1800); v.addScaledVector(n, -vn); const sp = v.length(); F.copy(n).multiplyScalar(N); if (sp > 1e-3) F.addScaledVector(v, -Math.min(0.25 * N, sp * 60) / sp); B.force(i, F, c); if (big) trunk += N; if (out - R > deep) { deep = out - R; if (H) H.set(c.x, c.y, c.z, deep); }
+    n.set(-M.s * q, 0, -M.s * tx * q); v.crossVectors(B.o[i], r).add(B.v[i]); const vn = v.dot(n), big = i < 2, hard = smooth(3, 9, -vn), N = clamp((big ? 3000 + 1200 * hard : 1500) * out * (1 - 0.8 * clamp(vn * 2, 0, 1)) - (big ? 320 + 220 * hard : 105) * vn, 0, big ? 5200 + 2300 * hard : 2200); v.addScaledVector(n, -vn); const sp = v.length(); F.copy(n).multiplyScalar(N); if (sp > 1e-3) F.addScaledVector(v, -Math.min(0.25 * N, sp * 60) / sp); B.force(i, F, c); if (big) trunk += N; if (out - R > deep) { deep = out - R; if (H) H.set(c.x, c.y, c.z, deep); }
   } }
   if (trunk > 2600) hit.trunk = Math.max(hit.trunk, trunk * 0.4); return deep;
 }

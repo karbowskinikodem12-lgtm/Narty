@@ -75,12 +75,14 @@ export function pilot(world, v, { y = 0, p = 0 }, { assist = 0, skill = true, la
 
 /** Otwarty masyw bez rysowania: ta sama rzeźba, kafle, drzewa, skały i skocznie co w grze. */
 export async function massif() {
-  const { Massif, relief } = await import('../src/massif.js'), { Tiles } = await import('../src/tiles.js'), { assets } = await import('../src/assets.js'), { demo } = await import('./alps.mjs'); assets.alps = demo();
-  const w = new Massif({ add() {} }, { addBlock() {}, dropBlock() {}, update() {} }, 'low'); w.relief = relief(); w.tiles = w.terrain = new Tiles(w.relief, 'low', false); Object.assign(w, { nets: null, gates: null, lift: { boardAt: {} }, lifts: [], sb: new Map(), ch: new Map(), sites: [], hash: new Map(), ramps: [], lampPos: [], chimneys: [], models: [] }); w.course = { x: () => 0, y: () => 0, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, len: 1e9, routes: [1], closest() { return this; } }; w.plan();
+  const { Massif, relief, rebase } = await import('../src/massif.js'), { Tiles } = await import('../src/tiles.js'), { assets } = await import('../src/assets.js'), { demo } = await import('./alps.mjs'); assets.alps = demo();
+  const w = new Massif({ add() {} }, { addBlock() {}, dropBlock() {}, update() {} }, 'low'); w.relief = relief(); const fresh = () => { w.cells.clear(); w.tiles = w.terrain = new Tiles(w.relief, 'low', false); Object.assign(w, { nets: null, gates: null, lift: { boardAt: {} }, lifts: [], sb: new Map(), ch: new Map(), sites: [], hash: new Map(), ramps: [], lampPos: [], chimneys: [], models: [] }); w.plan(); }; w.course = { x: () => 0, y: () => 0, half: () => 30, yaw: () => 0, dx: () => 0, slope: () => 0.25, len: 1e9, routes: [1], closest() { return this; } }; fresh();
+  /** Przenosi punkt zero świata do miejsca startu, tak jak gra przed każdym dalekim skokiem. */
+  w.go = (s) => { const { ox, oz } = w.relief; rebase(w.relief, s); if (ox !== w.relief.ox || oz !== w.relief.oz) fresh(); return s; };
   /** Doczytuje okolicę punktu tak jak gra w każdej klatce. */
   w.around = (x, z) => { for (const a of [-40, 40]) for (const b of [-40, 40]) w.tiles.ensure(x + a, z + b); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) w.root(w.grow(Math.floor(x / 64) + i, Math.floor(-z / 64) + j)); }; return w;
 }
 /** Narciarz w masywie: `input(P, t)` steruje, `each(t, P)` mierzy. */
 export function roam(w, s, { T = 10, v = 0, input = () => ({}), each, assist = 2 } = {}) {
-  w.home = s; w.around(s.x, s.z); const log = [], P = new Player(w, ghost(), { crash: (why) => log.push(why), air() {}, trick() {} }); P.assist = assist; P.place(s.x, s.z, s.yaw, v); let t = 0; while (t < T) { w.around(P.pos.x, P.pos.z); P.update(FRAME, { ...REST, ...input(P, t) }); t += FRAME; if (each && each(t, P) === false) break; } return { P, falls: log, t };
+  if (s.u !== undefined) w.go(s); w.home = s; w.around(s.x, s.z); const log = [], P = new Player(w, ghost(), { crash: (why) => log.push(why), air() {}, trick() {} }); P.assist = assist; P.place(s.x, s.z, s.yaw, v); let t = 0; while (t < T) { w.around(P.pos.x, P.pos.z); P.update(FRAME, { ...REST, ...input(P, t) }); t += FRAME; if (each && each(t, P) === false) break; } return { P, falls: log, t };
 }
