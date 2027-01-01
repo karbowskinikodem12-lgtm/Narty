@@ -1,0 +1,4 @@
+-- Podgląd w trybie edycji: stawia kopię trasy i jednego narciarza w workspace.PEAKLINE_PODGLAD (nie zapisuje się z projektem).
+local opt = ... local RS = game:GetService("ReplicatedStorage") local old = workspace:FindFirstChild("PEAKLINE_PODGLAD") if old then old:Destroy() end if opt.off then return "usunięto podgląd" end
+local F = Instance.new("Folder") F.Name = "PEAKLINE_PODGLAD" F.Archivable = false F.Parent = workspace local A = RS.PeaklineAssets local n = 0 for _, f in A["trail_" .. opt.trail]:GetChildren() do f:Clone().Parent = F n += #f:GetDescendants() end
+local t = F:FindFirstChild("terrain") local lo, hi = Vector3.one * 1e9, Vector3.one * -1e9 for _, p in t:GetDescendants() do if p:IsA("BasePart") then lo = lo:Min(p.Position - p.Size / 2) hi = hi:Max(p.Position + p.Size / 2) end end return `{n} obiektów, teren od {lo} do {hi}`
