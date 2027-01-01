@@ -11,8 +11,8 @@ const w = await massif(), R = w.relief, S = startSpots(), clip = (x) => Math.max
 const visit = (id, s, kind = 'piste') => { const k = R.ways.find((q) => q.id === id && q.kind === kind), c = k.at(s ?? k.len / 2); w.go({ u: toU(c.x), v: toV(c.z) }); return k; };
 const ramps = (id) => { const k = visit(id, undefined, 'park'), c = k.at(k.len / 2); w.around(c.x, c.z); return w.ramps.filter((r) => Math.hypot(r.x - c.x, r.z - c.z) < k.len / 2 + 30); };
 
-test('mapa: 211 miejsc startu w co najmniej 22 z 24 regionów, każde na terenie Alp i z opisem', () => {
-  assert.equal(S.length, 211); assert.ok(new Set(S.map((s) => s.region)).size >= 22); assert.equal(new Set(S.map((s) => s.kind + s.id)).size, 211);
+test('mapa: 242 miejsca startu we wszystkich 24 regionach, każde na terenie Alp i z opisem', () => {
+  assert.equal(S.length, 242); assert.equal(new Set(S.map((s) => s.region)).size, 24); assert.equal(new Set(S.map((s) => s.kind + s.id)).size, 242);
   for (const s of S) { assert.ok(R.inside(s.x, s.z), s.name); assert.ok(s.name && s.text && s.alt > 600, s.name); }
 });
 test('szczyty: prawdziwe góry mają w grze prawdziwą wysokość', () => {

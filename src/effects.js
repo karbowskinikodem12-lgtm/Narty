@@ -56,7 +56,7 @@ export class Spray {
   /** Kawałek śniegu wyrwany z podłoża `g`: puch się kłębi, rozjeżdżony śnieg sypie grudkami, a lód drobnym okruchem. */
   chip(g, x, y, z, vx, vy, vz, size, power) {
     const pw = g?.pw || 0, ic = g?.ic || 0, ru = g?.ru || 0, r = Math.random(), k = r < ic * 0.75 ? 2 : r < ic * 0.75 + (0.34 + 0.3 * ru) * (1 - 0.72 * pw) * (1 - ic) ? 1 : 0;
-    if (k === 0) this.emit(x, y, z, vx, vy, vz, size * (1 + 0.8 * pw) * (1 - 0.5 * ic), 0.45 + Math.random() * (0.5 + 0.9 * pw), (0.6 + 0.3 * pw) * (1 - 0.6 * ic), 0);
+    if (k === 0) this.emit(x, y, z, vx, vy, vz, size * (0.8 + 0.6 * pw) * (1 - 0.5 * ic), 0.35 + Math.random() * (0.4 + 0.7 * pw), (0.28 - 0.06 * pw) * (1 - 0.6 * ic), 0);
     else { const q = Math.random(); this.emit(x, y, z, vx * 1.15, vy * 1.15 + 0.4 * power, vz * 1.15, k === 2 ? 0.012 + 0.018 * q : 0.02 + (0.035 + 0.05 * ru) * q * q, 0.35 + Math.random() * 0.45, 0.95, k); }
   }
   /** Chmura śniegu (upadek, lądowanie). */

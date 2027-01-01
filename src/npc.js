@@ -9,7 +9,7 @@ const _at = {};
 export const RIVALS = ['M. Halny', 'K. Turnia', 'L. Śnieżyc', 'A. Zamieć', 'J. Perć'];
 
 class Npc {
-  constructor(world, seed) { this.world = world; this.r = rng(seed); this.sk = new Skier(randomOutfit(this.r), { lod: 1, cloth: world.quality !== 'low', cords: false }); this.g = {}; this.x = this.z = this.y = this.vy = 0; this.up = new THREE.Vector3(0, 1, 0); this.yaw = 0; this.lean = 0; this.air = false; this.ph = this.r() * 6.28; this.o = 0; this.skip = 0; this.fall = 0; this.path = null; }
+  constructor(world, seed, race = false) { this.world = world; this.r = rng(seed); this.sk = new Skier(randomOutfit(this.r, race), { lod: 1, cloth: world.quality !== 'low', cords: false }); this.g = {}; this.x = this.z = this.y = this.vy = 0; this.up = new THREE.Vector3(0, 1, 0); this.yaw = 0; this.lean = 0; this.air = false; this.ph = this.r() * 6.28; this.o = 0; this.skip = 0; this.fall = 0; this.path = null; }
   /** Stawia narciarza w punkcie toru, liczy kurs, pochylenie i ewentualny lot. */
   place(d, o, sp, dt, camPos, spray) {
     const c = this.path || this.world.course, q = c.at && c.at(d, o, _at), x = q ? q.x : c.x(d) + o, z = q ? q.z : -d, g = this.world.ground(x, z, this.g), dx = x - this.x, dz = z - this.z;
@@ -40,7 +40,7 @@ export class Crowd {
     const c = this.course, N = Math.floor(c.len + 160), T = new Float32Array(N); let v = 1, t = 0;
     for (let d = 1; d < N; d++) { const a = 9.81 * c.slope(d) - 0.42 - v * v * 0.0031 - Math.abs(c.dx(d + 5) - c.dx(d - 5)) * v * 0.55 + (v < 8 ? 3 : 0) - (d > c.len + 20 ? 4.5 : 0); v = Math.max(1.5, Math.sqrt(Math.max(1, v * v + 2 * a))); t += 1 / v; T[d] = t; }
     this.prof = T; const tot = T[Math.floor(c.len)];
-    times.forEach((time, i) => { const p = new Npc(this.world, 900 + this.world.def.seed + i * 13); p.name = RIVALS[i]; p.path = this.world.track; p.k = time / tot; p.finish = time; p.lane = [-0.8, 0.52, -0.52, 0.8, -0.27][i % 5]; p.d = 0; p.sp = 0; p.amp = p.r.range(0.08, 0.2); p.wave = p.r.range(110, 170); p.tr = new Track(this.scene, 260); this.scene.add(p.sk.root); p.place(1, this.lane(p), 0, 0, FAR); this.rivals.push(p); });
+    times.forEach((time, i) => { const p = new Npc(this.world, 900 + this.world.def.seed + i * 13, !(this.world.track?.def || this.world.def).free); p.name = RIVALS[i]; p.path = this.world.track; p.k = time / tot; p.finish = time; p.lane = [-0.8, 0.52, -0.52, 0.8, -0.27][i % 5]; p.d = 0; p.sp = 0; p.amp = p.r.range(0.08, 0.2); p.wave = p.r.range(110, 170); p.tr = new Track(this.scene, 260); this.scene.add(p.sk.root); p.place(1, this.lane(p), 0, 0, FAR); this.rivals.push(p); });
   }
   lane(p) { const c = this.course, w = c.half(p.d) - 2, k = sat(p.d / 160), o = lerp(p.lane, p.lane * 0.45 + Math.sin((p.d / p.wave) * 6.283 + p.ph) * p.amp - clamp(c.dx(p.d + 25) - c.dx(p.d), -0.5, 0.5) * -0.8, k); return clamp(o, -0.9, 0.9) * w; }
   /** Tor, którym jadą rywale: linia zawodów w otwartym świecie albo cała pojedyncza trasa. */

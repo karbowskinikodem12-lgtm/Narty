@@ -8,13 +8,14 @@ Trójwymiarowa gra narciarska w przeglądarce, na komputer i telefon. HTML, CSS,
 
 | | |
 |---|---|
-| ![Backflip na Gipfelpiste](docs/trik.jpg) | ![Trick Park](docs/park.jpg) |
-| ![Przejazd wyciągiem](docs/wyciag.jpg) | ![Nocna Zorza](docs/noc.jpg) |
-| ![Mapa Wielkich Alp](docs/mapa.jpg) | ![Zjazd z Mont Blanc](docs/masyw.jpg) |
+| ![Sekretna trasa Szept Świerków](docs/sekret.jpg) | ![Zjazd z Mont Blanc](docs/masyw.jpg) |
+| ![Kariera w Alpach Berneńskich](docs/kariera.jpg) | ![Sklep z nartami](docs/sklep.jpg) |
+| ![Snowpark Sonnenpark](docs/park.jpg) | ![Noc na Gipfelpiste](docs/noc.jpg) |
+| ![Mapa Wielkich Alp](docs/mapa.jpg) | |
 
 ## Jak uruchomić
 
-**Najprościej:** pobierz plik [`dist/peakline.html`](dist/peakline.html) (ok. 26 MB) i kliknij go dwukrotnie. Cała gra jest w tym jednym pliku.
+**Najprościej:** pobierz plik [`dist/peakline.html`](dist/peakline.html) (ok. 32 MB) i kliknij go dwukrotnie. Cała gra jest w tym jednym pliku.
 
 **Wersja źródłowa** używa modułów ES, więc potrzebuje lokalnego serwera:
 
@@ -93,7 +94,9 @@ LandingController (oderwanie, dotknięcie, prognoza) ── AirPhysics ──┤
 
 - **Wielkie Alpy:** jeden ciągły, otwarty świat o wymiarach 99 × 51 km (ok. 5000 km²), od doliny Chamonix po Saas. Kształt gór pochodzi z prawdziwych danych wysokościowych, a 40 szczytów stoi na swoich miejscach i ma prawdziwe wysokości: Mont Blanc (4806 m), Matterhorn (4478 m), Weisshorn, Dent Blanche, Grand Combin, Grandes Jorasses, Aiguille du Midi, Dom, Dufourspitze i inne. 24 regiony różnią się charakterem i trudnością. Żleby, seraki, progi skalne, muldy i nawiane skocznie dokłada gra. Po wszystkim da się jeździć: widoczna góra i góra pod nartami to ten sam teren.
 - **Stromizna:** zbocza są celowo podciągnięte w pionie o 35%, więc jest stromiej niż w naturze. Wysokości na mapie i w HUD pozostają prawdziwe. Układ tras, wyciągów, parków i wiosek to projekt gry, a nie kopia prawdziwych ośrodków.
-- **Mapa startu (FREERIDE):** 211 punktów (wyciągi, trasy, snowparki, strefy freeride, żleby, szczyty, wioski) albo dowolne miejsce na mapie. Kamera zlatuje z widoku mapy prosto za narciarza. W trakcie jazdy mapę otwiera `M` lub ikona.
+- **Alpy Berneńskie:** drugi otwarty region, dostępny w karierze, wyścigach i trybie FREERIDE. Eiger, Mönch, Jungfrau i lodowiec Aletsch z prawdziwych danych wysokościowych, 13 przygotowanych tras, 9 linii freeride i 3 snowparki.
+- **Sekretne trasy (SECRETS):** 45 ukrytych linii freeride (31 w Wielkich Alpach, 14 w Berneńskich). Nie ma ich na mapie. W pobliżu dostajesz trop, a wejście zdradzają dym ogniska i kopczyk z kamieni. Na trasach są naturalne skocznie, progi, skalne bramy i pnie do slajdów, a na końcu skrzynia z nagrodą. Odkrycia zapisują się w kolekcji, mapa odróżnia miejsca odkryte od nieodkrytych, a 12 tras otwiera własne zawody.
+- **Mapa startu (FREERIDE):** w Wielkich Alpach 211 jawnych punktów (wyciągi, trasy, snowparki, strefy freeride, żleby, szczyty, wioski) albo dowolne miejsce na mapie. Kamera zlatuje z widoku mapy prosto za narciarza. W trakcie jazdy mapę otwiera `M` lub ikona.
 - **Teren poza trasami:** 44 trasy (213 km, najdłuższa z Mont Blanc ma 11 km) i 11 parków zajmuje ok. 10 km². Cała reszta to puch, lasy, 52 strefy freeride i 21 żlebów.
 - **11 snowparków w Alpach:** od Kleinalp Funpark (nauka) przez Sonnenpark (trzy linie S, M, L), Glacier XXL, Biały Halfpipe, Rotkar Slopestyle i Leśny Park po parki pod Mont Blanc, w Verbier, Cervinii, Saas i Ayas. Razem 205 elementów.
 - **Szkoła grabów (Grabs):** osobny ekran w menu, pauzie i pomocy. Pokazuje krok po kroku, jak złapać nartę, rysunek i sterowanie każdego z 8 trików (6 chwytów, Spread Eagle i Crossed Skis), punkty, łączenie grabów z obrotami i najczęstsze błędy. Początkującym gra podpowiada też w locie, kiedy łapać.
@@ -101,10 +104,13 @@ LandingController (oderwanie, dotknięcie, prognoza) ── AirPhysics ──┤
 - **Kurort Kleinalp:** główny stok Gipfelpiste i dwie boczne trasy (Waldweg, Felsentor) na jednej górze, drewniana restauracja, chalety, parking, drogowskazy i działający wyciąg, którym wjeżdżasz z powrotem na szczyt.
 - **6 innych tras:** od zielonej Słonecznej Doliny po czarną Orlą Grań.
 - **TRICK PARK:** osobny teren z pięcioma strefami (małe hopy, boxy i raile, naturalne przeszkody, wielkie hopy, strefa freestyle), bez zegara.
-- **Tryby:** Freeride, Race, Trick Challenge, Slalom, Trick Park i Career (18 zawodów, 54 gwiazdki).
+- **Tryby:** Freeride, Race, Trick Challenge, Slalom, Trick Park i Career: Kleinalp (18 zawodów), Alpy Berneńskie (25 zawodów: wyścigi, freeride, slalomy, czasówki bez rywali, konkursy trików) i 12 sekretnych wyzwań. Razem 165 gwiazdek.
 - **Triki i combo:** salta pojedyncze i podwójne, obroty od 180 do 1080, sześć chwytów, Spread Eagle, Crossed Skis i slidy. Kolejne różne triki podnoszą mnożnik, upadek kasuje punkty z trwającej serii.
-- **Postęp:** rangi ROOKIE, RIDER, PRO, ELITE, LEGEND, 14 wyzwań trikowych, wyzwania dnia, osiągnięcia, sklep i personalizacja (strój, kask, gogle, narty, sprzęt, wygląd postaci).
-- **Śnieg:** wokół narciarza jest gęsta siatka, w której narty i ciało zostawiają prawdziwe rowki, wały i zagłębienia. Każdy rodzaj śniegu ma własną mikrostrukturę, połysk i iskry, a cienie w rowkach są niebieskie od światła nieba. Na niskiej jakości siatka jest wyłączona.
+- **Postęp:** rangi ROOKIE, RIDER, PRO, ELITE, LEGEND, 14 wyzwań trikowych, wyzwania dnia, osiągnięcia, sklep i personalizacja.
+- **Narty:** 30 modeli w pięciu kategoriach (All-mountain, Carving, Freestyle, Freeride, Powder). Każdy ma własny kształt, długość, taliowanie i wygięcie dziobu, grafikę na wierzchu i na spodzie oraz pięć cech, które zmieniają prawdziwe parametry fizyki: prędkość, skręt, skok, stabilność i zachowanie w puchu.
+- **Ubrania:** 20 kurtek, 19 par spodni, 16 kasków, 14 gogli, 9 par rękawic i 9 par butów. Części można dowolnie łączyć, zapisywać jako własne zestawy i losować. Jest też 11 gotowych kompletów z premią. Część wyposażenia daje małe premie, a część otwiera się dopiero po odkryciu sekretnych tras.
+- **Śnieg:** wokół narciarza jest gęsta siatka, w której narty i ciało zostawiają prawdziwe rowki, wały i zagłębienia. Każdy rodzaj śniegu ma własną mikrostrukturę, połysk i iskry, a cienie w rowkach są niebieskie od światła nieba. Na niskiej jakości siatka jest wyłączona. Trasy mają sztruks po ratraku, a poza nimi leży gładki, głęboki puch.
+- **Las i skały:** osiem rodzajów drzew (między innymi świerki, limby, modrzewie i kosodrzewina), coraz rzadszych ku górnej granicy lasu, oraz skalne iglice, wieże i płyty rozstawione według rzeźby terenu.
 - **Świat:** pora dnia, 5 rodzajów pogody, mgła w dolinie, śnieg spod krawędzi. Noc oświetlają księżyc, niebo i lampy na stoku. Dźwięk jest syntezowany na żywo.
 
 Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym urządzeniu. Zapis z pierwszej wersji gry przenosi się sam.
@@ -133,13 +139,17 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 | `src/massif-data.js`, `src/relief.js` | Alpy: regiony, trasy, parki, wyciągi i rzeźba terenu w każdym punkcie |
 | `src/massif-spots.js` | gotowe miejsca startu, tworzy je `tools/massif-bake.mjs` |
 | `src/tiles.js`, `src/massif.js` | kafle terenu o różnej gęstości, doczytywanie lasu, skał i obiektów wokół narciarza |
+| `src/oberland-data.js`, `src/track.js`, `src/tracks.js`, `src/track-maps.js` | Alpy Berneńskie, tory wyścigowe w otwartym terenie i kariera na nowej mapie |
+| `src/secrets.js` | sekretne trasy: położenie, przeszkody, nagrody |
 | `src/map.js` | mapa wyboru miejsca startu |
+| `src/gear.js`, `src/art.js`, `src/gear3d.js` | narty i ubrania: lista i cechy, malowane grafiki, kształty 3D |
+| `src/boughs.js`, `src/crags.js` | gałęzie drzew i formacje skalne |
 | `src/props.js`, `src/flora.js` | wyciąg, budynki, skocznie, tablice, drzewa, skały |
 | `src/sky.js`, `src/effects.js` | niebo, pogoda, cząsteczki, ślady, obróbka obrazu |
 | `src/npc.js`, `src/demo.js` | narciarze, rywale, duch rekordu, przejazd w tle menu |
 | `src/ui.js`, `style.css` | menu, sklep, HUD |
 | `src/audio.js`, `src/save.js` | dźwięk, zapis |
-| `src/data.js` | trasy, sklep, kariera, punktacja: tu zmienisz balans gry |
+| `src/data.js` | trasy, kariera, punktacja: tu zmienisz balans gry |
 | `src/dev.js` | autopilot do testów i strojenia czasów (nie wchodzi do gry) |
 | `test/` | testy fizyki, sterowania i ubrań oraz stanowisko pomiarowe `lab.mjs` |
 | `tools/massif-bake.mjs`, `tools/massif-bake.py` | przeliczają mapę Alp, miejsca startu i dalekie zbocza po zmianie rzeźby |
@@ -149,7 +159,7 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 
 ## Testy
 
-`npm test` (Node 20.6 lub nowszy, bez instalowania czegokolwiek) prowadzi prawdziwego narciarza z gry po stokach testowych i trasach, bez grafiki. Trwa półtorej minuty i sprawdza:
+`npm test` (Node 20.6 lub nowszy, bez instalowania czegokolwiek) prowadzi prawdziwego narciarza z gry po stokach testowych i trasach, bez grafiki. Trwa około trzech minut i sprawdza:
 
 - **silnik (`physics.test.mjs`, testy A–P):** płasko, łagodny i stromy stok, skręty, carving, kontrolowany ześlizg, hamowanie, muldy, wybicie, backflip, frontflip, obrót, lądowanie na dwie narty i na jedną, odzyskiwanie równowagi, poziomy asysty. Każda jazda sprawdza przy okazji, czy stawy i wiązania trzymają, czy zmiana pędu zgadza się z sumą sił i czy mięśnie nie pchają z zewnątrz,
 - **sterowanie:** strefa martwa, płynność gałki, czas reakcji nart i toru jazdy,
@@ -160,6 +170,8 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 - **śnieg:** przyczepność, opór i nierówności każdego rodzaju,
 - **narty klatka po klatce:** połączenie z butem, wbijanie w śnieg, zderzenia, przeskoki, drgania,
 - **Alpy (`massif.test.mjs`):** miejsca startu, wysokości prawdziwych szczytów, ciągłość terenu, udział terenu poza trasami, przejazdy trzema stromymi trasami (także z Mont Blanc), elementy wszystkich parków i halfpipe,
+- **karierę i sekrety (`career.test.mjs`):** każde zawody prowadzą na istniejący tor, a każdą z 45 sekretnych tras automat zjeżdża od wejścia 300 metrów,
+- **sprzęt (`gear.test.mjs`):** numery, grafiki i siatki wszystkich nart i ubrań, charakter kategorii, różnicę jazdy w puchu, komplety, zakupy i przeniesienie starego zapisu,
 - **ubrania:** stabilność tkaniny, wiatr, reakcja na nogi i ręce, kontakt z ciałem.
 
 Skrypty w `tools/blender/` (Python z modułem `bpy`) uruchamia się w ich folderze. Pliki źródłowe z Blender Studio, Poly Haven i ambientCG trzeba najpierw pobrać do `dl/`, nie ma ich w repozytorium.
