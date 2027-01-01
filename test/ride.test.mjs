@@ -39,3 +39,9 @@ test('teren: garby, drobne nierówności i trawers bez upadku i bez szarpania ci
     let shake = 0, n = 0, p = null, q = null; const r = ride(W, { v, T: 8, input: (t) => ({ lx: Math.sin(t * 2) * 0.5 }), each: (t, P) => { const y = P.rider.B.v[1].y; if (p !== null && q !== null && t > 1) { shake += Math.abs(y - 2 * p + q) / FRAME; n++; } q = p; p = y; } }); assert.deepEqual(r.falls, [], name); assert.ok(shake / n < 14, `${name}: szarpanie tułowia ${(shake / n).toFixed(1)}`);
   }
 });
+test('hamowanie bokiem z głębokiego skrętu: narty stają w poprzek i nie obracają się dalej', () => {
+  for (const assist of [0.33, 0.67]) { let bad = 0, n = 0; for (const inc of [3, 10]) for (const v of [12, 16]) for (const t0 of [0.6, 0.9]) for (const d of [1, -1]) {
+    let top = 0, sum = null, prev; const r = ride(slope(inc), { v, assist, T: t0 + 4.5, input: (t) => (t < 0.3 ? {} : t < t0 ? { lx: d } : { lx: d, ly: -1 }), each: (t, P) => { const R = P.rider; if (t < t0 || R.sp < 2.5) return; const y = Math.atan2(R.vs, R.vf) * DEG; sum = sum === null ? y : sum + ((y - prev + 540) % 360) - 180; prev = y; top = Math.max(top, Math.abs(sum)); } });
+    assert.deepEqual(r.falls, [], `stok ${inc}°, v${v}`); assert.ok(r.P.rider.sp < 2, `stok ${inc}°, v${v}: jedzie dalej`); n++; if (top > 110) bad++;
+  } assert.ok(bad <= 1, `asysta ${assist}: za daleko ${bad} z ${n}`); }
+});

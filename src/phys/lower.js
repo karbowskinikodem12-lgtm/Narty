@@ -65,7 +65,8 @@ export class LowerBodyPhysics {
     r.steerY = clamp(r.steerY + DT * (er * k.stI - r.steerY * k.stL), Math.max(-k.psCm, Math.min(has, k.psCm) - k.stM), Math.min(k.psCm, Math.max(has, -k.psCm) + k.stM)); r.stP += (clamp(er * k.psP, -0.3, 0.3) - r.stP) * k.stY;
     c.psiL = lerp(r.psiC, (lerp((gn * Math.tan(clamp(c.want, -1, 1)) + gl) * d / vv, r.psiC, r.hock)), k.ldY); c.psiL = lerp(c.psiL, psiT, w); // dokąd ma zmierzać obrót całego ciała: gałka już poszła w drugą stronę, więc trzeba go wyhamować, póki śnieg jeszcze trzyma
     // hamowanie w poprzek: nogi obracają obie narty pod ciałem, aż staną niemal prostopadle do toru jazdy
-    c.yawH = 0; if (r.hock > 0.02) { const off = clamp(r.hockS * (d < 0 ? 1.9 : lerp(k.skA, 1.25, smooth(0.3, 0.95, r.hock))) - trav, -1.2, 1.2) * smooth(0.6, 3, sp); c.yawH = clamp(off, -0.5, 0.5) * r.hock; r.psiC = lerp(r.psiC, clamp(off * 6, -k.hkW, k.hkW), r.hock); }
+    // liczy się kąt, do którego narty dojadą z obecnym obrotem: nogi zwalniają zawczasu, bo rozpędzone narty przeleciałyby poza poprzek
+    c.yawH = 0; if (r.hock > 0.02) { const off = clamp(r.hockS * (d < 0 ? 1.9 : k.skA) - trav - r.psiV * k.hkTau, -1.2, 1.2) * smooth(0.6, 3, sp); c.yawH = clamp(off, -0.5, 0.5) * r.hock; r.psiC = lerp(r.psiC, clamp(off * 6, -k.hkW, k.hkW), r.hock); }
   }
 
   /** Rozstaw i wysunięcie nart, jazda na jednej narcie, biodra nad nartami. Wpisuje cele nóg do `o` (poza). */

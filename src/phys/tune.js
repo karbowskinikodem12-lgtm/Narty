@@ -16,9 +16,9 @@ export const TUNE = {
   // Biodra i rozstaw: sztywność i luz w bok `hx*`, `hip*`, granice przysiadu `st*`, dopasowanie podziału ciężaru `q*`, szerokość w łuku `wX`, wysunięcie
   // narty wewnętrznej `ldX`, przeniesienie ciężaru gałką w przód i w tył `fa*`
   hxK: 0.8908, hxC: 0.04132, hxP: 0.00038, hipK: 0.4828, hipD: 0.1162, hipM: 0.1343, stHi: 0, stLo: 0.55, qP: 0.08018, qM: 0.08326, qF: 0.05831, wX: 0.03322, ldX: 0.01299, faF: 0.05, faB: 0.03,
-  // Hamowanie w poprzek (hockey stop): kiedy narty idą w poprzek `hk0`, `hk1`, `hkT`, `hkR`, pochylenie `hkA`, skręt nart `hkW`, `skA`, krawędź `hkE`,
+  // Hamowanie w poprzek (hockey stop): kiedy narty idą w poprzek `hk0`, `hk1`, `hkT`, `hkR`, pochylenie `hkA`, skręt nart `hkW`, `skA`, zwalnianie obrotu zawczasu `hkTau`, krawędź `hkE`,
   // `hkN`, praca bioder i nóg
-  hk0: 0.1296, hk1: 0.3216, hkV0: 2, hkV1: 4, hkT: -0.0693, hkR: 0.6073, hkA: 1.1, hkW: 4.189, skA: 1.348, hkE: 0, hkN: 0.1529, hkS: 0.04252, hkH: 0.6462, hkL: 0.4759, hkC: 0.1, hkP: 0.5609,
+  hk0: 0.1296, hk1: 0.3216, hkV0: 2, hkV1: 4, hkT: -0.0693, hkR: 0.6073, hkA: 1.1, hkW: 4.189, hkTau: 0.5, skA: 1.51, hkE: 0, hkN: 0.1529, hkS: 0.04252, hkH: 0.6462, hkL: 0.4759, hkC: 0.1, hkP: 0.5609,
   // Pług: rozstaw `plW`, zejście dziobów `plY`, krawędzie `pl0`, `pl1`, `plE` (z asystą `plEa`), skręt w pługu `plA`, `plK`, `plG`, `plX`, `plR`, `plT`,
   // sztywność nóg `pw*`, ochrona przed szpagatem `sp*`
   plW: 0.29, plY: 0.6, plO: 0, pl0: 0.1228, pl1: 0.4271, plE: 0.36, plEa: 0.42, plM: 0.01031, plS: 1, plA: 2.995, plK: 2, plG: 0.1338, plX: 8, plR: 0.9545, plT: 8.31, plP: 1, plSh: 0, plC: 100, pwH: 0.1476, pwS: 0.03547, pwL: 0.7699, pwN: 0.1348, sp0: 0.15, spK: 5,
