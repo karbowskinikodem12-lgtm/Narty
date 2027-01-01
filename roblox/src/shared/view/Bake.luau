@@ -36,15 +36,28 @@ function Bake.terrain(W: any, S: any, parent: Instance)
 		local u = #M.U if kind == 1 then M.U[u + 1] = O[r + 1][c] / S.groom.W M.U[u + 2] = z / S.groom.H elseif kind == 2 then M.U[u + 1] = x / S.powder.W M.U[u + 2] = z / S.powder.H else local w = S.rock.W if key == 3 then M.U[u + 1] = z / w M.U[u + 2] = -y / w else M.U[u + 1] = x / w M.U[u + 2] = -y / w end end
 		v = M.n + 1 M.n = v M.map[k] = v return v
 	end
+	-- stromizna ponad próg skały (dodatnia: skała), lekko poszarpana, żeby granica nie była prostą linią
+	local W1 = {} local function steep(r: number, c: number): number local i = r * nc + c local v = W1[i] if v then return v end v = 0.66 - ny[i] + math.noise((cr[r + 1] + off[c]) * 0.06, (d0 + r * ds) * 0.06) * 0.08 if abs(v) < 1e-4 then v = -1e-4 end W1[i] = v return v end
+	local function cut(M: any, r1: number, c1: number, r2: number, c2: number, w1: number, w2: number, kind: number, key: number): number
+		local i, j = r1 * nc + c1, r2 * nc + c2 local k = -((min(i, j) * 1048576 + max(i, j)) * 8 + key) local v = M.map[k] if v then return v end
+		local a, b, t = vert(M, r1, c1, kind, key), vert(M, r2, c2, kind, key), math.clamp(w1 / (w1 - w2), 0.06, 0.94) v = M.n + 1 M.n = v M.map[k] = v
+		for _, T in { M.P, M.N, M.C } do for q = -2, 0 do local x = T[a * 3 + q] T[v * 3 + q] = x + (T[b * 3 + q] - x) * t end end for q = -1, 0 do local x = M.U[a * 2 + q] M.U[v * 2 + q] = x + (M.U[b * 2 + q] - x) * t end return v
+	end
 	local zones = { { 1, nc } } for c = 1, nc do if off[c] >= -232 then zones = { { 1, c }, { c, nc + 1 - c }, { nc + 1 - c, nc } } break end end
-	for z, Z in zones do local rows = min(if z == 2 then ROWS else ROWS * 2, 18500 // (2 * max(1, Z[2] - Z[1])))
+	for z, Z in zones do local rows = min(if z == 2 then ROWS else ROWS * 2, 16500 // (2 * max(1, Z[2] - Z[1])))
 		for r0 = 0, nr - 2, rows do local L = { new(), new(), new() }
 			for r = r0, min(r0 + rows, nr - 1) - 1 do local A, B = side[r + 1], side[r + 2]
 				for c = Z[1], Z[2] - 1 do
-					local i = r * nc + c local function tri(r1, c1, r2, c2, r3, c3) -- trójkąt trafia do sztruksu, puchu albo skały
+					local function tri(r1, c1, r2, c2, r3, c3) -- trójkąt trafia do sztruksu, puchu albo skały
 						local g = A[1] > 0 and B[1] > 0 if g then for _, e in { { r1, c1 }, { r2, c2 }, { r3, c3 } } do local s = if e[1] == r then A else B if e[2] < s[1] or e[2] > s[2] then g = false break end end end
-						local kind = if g then 1 elseif (ny[i] + ny[i + 1] + ny[i + nc] + ny[i + nc + 1]) / 4 < 0.66 then 3 else 2 local key = kind if kind == 3 then local X, Zz = abs(nx[i]), abs(nz[i]) key = if X > Zz then 3 else 4 end
-						local M = L[kind] local n = #M.I M.I[n + 1] = vert(M, r1, c1, kind, key) M.I[n + 2] = vert(M, r2, c2, kind, key) M.I[n + 3] = vert(M, r3, c3, kind, key) end
+						if g then local M = L[1] local n = #M.I M.I[n + 1] = vert(M, r1, c1, 1, 1) M.I[n + 2] = vert(M, r2, c2, 1, 1) M.I[n + 3] = vert(M, r3, c3, 1, 1) return end
+						local w1, w2, w3 = steep(r1, c1), steep(r2, c2), steep(r3, c3) local i = r1 * nc + c1 local key = if abs(nx[i]) > abs(nz[i]) then 3 else 4
+						if w1 > 0 and w2 > 0 and w3 > 0 then local M = L[3] local n = #M.I M.I[n + 1] = vert(M, r1, c1, 3, key) M.I[n + 2] = vert(M, r2, c2, 3, key) M.I[n + 3] = vert(M, r3, c3, 3, key) return end
+						if w1 <= 0 and w2 <= 0 and w3 <= 0 then local M = L[2] local n = #M.I M.I[n + 1] = vert(M, r1, c1, 2, 2) M.I[n + 2] = vert(M, r2, c2, 2, 2) M.I[n + 3] = vert(M, r3, c3, 2, 2) return end
+						-- granica skały biegnie przez trójkąt tam, gdzie zbocze robi się strome: samotny róg z jednej strony, czworokąt z drugiej
+						if (w1 > 0) == (w2 > 0) then r1, c1, r2, c2, r3, c3, w1, w2, w3 = r3, c3, r1, c1, r2, c2, w3, w1, w2 elseif (w1 > 0) == (w3 > 0) then r1, c1, r2, c2, r3, c3, w1, w2, w3 = r2, c2, r3, c3, r1, c1, w2, w3, w1 end
+						for s = 1, 2 do local lone = s == 1 local kind = if (w1 > 0) == lone then 3 else 2 local k = if kind == 3 then key else 2 local M = L[kind] local p, q = cut(M, r1, c1, r2, c2, w1, w2, kind, k), cut(M, r1, c1, r3, c3, w1, w3, kind, k)
+							if lone then local n = #M.I M.I[n + 1] = vert(M, r1, c1, kind, k) M.I[n + 2] = p M.I[n + 3] = q else local u, v = vert(M, r2, c2, kind, k), vert(M, r3, c3, kind, k) local n = #M.I M.I[n + 1] = p M.I[n + 2] = u M.I[n + 3] = v M.I[n + 4] = p M.I[n + 5] = v M.I[n + 6] = q end end end
 					-- przekątna tam, gdzie krawędź trasy przechodzi do sąsiedniej kolumny, biegnie razem z krawędzią
 					local flip = (A[1] == c and B[1] == c + 1) or (A[2] == c and B[2] == c + 1)
 					if flip then tri(r, c, r, c + 1, r + 1, c + 1) tri(r, c, r + 1, c + 1, r + 1, c) else tri(r, c, r, c + 1, r + 1, c) tri(r, c + 1, r + 1, c + 1, r + 1, c) end
@@ -117,7 +130,7 @@ function Bake.far(D: any, parent: Instance)
 	local pos = table.create(f.R * A) for r = 0, f.R - 1 do for a = 0, A - 1 do local q = raw(r, a) - mid local d = math.sqrt(q.X * q.X + q.Z * q.Z) local e = if d > NEAR then (NEAR + SOFT * (1 - math.exp((NEAR - d) / SOFT))) / d else 1 pos[r * A + a + 1] = (q * e + mid) * K end end
 	local function pt(r, a) return pos[r * A + a % A + 1] end
 	local pics = {} for i, t in f.tex do Mesh.job(function() pics[i] = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) end) end Mesh.wait()
-	for i, t in f.tex do local im = pics[i] local n, s0 = 0, t.s * 85 local eu, ev = 0.5 / t.w, 0.5 / t.h local turn = 0 for r = t.r0, t.r1 - 1, 3 do for a = s0, s0 + 84, 3 do local q0 = pt(r, a) turn += math.sign((pt(r, a + 1) - q0):Cross(pt(r + 1, a) - q0).Y) end end local up = turn > 0
+	for i, t in f.tex do local im = pics[i] local n, s0 = 0, t.s * 85 local eu, ev = (t.g or 0.5) / t.w, 0.5 / t.h local turn = 0 for r = t.r0, t.r1 - 1, 3 do for a = s0, s0 + 84, 3 do local q0 = pt(r, a) turn += math.sign((pt(r, a + 1) - q0):Cross(pt(r + 1, a) - q0).Y) end end local up = turn > 0
 		-- pola siatki dzielone na kawałki mieszczące się w limicie Robloxa; im mniej kawałków, tym krótsze wczytywanie
 		local function build(L: { number })
 			local P, N, U, I, id, c = {}, {}, {}, {}, {}, 0
