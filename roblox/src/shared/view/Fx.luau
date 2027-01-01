@@ -32,16 +32,46 @@ function Spray.update(s, dt, env)
 end
 
 -------------------------------------------------------------------- ŚLADY NART
+-- Narty gracza zostawiają prawdziwy rowek: dno, dwie ścianki i odsyp, tym wyższy, im głębszy śnieg. Siatka składa się z krótkich odcinków używanych w kółko.
+local Groove = {} Groove.__index = Groove Fx.Groove = Groove Fx.surf = nil :: any Fx.ground = nil :: any
+local A = game:GetService("AssetService") local SEC, CHUNKS, STEP, TAIL = 56, 9, 0.24, 0.9
+local function chunk(): any
+	local m = A:CreateEditableMesh() if not m then return nil end local v, n, c, u, far = {}, {}, {}, {}, {} for i, q in { V3(-75, -55, -75), V3(75, 55, 75), V3(75, -55, -75) } do far[i] = m:AddVertex(q) end m:AddTriangle(far[1], far[2], far[3])
+	for i = 1, SEC * 7 do v[i] = m:AddVertex(Vector3.zero) n[i] = m:AddNormal(Vector3.yAxis) c[i] = m:AddColor(Color3.new(1, 1, 1), 1) u[i] = m:AddUV(Vector2.zero) end
+	for s = 0, SEC - 2 do for k = 1, 6 do local a = s * 7 + k local b = a + 7 for _, t in { { a, a + 1, b }, { a + 1, b + 1, b } } do local f = m:AddTriangle(v[t[1]], v[t[2]], v[t[3]]) m:SetFaceNormals(f, { n[t[1]], n[t[2]], n[t[3]] }) m:SetFaceColors(f, { c[t[1]], c[t[2]], c[t[3]] }) m:SetFaceUVs(f, { u[t[1]], u[t[2]], u[t[3]] }) end end end
+	local p = A:CreateMeshPartAsync(Content.fromObject(m), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }) p.Name = "groove" p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CastShadow = false Mesh.still(p) local S = Fx.surf if S then Mesh.surface(p, S.powder.c, S.powder.n, S.powder.r) end p.CFrame = CF(0, -5000, 0) p.Parent = Fx.home return { m = m, p = p, v = v, n = n, c = c, u = u, o = Vector3.zero, k = 0 }
+end
+function Groove.new(): any local s = setmetatable({ list = {}, at = 0, q = {}, d = 0, last = 0, open = false, ready = false }, Groove) :: any task.spawn(function() local ok = pcall(function() for i = 1, CHUNKS do local c = chunk() if not c or s.dead then break end s.list[i] = c end end) s.ready = ok and #s.list > 2 end) return s end
+--- Zapisuje jeden przekrój. `flat`: przekrój zwinięty do punktu (początek albo koniec śladu).
+function Groove.section(s, q: any, flat: boolean, next: boolean?)
+	local C = s.list[s.at] if not C or C.k >= SEC then local prev = s.prev s.at = s.at % #s.list + 1 C = s.list[s.at] C.k = 0 C.o = V3(q[1], q[2], q[3]) * K C.p.CFrame = CF(C.o) for i = 1, SEC * 7 do C.m:SetPosition(C.v[i], Vector3.zero) end if s.open and prev and not next then s:section(prev, false, true) end end
+	local i0 = C.k * 7 local x, y, z, sx, sy, sz, hw, h, ice = q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9] local bw = 0.035 + h * 1.5 local L, H = { -hw - bw, -hw - bw * 0.35, -hw, 0, hw, hw + bw * 0.35, hw + bw }, { -0.02, h * q[10], 0.02, 0.018, 0.02, h * q[11], -0.02 }
+	for k = 1, 7 do local i = i0 + k local o = if flat then 0 else L[k] local wx, wz = x + sx * o, z + sz * o C.m:SetPosition(C.v[i], V3(wx, y + sy * o + (if flat then -0.02 else H[k]), wz) * K - C.o) local t = ({ -0.75, -0.1, 0.7, 0, -0.7, 0.1, 0.75 })[k] * min(1, 0.35 + h * 14) C.m:SetNormal(C.n[i], V3(sx * t, 1, sz * t).Unit) C.m:SetUV(C.u[i], Vector2.new(wx / 8, wz / 8))
+		local e = if k == 3 or k == 5 then 0.62 elseif k == 4 then 0.84 else 1 if ice > 0 then e = e + (0.97 - e) * ice end C.m:SetColor(C.c[i], Color3.new(0.95 * e, 0.965 * (e + (1 - e) * 0.25), 0.98 * (e + (1 - e) * 0.55))) end
+	C.k += 1 s.prev = q
+	for i = C.k * 7 + 1, SEC * 7 do if C.k > 1 then break end C.m:SetPosition(C.v[i], V3(x, y - 0.02, z) * K - C.o) end
+	if C.k < SEC then for k = 1, 7 do C.m:SetPosition(C.v[C.k * 7 + k], V3(x, y - 0.02, z) * K - C.o) end end
+end
+function Groove.add(s, x, y, z, sx, sy, sz, w, _alpha)
+	if not s.ready then return end local q = s.q local p = q[#q] if p then local d = sqrt((x - p[1]) ^ 2 + (z - p[3]) ^ 2) if d < 0.05 then return end if d > 6 then s:lift() else s.d += d end end
+	local g = Fx.ground and Fx.ground(x, z) local pw, ic = if g then g.pw or 0 else 0, if g then g.ic or 0 else 0 local deep = (0.014 + 0.085 * pw) * (1 - 0.75 * ic) q[#q + 1] = { x, y, z, sx, sy, sz, max(0.05, w * 0.5), min(0.085, 0.010 + deep * 0.6 + max(0, w - 0.2) * 0.03 * (1 - ic)), ic, 0.55 + math.random() * 0.7, 0.55 + math.random() * 0.7, d = s.d }
+	while q[1] and s.d - q[1].d > TAIL do local o = table.remove(q, 1) if not s.open then s:section(o, true) s.open = true s.last = o.d elseif o.d - s.last >= STEP then s:section(o, false) s.last = o.d end end
+end
+function Groove.lift(s) table.clear(s.q) if s.open then if s.prev then s:section(s.prev, true) end s.open = false s.prev = nil end end
+function Groove.clear(s) s:lift() for _, C in s.list do C.p.CFrame = CF(0, -5000, 0) C.k = SEC end end
+function Groove.dispose(s) s.dead = true for _, C in s.list do C.p:Destroy() C.m:Destroy() end table.clear(s.list) s.ready = false end
+
 local Track = {} Track.__index = Track Fx.Track = Track
 function Track.light() end
---- Wstęga na śniegu za jedną nartą. Znika po 20 sekundach, bo tyle pozwala Roblox.
-function Track.new(_, _n: number?): any
+--- Ślad pozostałych narciarzy: prosta wstęga, która znika po 20 sekundach, bo tyle pozwala Roblox.
+function Track.new(_, n: number?): any
+	if (n or 0) >= 900 and Fx.surf then return Groove.new() end
 	local p = host("track") local a, b = Instance.new("Attachment"), Instance.new("Attachment") a.Parent = p b.Parent = p local t = Instance.new("Trail") :: any t.Attachment0 = a t.Attachment1 = b t.Enabled = false t.Lifetime = 20 t.MinLength = 0.5 t.FaceCamera = false t.LightInfluence = 1 t.LightEmission = 0 t.Color = ColorSequence.new(Color3.fromRGB(148, 170, 200)) t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(0.8, 0.55), NumberSequenceKeypoint.new(1, 1) }) t.Parent = p return setmetatable({ p = p, a = a, b = b, t = t, on = false }, Track)
 end
 function Track.add(s, x, y, z, sx, sy, sz, w, alpha) local c, d = V3(x, y + 0.03, z) * K, V3(sx, sy, sz) * (w * 0.5 * K) s.a.Position = c - d s.b.Position = c + d if not s.on then s.on = true s.t.Enabled = true end end
 function Track.lift(s) if s.on then s.on = false s.t.Enabled = false end end
 function Track.clear(s) s:lift() s.t:Clear() end
-function Track.imprint() end function Track.own() end
+function Track.imprint() end function Track.own() end Groove.imprint = Track.imprint Groove.own = Track.own Groove.light = Track.light
 function Track.dispose(s) s.p:Destroy() end
 
 -------------------------------------------------------------------- PADAJĄCY ŚNIEG I PĘD POWIETRZA

@@ -22,7 +22,7 @@ local function one(class: string, parent: Instance): any local o = parent:FindFi
 function Env.new(W: any, shared: any, quality: string?): any
 	local s = setmetatable({ W = W, shared = shared, hour = 11, speed = 0, night = 0, w = table.clone(W.clear), target = W.clear, weatherId = "clear", dynamic = false, nextChange = 70, clear = 0, valley = -200, light = 1, t = 0, next = 0, ct = 14, lat = 20 }, Env) :: any
 	s.sun = { intensity = 3 } s.hemi = { intensity = 1 } s.atm = one("Atmosphere", Lighting) s.bloom = one("BloomEffect", Lighting) s.cc = one("ColorCorrectionEffect", Lighting) s.rays = one("SunRaysEffect", Lighting) local T = workspace:FindFirstChildOfClass("Terrain") if T then s.clouds = one("Clouds", T) end
-	for _, d in Lighting:GetChildren() do if d:IsA("DepthOfFieldEffect") then d.Enabled = false end end Lighting.GlobalShadows = true Lighting.ShadowSoftness = 0.15 Lighting.EnvironmentDiffuseScale = 0.45 Lighting.EnvironmentSpecularScale = 0.6 s.bloom.Intensity = 0.24 s.bloom.Size = 20 s.bloom.Threshold = 1.15 s.rays.Intensity = 0.04 s.rays.Spread = 0.6 return s
+	for _, d in Lighting:GetChildren() do if d:IsA("DepthOfFieldEffect") then d.Enabled = false end end Lighting.GlobalShadows = true Lighting.ShadowSoftness = 0.12 Lighting.EnvironmentDiffuseScale = 0.55 Lighting.EnvironmentSpecularScale = 1 s.bloom.Intensity = 0.35 s.bloom.Size = 16 s.bloom.Threshold = 1.6 s.rays.Intensity = 0.04 s.rays.Spread = 0.6 return s
 end
 function Env.set(s, hour, weather, instant) s.hour = hour s:setWeather(weather, instant ~= false) s.next = 0 s.ct = nil end
 function Env.setWeather(s, id, instant) s.weatherId = id s.target = s.W[id] if instant then for k, v in s.target do s.w[k] = v end end end

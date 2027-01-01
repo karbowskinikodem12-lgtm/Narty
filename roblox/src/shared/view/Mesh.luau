@@ -24,15 +24,15 @@ Mesh.still = still
 local function freeze(c: any, name: string): any local r, o = A:CreateDataModelContentAsync(c) if r ~= Enum.CreateContentResult.Success then error(`Nie udało się zapisać {name}: {r}`) end return o end
 --- Nowy obraz albo siatka. Gdy limit pamięci jest chwilowo pełny, czeka, aż zwolnią go inne części.
 local function fresh(name: string, f: () -> any): any for _ = 1, 240 do local o = f() if o then return o end if not Mesh.live then break end task.wait() end error("Brak pamięci na " .. name) end
---- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
+--- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), A krycie, U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
 function Mesh.build(name: string, o: any): any
 	Mesh.breathe() local m = fresh(name, function() return A:CreateEditableMesh() end)
-	local P, N, C, U, I = o.P, o.N, o.C, o.U, o.I local n = #P // 3 local lx, ly, lz, hx, hy, hz = 1e9, 1e9, 1e9, -1e9, -1e9, -1e9
+	local P, N, C, U, I, H = o.P, o.N, o.C, o.U, o.I, o.A local n = #P // 3 local lx, ly, lz, hx, hy, hz = 1e9, 1e9, 1e9, -1e9, -1e9, -1e9
 	local used = table.create(n, false) for i = 1, #I do used[I[i]] = true end
 	local v, nn, c, u = table.create(n), table.create(n), C and table.create(n), U and table.create(n)
 	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 local x, y, z = P[a], P[a + 1], P[a + 2] lx = math.min(lx, x) ly = math.min(ly, y) lz = math.min(lz, z) hx = math.max(hx, x) hy = math.max(hy, y) hz = math.max(hz, z) end
 	local cx, cy, cz = (lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2
-	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 v[i] = m:AddVertex(V3(P[a] - cx, P[a + 1] - cy, P[a + 2] - cz)) nn[i] = m:AddNormal(V3(N[a], N[a + 1], N[a + 2])) if C then c[i] = m:AddColor(Color3.new(C[a], C[a + 1], C[a + 2]), 1) end if U then u[i] = m:AddUV(Vector2.new(U[i * 2 - 1], U[i * 2])) end end
+	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 v[i] = m:AddVertex(V3(P[a] - cx, P[a + 1] - cy, P[a + 2] - cz)) nn[i] = m:AddNormal(V3(N[a], N[a + 1], N[a + 2])) if C then c[i] = m:AddColor(Color3.new(C[a], C[a + 1], C[a + 2]), if H then H[i] else 1) end if U then u[i] = m:AddUV(Vector2.new(U[i * 2 - 1], U[i * 2])) end end
 	if o.bones then local id = {} for j, b in o.bones do local d = table.clone(b) d.CFrame = CFrame.new(-cx, -cy, -cz) * b.CFrame id[j] = m:AddBone(d) end for i = 1, n do if used[i] then local q = o.B[i] local e = table.create(#q) for j = 1, #q do e[j] = id[q[j]] end m:SetVertexBones(v[i], e) m:SetVertexBoneWeights(v[i], o.W[i]) end end end
 	local back = nil if o.two then back = {} for i = 1, n do if used[i] then local a = i * 3 - 2 back[i] = m:AddNormal(V3(-N[a], -N[a + 1], -N[a + 2])) end end end
 	for t = 1, #I, 3 do local i, j, k = I[t], I[t + 1], I[t + 2] if i == j or j == k or i == k then continue end
@@ -54,13 +54,23 @@ function Mesh.image(name: string, w: number, h: number, data: buffer, keep: bool
 	Mesh.breathe() local im = fresh(name, function() return A:CreateEditableImage({ Size = Vector2.new(w, h) }) end) im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data)
 	local src = Content.fromObject(im) if Mesh.live and not keep then src = freeze(src, name) im:Destroy() else Mesh.scope[#Mesh.scope + 1] = im end return { name = name, content = src }
 end
+--- Czy zostaje jeszcze miejsce na obrazy i siatki potrzebne przy budowie trasy.
+function Mesh.room(): boolean local a = A:CreateEditableImage({ Size = Vector2.new(1024, 1024) }) local b = a and A:CreateEditableImage({ Size = Vector2.new(1024, 1024) }) if a then a:Destroy() end if b then b:Destroy() end return b ~= nil end
+--- Obraz materiału, który musi zostać w pamięci. Gdy jej brakuje, powstaje o połowę mniejszy (co drugi punkt), a w ostateczności nic.
+function Mesh.keep(name: string, w: number, h: number, data: buffer): any
+	Mesh.breathe() local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) if im and Mesh.live and not Mesh.room() then im:Destroy() im = nil end if im then im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data) Mesh.scope[#Mesh.scope + 1] = im return { name = name, content = Content.fromObject(im), im = im } end
+	if w < 64 or h < 64 then return nil end Mesh.small = (Mesh.small or 0) + 1 local W, H = w // 2, h // 2 local o = buffer.create(W * H * 4) for y = 0, H - 1 do for x = 0, W - 1 do buffer.writeu32(o, (y * W + x) * 4, buffer.readu32(data, (y * 2 * w + x * 2) * 4)) end end return Mesh.keep(name, W, H, o)
+end
 --- Nakłada obraz na część (`TextureContent`) i zapamiętuje jego nazwę, żeby dało się go potem podmienić na wgrany plik.
 function Mesh.paint(p: any, im: any) p.TextureContent = im.content p:SetAttribute("tex", im.name) end
---- Pełny materiał: kolor, wypukłości, szorstkość. Jeden na zestaw obrazów, reszta to kopie.
+--- Pełny materiał: kolor, wypukłości, szorstkość, metal. Jeden na zestaw obrazów, reszta to kopie.
+--- `mode`: "Overlay" (domyślnie; tam, gdzie obraz jest przezroczysty, widać kolory siatki) albo "Transparency" (wycięcie według krycia obrazu).
 local looks: { [string]: any } = {}
-function Mesh.surface(p: any, col: any, nor: any, rough: any, alpha: boolean?): any
-	local key = `{col and col.name}|{nor and nor.name}|{rough and rough.name}|{alpha == true}` local q = looks[key]
-	if not q then q = A:CreateSurfaceAppearanceAsync({ ColorMap = col and col.content, NormalMap = nor and nor.content, RoughnessMap = rough and rough.content }) if alpha then q.AlphaMode = Enum.AlphaMode.Transparency end looks[key] = q end
+function Mesh.surface(p: any, col: any, nor: any, rough: any, mode: any?, metal: any?): any
+	local m = if mode == true then "Transparency" elseif mode then mode else "Overlay" local key = `{col and col.name}|{nor and nor.name}|{rough and rough.name}|{metal and metal.name}|{m}` local q = looks[key]
+	if not q then q = A:CreateSurfaceAppearanceAsync({ ColorMap = col and col.content, NormalMap = nor and nor.content, RoughnessMap = rough and rough.content, MetalnessMap = metal and metal.content }) q.AlphaMode = (Enum.AlphaMode :: any)[m] looks[key] = q end
 	local s = q:Clone() s.Parent = p return s
 end
+--- Zapomina materiały zrobione z obrazów o nazwach zaczynających się od `pre` (obrazy trasy znikają razem z nią).
+function Mesh.forget(pre: string) for k in looks do if string.find(k, pre, 1, true) then looks[k] = nil end end end
 return Mesh
