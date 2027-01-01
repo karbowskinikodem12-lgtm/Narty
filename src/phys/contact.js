@@ -19,7 +19,11 @@ export function wallOf(g, y, R, out) {
   if (side <= face) { const a = g.v < 0 ? -1 : 1; out.set((Math.cos(m.yaw) * a * sl) / q, 1 / q, (-Math.sin(m.yaw) * a * sl) / q); } else out.set(-Math.sin(m.yaw), 0, -Math.cos(m.yaw)); return pen;
 }
 
+/** Szeroka narta ma większą powierzchnię, więc ten sam puch ugina się pod nią mniej. Na twardym śniegu szerokość nie zmienia nacisku. */
+const floated = (snow, k) => { snow.k *= 1 + snow.pow * (k - 1); return snow; };
+
 export class SkiContactSolver {
+  float = 1;
   /** Układ narty `S` w tym kroku; od nowa liczy sumę sił (F) i momentów (T) względem środka układu buta. */
   begin(S, B) { const i = S.i, q = B.q[i]; this.q = q; this.p = B.p[i]; this.V0 = B.v[i]; this.W = B.o[i]; X.set(1, 0, 0).applyQuaternion(q); Y.set(0, 1, 0).applyQuaternion(q); Z.set(0, 0, 1).applyQuaternion(q); F.set(0, 0, 0); T.set(0, 0, 0); S.box = null; S.wall = 0; S.side = false; S.sink = 0; }
   push() { F.add(f); T.add(_t.crossVectors(r, f)); }
@@ -33,7 +37,7 @@ export class SkiContactSolver {
       if (bx && gap > 0.13) { _t.set(Math.cos(bx.yaw), 0, -Math.sin(bx.yaw)).multiplyScalar(g.v < 0 ? -1 : 1); f.copy(_t).multiplyScalar(clamp(16000 * (bx.W / 2 - Math.abs(g.v)) - 160 * v.dot(_t), 0, 1500)); this.push(); S.side = true; gap -= g.add * g.ny; bx = null; }
       const wp = bx || !g.ramp ? 0 : wallOf(g, c.y, 0, _t); if (wp) { S.wall = Math.max(S.wall, g.h - c.y); f.copy(_t).multiplyScalar(clamp(16000 * Math.min(wp, 0.12) - 160 * v.dot(_t), 0, 2500)); this.push(); S.side = true; continue; }
       if (s === 3) S.alt = clamp(-gap, -0.1, 3); if (gap < -0.12) continue; if (g.h - c.y > 0.42 && Y.y > 0.3) S.wall = Math.max(S.wall, g.h - c.y);
-      const cy = Y.dot(n), tilt = clamp(X.dot(n) + S.twist[s] * cy, -1, 1), snow = snowAt(g, bx, sp, P.snow), vb = v.dot(n) - S.bv[s] * cy, h = HW[s] * tilt; pressure(snow, gap + h, vb, P1); pressure(snow, gap - h, vb, P2); // lewa i prawa krawędź
+      const cy = Y.dot(n), tilt = clamp(X.dot(n) + S.twist[s] * cy, -1, 1), snow = floated(snowAt(g, bx, sp, P.snow), this.float), vb = v.dot(n) - S.bv[s] * cy, h = HW[s] * tilt; pressure(snow, gap + h, vb, P1); pressure(snow, gap - h, vb, P2); // lewa i prawa krawędź
       if (P1.N + P2.N <= 0 && gap < -0.03) continue; if (bx) S.box = bx;
       P.on = true; P.gap = gap; P.cy = cy; P.tilt = tilt; P.N0 = P1.N + P2.N; P.kn = P1.kn + P2.kn; P.cn = P1.cn + P2.cn; P.share = (P2.N - P1.N) / Math.max(1, P1.N + P2.N); P.n.copy(n); P.r.copy(r); P.v.copy(v);
     }
@@ -54,7 +58,7 @@ export class SkiContactSolver {
       const vl = v.dot(t), vs = v.dot(l), al = Math.abs(vl); grip(snow, ed, vs * tilt >= 0, k); const lim = plough(snow, Math.abs(vs) / (al + 0.8)) * N;
       // boczna siła rowka: sprężysta do granicy tarcia, potem narta się ześlizguje
       let y = S.slipS[s]; y += (vs - (al * y) / SNOW.relax) * DT; let Sd = -(SNOW.ks * y + SNOW.cs * vs); if (Math.abs(Sd) > lim) { Sd = Math.sign(Sd) * lim; y = clamp(-(Sd + SNOW.cs * vs) / SNOW.ks, -0.05, 0.05); } S.slipS[s] = y;
-      const D = -(Math.min(1, al * 6) * Math.sign(vl) * (glide(snow, k) + (k.heap || 0) * (1 - 0.5 * snow.ic)) * N + snow.pow * (1.1 + 5 * Math.max(0, P.gap)) * (1 - 0.3 * smooth(8, 20, al)) * vl * 0.42); S.FS[s] = Sd; S.FD[s] = D;
+      const D = -(Math.min(1, al * 6) * Math.sign(vl) * (glide(snow, k) + (k.heap || 0) * (1 - 0.5 * snow.ic)) * N + snow.pow * (1.1 + 5 * Math.max(0, P.gap)) * (1 - 0.3 * smooth(8, 20, al)) * vl * 0.42 / k.float); S.FS[s] = Sd; S.FD[s] = D;
       f.copy(n).multiplyScalar(N).addScaledVector(l, Sd).addScaledVector(t, D); const roll = P.share * N * HW[s]; P.roll = roll * cy; load += N; lat += Sd; cop += N * -z; sv += vs * N; sl += vl * N; e0 += tilt * N; pw += snow.pow * N; S.n.addScaledVector(n, N);
       if (!mid) { P.fx = f.dot(Y) - N * cy; f.addScaledVector(Y, -f.dot(Y) + S.FD0[s]); } // część prostopadła do narty przechodzi przez belkę, reszta prosto na but
       this.push(); T.addScaledVector(_t.crossVectors(X, n), roll);

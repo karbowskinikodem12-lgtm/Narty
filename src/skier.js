@@ -3,16 +3,19 @@ import * as THREE from 'three';
 import { catchShadow } from './shadow.js';
 import { col, lerp, sat, damp, clamp, smooth } from './util.js';
 import { shared } from './terrain.js';
-import { itemById, SKIN_TONES, HAIR_COLORS, BODY } from './data.js';
+import { SKIN_TONES, HAIR_COLORS, BODY } from './data.js';
+import { SHOP, SLOTS, itemById } from './gear.js';
+import { ATLAS, ZONES, paintAtlas } from './art.js';
+import { skiParts, hoodPart, cargoPart } from './gear3d.js';
 import { envTexture } from './sky.js';
 import { assets } from './assets.js';
-import { Cloth, Cords, hemAt, CLOTH_GLSL, buildCage, clothAttribute, clothUniforms } from './cloth.js';
+import { Cloth, Cords, hemAt, CLOTH_GLSL, FIT_GLSL, buildCage, clothAttribute, clothUniforms } from './cloth.js';
 
 const NAMES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'skiL', 'skiR', 'poleL', 'poleR'];
 export const BONE = Object.fromEntries(NAMES.map((n, i) => [n, i]));
-const RG = { jacket: 0, pants: 1, gaiter: 2, skin: 3, glove: 4, gloveAcc: 5, boot: 6, bootAcc: 7, ski: 8, skiEdge: 9, binding: 10, pole: 11, grip: 12, basket: 13, helmet: 14, helmetAcc: 15, pad: 16, lens: 17, frame: 18, strap: 19, hair: 20, pack: 21, packAcc: 22, sole: 23, suit: 24, knit: 25, knitAcc: 26, cuff: 27 }, NR = 28;
+const RG = { jacket: 0, pants: 1, gaiter: 2, skin: 3, glove: 4, gloveAcc: 5, boot: 6, bootAcc: 7, ski: 8, skiEdge: 9, binding: 10, pole: 11, grip: 12, basket: 13, helmet: 14, helmetAcc: 15, pad: 16, lens: 17, frame: 18, strap: 19, hair: 20, pack: 21, packAcc: 22, sole: 23, suit: 24, knit: 25, knitAcc: 26, cuff: 27, hood: 28 }, NR = 29;
 const COM = 0.92, LA = 0.4243, LB = 0.3925, AA = 0.3175, AB = 0.2485; // długości kości
-const KIND = { block: 0, cross: 1, retro: 2, race: 3, neon: 4 };
+const ZU = (n) => { const r = ZONES[n].r; return `vec4(${[r[0] / ATLAS.w, r[1] / ATLAS.h, r[2] / ATLAS.w, r[3] / ATLAS.h].map((v) => v.toFixed(6)).join(', ')})`; }; // strefa tekstury w shaderze
 
 // ---------------------------------------------------------------- CZĘŚCI MODELU
 let PARTS = null, INV = null, ENV = null;
@@ -69,14 +72,14 @@ function hinge(l) {
 function merge(list, cloth) {
   let nv = 0, ni = 0; for (const p of list) { nv += p.geo.attributes.position.count; ni += p.geo.index.count; }
   const A = { position: new Float32Array(nv * 3), normal: new Int8Array(nv * 4), uv: new Uint16Array(nv * 2), skinIndex: new Uint8Array(nv * 4), skinWeight: new Uint8Array(nv * 4), rgn: new Float32Array(nv) }, I = new Uint32Array(ni), C = cloth ? new Float32Array(nv * 4) : null; let v = 0, k = 0;
-  const pack = list.some((p) => p.region === RG.pack); let vj = 0;
-  for (const { geo, region, si, sw, near } of list) {
+  const pack = list.some((p) => p.region === RG.pack); let vj = 0, vp = 0;
+  for (const { geo, region, si, sw, near, on } of list) {
     const a = geo.attributes, n = a.position.count, N = a.normal; A.position.set(a.position.array, v * 3);
     const src = N.isInterleavedBufferAttribute ? N.data.array : N.array, st = N.isInterleavedBufferAttribute ? N.data.stride : N.itemSize; for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A.normal[(v + i) * 4 + c] = src[i * st + c];
     A.uv.set(a.uv.array, v * 2); A.skinIndex.set(si || a.skinIndex.array, v * 4); A.skinWeight.set(sw || a.skinWeight.array, v * 4); A.rgn.fill(region, v, v + n);
-    if (cloth && region < 2) clothAttribute(geo, region, C, v);
-    if (cloth && !region) { vj = v; if (pack) for (let i = 0; i < n; i++) if (a.position.getZ(i) > 0.06 && Math.abs(a.position.getX(i)) < 0.16 && a.position.getY(i) > 1.02) C[(v + i) * 4 + 3] *= 0.2; } // plecak dociska kurtkę
-    if (cloth && near) for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) C[(v + i) * 4 + c] = C[(vj + near[i]) * 4 + c];
+    if (cloth && region < 2 && !near) clothAttribute(geo, region, C, v); if (cloth && region === 1 && !near) vp = v;
+    if (cloth && region === RG.hood) for (let i = 0; i < n; i++) C[(v + i) * 4 + 2] = 1; if (cloth && !region) { vj = v; if (pack) for (let i = 0; i < n; i++) if (a.position.getZ(i) > 0.06 && Math.abs(a.position.getX(i)) < 0.16 && a.position.getY(i) > 1.02) C[(v + i) * 4 + 3] *= 0.2; } // plecak dociska kurtkę
+    if (cloth && near) for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) C[(v + i) * 4 + c] = C[((on ? vp : vj) + near[i]) * 4 + c];
     const ix = geo.index.array; for (let i = 0; i < ix.length; i++) I[k++] = ix[i] + v; v += n;
   }
   const g = new THREE.BufferGeometry(), B = (n, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(A[n], s, norm)); B('position', 3); B('normal', 4, true); B('uv', 2, true); B('skinIndex', 4); B('skinWeight', 4, true); B('rgn', 1); if (C) g.setAttribute('aCl', new THREE.BufferAttribute(C, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
@@ -85,56 +88,67 @@ function merge(list, cloth) {
 // ---------------------------------------------------------------- MATERIAŁ
 function skierMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1), side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // podwinięty materiał ma też spód: podszewkę
-  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 0, 0) }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() }, ...clothUniforms() });
+  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uArt: { value: null }, uL2: { value: new THREE.Color() }, uFit: { value: new THREE.Vector4() }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 0, 0) }, ...clothUniforms() });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild; uniform vec4 uBend, uTwist;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
-      .replace('#include <begin_vertex>', `vR = rgn; vB = position; vec3 transformed = vec3(position);
-        if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB, vBN; uniform float uBuild; uniform vec4 uBend, uTwist, uFit;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
+      .replace('#include <begin_vertex>', `vR = rgn; vB = position; vBN = normal; vec3 transformed = vec3(position);
+        ${FIT_GLSL}
         if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; vec2 w = position.x < 0.0 ? uTwist.xy : uTwist.zw; float e = pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); transformed.y += ((position.z < 0.0 ? b.x : b.y) + (position.x - (position.x < 0.0 ? -0.1768 : 0.1768)) * (position.z < 0.0 ? w.x : w.y)) * e; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         ${CLOTH_GLSL.fpars}
-        varying float vR; varying vec3 vB; uniform vec3 uPal[${NR}], uJ, uA, uP; uniform vec2 uMat[${NR}]; uniform float uKind; vec2 gRM; float gAO;
+        varying float vR; varying vec3 vB, vBN; uniform vec3 uPal[${NR}], uL2; uniform vec2 uMat[${NR}]; uniform sampler2D uArt; uniform vec4 uFit; vec2 gRM; float gAO;
         float line(float d, float w){ float f = fwidth(d); return 1.0 - smoothstep(w, w + max(f, 0.0012), abs(d)); }
         float band(float d, float w){ float f = fwidth(d) * 0.75 + 0.0008; return 1.0 - smoothstep(w - f, w + f, abs(d)); }
         float edge(float d){ float f = fwidth(d) * 0.75 + 0.0008; return smoothstep(-f, f, d); }
-        vec3 jacketCol(vec3 p){
-          float ax = abs(p.x), fr = step(p.z, 0.02), arm = smoothstep(0.215, 0.235, ax + (1.33 - p.y) * 0.02); vec3 c = uJ;
-          if (uKind < 0.5) c = mix(c, uA, edge(p.y - 1.285 + ax * 0.12 * (1.0 - arm)));
-          else if (uKind < 1.5) { vec2 q = vec2(ax, abs(p.y - 1.22)); float k = max(band(q.x, 0.034) * band(q.y, 0.11), band(q.x, 0.11) * band(q.y, 0.034)); c = mix(c, uA, k * (1.0 - arm)); c = mix(c, uA, band(p.y - 1.14, 0.012) * arm); }
-          else if (uKind < 2.5) { c = mix(c, uP, edge(p.y - 1.20)); c = mix(c, uA, edge(p.y - 1.29)); c = mix(c, uJ, edge(p.y - 1.375)); }
-          else if (uKind < 3.5) c = mix(c, uA, band(fract(p.y * 3.4 + ax * 1.7) - 0.5, 0.15));
-          else { c = mix(c, uA, max(band(p.y - 1.17 - ax * 0.55, 0.011), max(band(p.y - 0.885, 0.010), band(p.y - 1.06, 0.007) * arm))); }
-          float torso = fr * step(ax, 0.2);
-          float seam = max(line(p.x, 0.0035) * fr * step(0.87, p.y), max(line(p.y - 1.0 - ax * 0.55, 0.0022) * torso * step(0.07, ax) * step(ax, 0.145), line(p.y - 1.27 + p.x * 0.3, 0.0022) * fr * step(0.05, p.x) * step(p.x, 0.12)));
-          return mix(c, c * 0.22, seam);
-        }
-        vec3 pantsCol(vec3 p){
-          float ax = abs(p.x); vec3 c = uP;
-          if (uKind > 1.5 && uKind < 2.5) c = mix(uJ, c, edge(p.y - 0.42)); else if (uKind > 3.5) c = mix(c, uA, band(p.z - 0.01, 0.009) * step(0.13 + (0.9 - p.y) * 0.11, ax)); else if (uKind < 0.5) c = mix(c, uA, band(p.y - 0.60 + p.z * 0.4, 0.006) * step(0.1, ax));
-          return mix(c, c * 0.3, line(p.y - 0.80 + ax * 0.3, 0.002) * step(p.z, 0.0) * step(0.09, ax));
-        }`)
+        /** Przeszycia puchówki: wzdłuż tułowia i w poprzek rękawów. */
+        float puffAt(vec3 p){ float ax = abs(p.x), arm = step(0.212 + clamp((1.27 - p.y) * 0.28, 0.0, 0.085), ax), q = mix(p.y / 0.072, ((ax - 0.2) * 0.38 + (1.42 - p.y) * 0.92) / 0.066, arm); return pow(abs(sin(q * 3.14159)), 0.55); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        int R = int(vR + 0.5); vec3 tx = texture2D(normalMap, vNormalMapUv).rgb; gAO = tx.b; vec3 base = uPal[R]; gRM = uMat[R]; vec3 p = vB;
-        if (R == 0) { base = p.y > 1.475 ? uPal[2] : jacketCol(p); }
-        else if (R == 1) base = pantsCol(p);
-        else if (R == 24) { float ax = abs(p.x); base = mix(uP, uJ, edge(p.y - 0.93 + ax * 0.5)); base = mix(base, uA, max(band(fract(p.y * 2.6 + ax * 1.9) - 0.5, 0.11), line(p.x, 0.003) * step(p.z, 0.0))); if (p.y > 1.45) base = uPal[2]; }
-        else if (R == 8) { float z = p.z; float a = max(band(z - 0.42 + (abs(p.x) - 0.177) * 1.4, 0.07), max(band(z + 0.40, 0.03), band(z + 0.50, 0.03))); base = mix(base, uPal[9], max(a, step(z, -0.66))); }
-        else if (R == 14 && uPal[15].r + uPal[15].g + uPal[15].b > 0.0) { base = mix(base, uPal[15], band(abs(p.x) - 0.058, 0.007) * step(1.70, p.y)); }
-        if (!gl_FrontFacing && R < 2) base = base * 0.3 + 0.018;
+        int R = int(vR + 0.5); vec3 tx = texture2D(normalMap, vNormalMapUv).rgb; gAO = tx.b; vec3 base = uPal[R]; gRM = uMat[R]; vec3 p = vB, bn = normalize(vBN); float ax = abs(p.x), fr = step(bn.z, 0.0);
+        // strefa grafiki i współrzędne w niej: z rzutu pozy bazowej, więc wzór nie zależy od gęstości siatki
+        vec2 au = vec2(0.5); vec4 ar = vec4(0.0); bool tr = R == 24 && p.y < 0.935;
+        if ((R == 0 || R == 24) && !tr) { au = vec2((p.x + 0.45) / 0.9, (1.57 - p.y) / 0.76); ar = fr > 0.5 ? ${ZU('JF')} : ${ZU('JB')}; }
+        else if (R == 1 || tr) { // nogawka rozwinięta jak walec: wzór nie rozciąga się na boku nogi
+          float k1 = clamp((0.92 - p.y) / 0.444, 0.0, 1.0), k2 = clamp((0.476 - p.y) / 0.306, 0.0, 1.0), cx = p.y > 0.476 ? mix(0.105, 0.144, k1) : mix(0.144, 0.177, k2), cz = mix(0.012, 0.045, k2), d = ax - cx, th = atan(d, abs(p.z - cz) + 1e-4) * 0.0828, x1 = cx + (d > 0.0 ? th : mix(d, th, smoothstep(0.86, 0.74, p.y)));
+          au = vec2(sign(p.x) * x1 / 0.64 + 0.5, (1.08 - p.y) / 1.0); ar = fr > 0.5 ? ${ZU('PF')} : ${ZU('PB')}; }
+        else if (R == 8 && abs(bn.y) > 0.38) { float L = step(p.x, 0.0); au = vec2((p.x - mix(0.1768, -0.1768, L)) / 0.17 + 0.5, (p.z + 1.0) / 1.85); ar = bn.y > 0.0 ? (L > 0.5 ? ${ZU('SL')} : ${ZU('SR')}) : (L > 0.5 ? ${ZU('BL')} : ${ZU('BR')}); }
+        else if (R == 14 || R == 25) { if (bn.y > 0.8) { au = vec2((p.x + 0.13) / 0.26, (p.z + 0.18) / 0.35); ar = ${ZU('HT')}; } else { au = vec2(atan(ax, -p.z - 0.03) / 3.14159, (1.84 - p.y) / 0.3); ar = p.x < 0.0 ? ${ZU('HL')} : ${ZU('HR')}; } }
+        else if (R == 19) { au = vec2(atan(ax, -p.z - 0.03) / 3.14159, (1.68 - p.y) / 0.06); ar = ${ZU('T')}; }
+        else if (R == 4) { vec3 q = vec3(ax, p.yz) - vec3(0.401, 0.896, -0.083); au = vec2(dot(q, vec3(0.123, -0.311, 0.943)) / 0.2 + 0.5, (dot(q, vec3(0.347, -0.875, -0.335)) + 0.176) / 0.356); ar = ${ZU('G')}; }
+        else if (R == 6) { au = vec2((p.z + 0.165) / 0.3, (0.305 - p.y) / 0.3); ar = ${ZU('F')}; }
+        vec2 gx = dFdx(au) * ar.zw, gy = dFdy(au) * ar.zw; if (ar.z > 0.0) base = textureGrad(uArt, ar.xy + clamp(au, 0.002, 0.998) * ar.zw, gx, gy).rgb;
+        if (R == 0) { if (p.y > 1.475) base = uPal[2]; else {
+          float torso = fr * step(ax, 0.2), seam = max(line(p.x, 0.0035) * fr * step(0.87, p.y), max(line(p.y - 1.0 - ax * 0.55, 0.0022) * torso * step(0.07, ax) * step(ax, 0.145), line(p.y - 1.27 + p.x * 0.3, 0.0022) * fr * step(0.05, p.x) * step(p.x, 0.12)));
+          base *= 1.0 - 0.72 * seam; if (uFit.w > 0.0) base *= mix(0.62, 1.04, puffAt(p)); } }
+        else if (R == 1) base *= 1.0 - 0.6 * line(p.y - 0.80 + ax * 0.3, 0.002) * step(p.z, 0.0) * step(0.09, ax);
+        else if (R == 24) { base *= 1.0 - 0.7 * line(p.x, 0.003) * step(p.z, 0.0); if (p.y > 1.45) base = uPal[2]; }
+        else if (R == 17) base = mix(base, uL2, smoothstep(1.668, 1.612, p.y));
+        else if (R == 8 && ar.z == 0.0) base = uPal[9];
+        else if (R == 9) { base = vec3(0.56, 0.58, 0.6); gRM = vec2(0.28, 0.9); }
+        if (!gl_FrontFacing && (R < 2 || R == 28)) base = base * 0.3 + 0.018;
         diffuseColor.rgb = base * mix(1.0, gAO, 0.8);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRM.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gRM.y;')
       .replace('#include <normal_fragment_maps>', `
-        vec3 mapN = vec3(tx.rg * 2.0 - 1.0, 0.0); mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN); ${CLOTH_GLSL.fnormal}`)
+        vec3 mapN = vec3(tx.rg * 2.0 - 1.0, 0.0); mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale; normal = normalize(tbn * mapN); ${CLOTH_GLSL.fnormal}
+        if (uFit.w > 0.0 && R == 0 && vB.y < 1.47) { float h0 = puffAt(vB) * uFit.w; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection; normal = normalize(abs(det) * normal - sign(det) * (dFdx(h0) * r1 + dFdy(h0) * r2)); }`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAO); reflectedLight.indirectSpecular *= gAO;');
   };
   m.customProgramCacheKey = () => 'skier'; return catchShadow(m);
 }
 
+const arts = new Map();
+/** Tekstura stroju. Ta sama kombinacja przedmiotów i kolorów jest malowana raz, a znika, gdy nikt jej już nie nosi. */
+function artTexture(gear, over, width) {
+  const key = [width, ...Object.keys(gear).map((k) => gear[k].id + (over[k] || ''))].join('|'); let a = arts.get(key); if (!a) { const t = new THREE.CanvasTexture(paintAtlas(gear, over, width)); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; arts.set(key, (a = { t, n: 0, key })); } a.n++; return a;
+}
+function dropArt(a) { if (a && --a.n <= 0) { a.t.dispose(); arts.delete(a.key); } }
+
 export class Skier {
-  /** @param cfg {skis, helmets, suits, goggles, look} – identyfikatory z profilu lub gotowe kolory. */
+  /** Szerokość tekstury stroju: gracz i pozostali narciarze. Ustawia ją gra zależnie od jakości grafiki. */
+  static size = { me: 2048, npc: 1024 };
+  /** @param cfg {skis, jackets, pants, helmets, goggles, gloves, boots, look}: identyfikatory z profilu. */
   constructor(cfg, { ghost = false, lod = 0, cloth = false, cords = true } = {}) {
-    parts(); this.soft = cloth; this.trim = cords; this.view = { dist: 0, floor: null, lo: false }; this.ghost = ghost; this.lod = lod; this.root = new THREE.Group(); this.root.updateMatrixWorld = function (f) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = COM; this.rig.position.y = -COM;
+    parts(); this.width = lod || ghost ? Skier.size.npc : Skier.size.me; this.soft = cloth; this.trim = cords; this.view = { dist: 0, floor: null, lo: false }; this.ghost = ghost; this.lod = lod; this.root = new THREE.Group(); this.root.updateMatrixWorld = function (f) { if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; this.pivot = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.pivot); this.pivot.add(this.rig); this.pivot.position.y = COM; this.rig.position.y = -COM;
     this.bones = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; this.rig.add(b); return b; }); this.skeleton = new THREE.Skeleton(this.bones, INV.map((m) => m.clone())); this.mat = skierMaterial();
     if (ghost) Object.assign(this.mat, { transparent: true, opacity: 0.32, depthWrite: false, emissive: col('#2aa8ff'), emissiveIntensity: 0.5 });
     this.s = { lean: 0, steer: 0, tuck: 0, brake: 0, air: 0, comp: 0, pre: 0, spread: 0, grab: 0, hock: 0, hs: 1, push: 0, crash: 0, limp: 0, tuckAir: 0, look: 0, twist: 0, flipDir: 0, cheer: 0, wob: 0, wd: 1, reach: 0, getup: 0, sit: 0, take: 0, cross: 0, ball: 0 }; this.phase = Math.random() * 6; this.t = Math.random() * 10; this.grabKind = 'mute';
@@ -142,18 +156,19 @@ export class Skier {
   }
   dress(cfg) {
     if (this.mesh) { this.mesh.geometry.dispose(); this.mesh.removeFromParent(); }
-    const su = cfg.suit || itemById('suits', cfg.suits), sk = cfg.ski || itemById('skis', cfg.skis), he = cfg.helmet || itemById('helmets', cfg.helmets), go = itemById('goggles', cfg.goggles), look = cfg.look || { skin: 1, hair: 'none', hairColor: 0, body: 'norm' };
-    const u = this.mat.userData.u, k = (BODY.find((b) => b.id === look.body) || BODY[1]).k, P = u.uPal.value, M = u.uMat.value, dark = col('#14171e'), J = col(look.jacket || su.c[0]), A = col(su.c[1]), T = col(look.pants || su.c[2]);
-    u.uKind.value = KIND[su.kind] ?? 0; u.uBuild.value = (k - 1) * 0.16; u.uJ.value.copy(J); u.uA.value.copy(A); u.uP.value.copy(T); const hc = col(look.helmet || he.c[0]), h2 = col(he.c[1]), s0 = col(look.ski || sk.c[0]), s1 = col(sk.c[1]), s2 = col(sk.c[2]), lens = col(look.lens || go.c), gear = look.gear ? col(look.gear) : null, light = (c) => c.r + c.g + c.b > 1.5, neck = light(J) ? dark : J.clone().multiplyScalar(0.55);
-    const set = (n, c, r = 0.78, m = 0) => { P[RG[n]].copy(c instanceof THREE.Color ? c : col(c)); M[RG[n]].set(r, m); };
-    set('jacket', J, 0.7); set('pants', T, 0.76); set('gaiter', neck, 0.9); set('skin', SKIN_TONES[look.skin] || SKIN_TONES[1], 0.55); set('glove', dark, 0.62); set('gloveAcc', gear || A, 0.6); set('boot', '#23272f', 0.32); set('bootAcc', gear || A, 0.35); set('ski', s0, 0.22, 0.05); set('skiEdge', s1, 0.22, 0.05); set('binding', '#1a1d23', 0.38, 0.2); set('pole', gear || (sk.c[2] === '#ffffff' ? '#aab1bb' : s2), 0.3, 0.55); set('grip', '#15171c', 0.7); set('basket', gear || s1, 0.45);
-    set('helmet', hc, he.metal ? 0.22 : 0.3, he.metal ? 0.85 : 0); set('helmetAcc', h2, 0.4, 0); set('pad', '#1b1e25', 0.9); set('lens', lens.clone().lerp(col('#000000'), 0.12), 0.07, 0.78); set('frame', '#15181e', 0.45); set('strap', gear || A, 0.8); set('hair', HAIR_COLORS[look.hairColor] || HAIR_COLORS[0], 0.55); set('pack', su.pack || '#333333', 0.75); set('packAcc', dark, 0.8); set('sole', '#101216', 0.8); set('suit', J, 0.42); set('knit', hc, 0.95); set('knitAcc', h2, 0.95); set('cuff', dark, 0.8);
+    const G = Object.fromEntries(SLOTS.map(([c]) => [c, itemById(c, cfg[c])])), { jackets: ja, pants: pa, skis: sk, helmets: he, goggles: go, gloves: gl, boots: bo } = G, look = cfg.look || { skin: 1, hair: 'none', hairColor: 0, body: 'norm' }, full = !!ja.full, over = { jackets: look.jacket, pants: look.pants, skis: look.ski, helmets: look.helmet };
+    const u = this.mat.userData.u, k = (BODY.find((b) => b.id === look.body) || BODY[1]).k, P = u.uPal.value, M = u.uMat.value, dark = col('#14171e'), J = col(look.jacket || ja.c[0]), lens = col(look.lens || go.c[0]), gear = look.gear ? col(look.gear) : null, light = (c) => c.r + c.g + c.b > 1.5, neck = light(J) ? dark : J.clone().multiplyScalar(0.55), old = this.art;
+    this.art = artTexture(G, over, this.width); dropArt(old); u.uArt.value = this.art.t; u.uBuild.value = (k - 1) * 0.16; u.uFit.value.set(full ? 0 : (ja.fit || 0) / 1000, full ? 0 : (pa.fit || 0) / 1000, !full && ja.fit >= 16 ? 0.042 : 0, !full && ja.puff ? 0.011 : 0); u.uL2.value.copy(look.lens ? lens : col(go.c[1])).lerp(col('#000000'), 0.12);
+    const set = (n, c, r = 0.78, m = 0) => { P[RG[n]].copy(c instanceof THREE.Color ? c : col(c)); M[RG[n]].set(r, m); }, yoke = ja.art.find((a) => a[0] === 'yoke');
+    set('jacket', J, ja.puff ? 0.5 : 0.7); set('pants', pa.c[0], 0.76); set('gaiter', neck, 0.9); set('skin', SKIN_TONES[look.skin] || SKIN_TONES[1], 0.55); set('glove', gl.c[0], 0.62); set('gloveAcc', gear || gl.c[1], 0.6); set('boot', bo.c[0], 0.3); set('bootAcc', gear || bo.c[1], 0.35); set('ski', sk.c[0], 0.2, 0.05); set('skiEdge', sk.c[sk.cat === 'carving' ? 1 : 2] || sk.c[1], 0.4); set('binding', '#1a1d23', 0.38, 0.2); set('pole', gear || (light(col(sk.c[1])) ? '#aab1bb' : sk.c[1]), 0.3, 0.55); set('grip', '#15171c', 0.7); set('basket', gear || sk.c[1], 0.45);
+    set('helmet', he.c[0], he.metal ? 0.22 : 0.3, he.metal ? 0.85 : 0); set('helmetAcc', he.c[1], 0.4, 0); set('pad', '#1b1e25', 0.9); set('lens', lens.clone().lerp(col('#000000'), 0.12), 0.07, 0.78); set('frame', go.c[2], 0.45); set('strap', go.c[3], 0.8); set('hair', HAIR_COLORS[look.hairColor] || HAIR_COLORS[0], 0.55); set('pack', ja.pack || '#333333', 0.75); set('packAcc', dark, 0.8); set('sole', '#101216', 0.8); set('suit', J, 0.42); set('knit', he.c[0], 0.95); set('knitAcc', he.c[1], 0.95); set('cuff', dark, 0.8); set('hood', yoke ? ja.c[yoke[2]] : J, ja.puff ? 0.5 : 0.72);
     const kind = he.kind || 'classic', want = (n) => {
-      if (n === 'suit') return !!su.tight; if (n === 'jacket' || n === 'pants') return !su.tight; if (n.startsWith('pack')) return !!su.pack; if (n.startsWith('hair_')) return n === `hair_${look.hair || 'none'}`;
+      if (n.startsWith('ski.board')) return false; if (n === 'suit') return full; if (n === 'jacket' || n === 'pants') return !full; if (n.startsWith('pack')) return !!ja.pack; if (n.startsWith('hair_')) return n === `hair_${look.hair || 'none'}`;
       if (n.startsWith('beanie')) return kind === 'beanie'; if (n.startsWith('race')) return kind === 'race'; if (n === 'helmet.shell') return kind !== 'beanie' && kind !== 'race'; if (n.startsWith('helmet')) return kind !== 'beanie' && !(kind === 'race' && n === 'helmet.shell'); if (n.startsWith('brim')) return kind === 'brim'; if (n.startsWith('mohawk')) return kind === 'mohawk'; return true;
     };
     const L = []; for (const [n, p] of parts()) { const l = n.endsWith('@1'), b = l ? n.slice(0, -2) : n; if (l === !!this.lod && want(b)) L.push(p); }
-    const soft = this.soft && !su.tight; this.cloth?.dispose(); this.cloth = soft ? new Cloth(buildCage(PARTS.get('jacket').geo, PARTS.get('pants').geo, ['L', 'R'].flatMap((e) => ['boot.shell', 'boot.cuff', 'boot.strap', 'boot.buckle'].map((n) => PARTS.get(n + e).geo))), u, INV, this.trim ? this.cords(su, gear || A) : null) : null; if (this.cloth?.cords) this.root.add(this.cloth.cords.mesh); if (!soft) u.uCl.value = 0;
+    const lo = this.lod ? '@1' : ''; L.push(...skiParts(sk.shape, this.lod)); if (ja.hood && !full) L.push({ ...hoodPart(this.lod), region: RG.hood }); if (pa.cargo && !full) L.push(cargoPart(PARTS.get('pants' + lo), this.lod));
+    const soft = this.soft && !full; this.cloth?.dispose(); this.cloth = soft ? new Cloth(buildCage(PARTS.get('jacket').geo, PARTS.get('pants').geo, ['L', 'R'].flatMap((e) => ['boot.shell', 'boot.cuff', 'boot.strap', 'boot.buckle'].map((n) => PARTS.get(n + e).geo))), u, INV, this.trim ? this.cords(ja, gear || col(ja.c[1])) : null) : null; if (this.cloth?.cords) this.root.add(this.cloth.cords.mesh); if (!soft) u.uCl.value = 0;
     const m = (this.mesh = new THREE.SkinnedMesh(merge(L, soft), this.mat)); m.bind(this.skeleton, _I); m.castShadow = !this.ghost; m.receiveShadow = !this.ghost; m.frustumCulled = false; this.rig.add(m); this.meshes = [m];
   }
   /** Luźne elementy stroju: ściągacze kurtki, końcówki pasków plecaka i karnet przy kieszeni. */
@@ -268,7 +283,7 @@ export class Skier {
     const d = _t1.subVectors(C, A), L = clamp(d.length(), Math.abs(la - lb) + 0.03, la + lb - 0.004); d.normalize();
     const x = (la * la - lb * lb + L * L) / (2 * L), h = Math.sqrt(Math.max(0, la * la - x * x)), p = _t2.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(), M = _t3.copy(A).addScaledVector(d, x).addScaledVector(p, h), E = _t4.copy(A).addScaledVector(d, L); aim(a, A, M, p); aim(b, M, E, p);
   }
-  dispose() { this.cloth?.dispose(); this.mesh.geometry.dispose(); this.mat.dispose(); this.skeleton.dispose(); this.root.removeFromParent(); }
+  dispose() { dropArt(this.art); this.art = null; this.cloth?.dispose(); this.mesh.geometry.dispose(); this.mat.dispose(); this.skeleton.dispose(); this.root.removeFromParent(); }
 }
 /** Sprężyna z tłumieniem: ruch dobiega do celu z naturalnym opóźnieniem i lekkim przeniesieniem. */
 class Spring {
@@ -280,7 +295,8 @@ const _I = new THREE.Matrix4(), _I4 = Q(), _p = V(), _chest = V(), _foot = V(), 
 const q = (o, x, y, z) => o.setFromEuler(_eu.set(x, y, z, 'YXZ'));
 /** Ustawia kość tak, by jej oś −Y wskazywała z A do M, a przód (−Z) w stronę zgięcia. */
 function aim(b, A, M, front) { _y.subVectors(A, M).normalize(); _z.copy(front).negate(); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); b.position.copy(A); b.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); }
-export function randomOutfit(r) {
-  const c = ['#e4002b', '#1769d2', '#f4b400', '#2f8f5b', '#ff7a1a', '#7a4fd0', '#e9edf2', '#3cd3c5', '#22262f', '#ff5fa2'], a = r.pick(c); let b = r.pick(c); if (a === b) b = '#e9edf2';
-  return { suit: { kind: r.pick(['block', 'block', 'race', 'neon', 'retro']), c: [a, b, r.pick(['#22262f', '#262c38', '#3a4252', '#1b2f57'])] }, ski: { c: [r.pick(c), r.pick(c), '#22262f'], st: [5, 5, 5, 5] }, helmet: { kind: r.pick(['classic', 'classic', 'race', 'beanie', 'brim']), c: [r.pick(c), '#e9edf2'] }, goggles: r.pick(['g0', 'g1', 'g2', 'g4']), look: { skin: r.int(0, 5), hair: r.pick(['none', 'none', 'pony', 'long']), hairColor: r.int(0, 4), body: r.pick(['slim', 'norm', 'big']) } };
+/** Strój przypadkowego narciarza z tej samej kolekcji, co w sklepie. Zawodnicy noszą kombinezony i narty carvingowe. */
+export function randomOutfit(r, race = false) {
+  const any = (cat, f = () => true) => r.pick(SHOP[cat].filter((i) => !i.sec && f(i))).id, style = r.pick(['freestyle', 'freeride', undefined]), same = (i) => i.style === style, suit = race && r() < 0.7;
+  return { skis: any('skis', (i) => (race ? i.cat === 'carving' : style === 'freestyle' ? i.cat === 'freestyle' : i.cat !== 'freestyle')), jackets: any('jackets', (i) => (suit ? i.full : !i.full && same(i))), pants: any('pants', same), helmets: any('helmets', (i) => (suit ? i.kind === 'race' : same(i))), goggles: any('goggles'), gloves: any('gloves'), boots: any('boots', (i) => !race || i.style !== 'freestyle'), look: { skin: r.int(0, 5), hair: r.pick(['none', 'none', 'pony', 'long']), hairColor: r.int(0, 4), body: r.pick(['slim', 'norm', 'big']) } };
 }

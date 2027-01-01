@@ -86,7 +86,7 @@ export class Environment {
     shared.uTime.value += dt; if (shared.uTime.value > 7200) shared.uTime.value -= 7200;
     this.hour = (this.hour + dt * this.speed) % 24;
     const w = this.w, t = this.target; for (const k of ['cloud', 'snow', 'fog', 'wind', 'sun', 'amb']) w[k] = damp(w[k], t[k], 0.22, dt);
-    const f = (this.hour - 7) / 10, a = f * Math.PI, el = this.hour > 5 && this.hour < 19 ? Math.sin(a) * 34 : -30, E = clamp(el, -12, 22);
+    const clear = 1 - (this.clear || 0); /* gogle przebijają część mgły */ const f = (this.hour - 7) / 10, a = f * Math.PI, el = this.hour > 5 && this.hour < 19 ? Math.sin(a) * 34 : -30, E = clamp(el, -12, 22);
     let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].e < E) i++; const A = KEYS[i], B = KEYS[i + 1], k = sat((E - A.e) / (B.e - A.e));
     const night = 1 - smooth(-7, 1.5, el), moon = el < -4; this.night = night; shared.uNight.value = night; shared.uWind.value = w.wind;
     const er = (Math.max(el, -14) * Math.PI) / 180, az = lerp(-1.05, 1.05, sat(f)); // rano z lewej, wieczorem z prawej, zawsze trochę z przodu
@@ -95,7 +95,7 @@ export class Environment {
     const u = this.u; u.uTop.value.lerpColors(A.top, B.top, k).lerp(_c.copy(GREY_TOP).multiplyScalar(dark), grey * 0.85); u.uHor.value.lerpColors(A.hor, B.hor, k).lerp(_c.copy(GREY_HOR).multiplyScalar(dark), grey * 0.8);
     u.uSunCol.value.lerpColors(A.sun, B.sun, k); u.uCloud.value = w.cloud; u.uFogK.value = sat(w.fog / 0.0085);
     u.uCloudCol.value.lerpColors(u.uHor.value, _c.set(0xffffff), 0.45 * (1 - night)).multiplyScalar(lerp(0.95, 0.75, grey) * lerp(1, 0.9, night));
-    this.scene.fog.color.copy(u.uHor.value); this.scene.fog.density = w.fog * lerp(this.thin, 1, smooth(0.0002, 0.0015, w.fog));
+    this.scene.fog.color.copy(u.uHor.value); this.scene.fog.density = w.fog * clear * lerp(this.thin, 1, smooth(0.0002, 0.0015, w.fog));
     // w dolinie zalega mgła, najgęstsza rano, wieczorem i przy złej pogodzie
     const F = fogU.fogH.value; F.z = this.valley; F.x = lerp(0.0004, 0.0011, Math.max(smooth(20, 6, el) * (1 - night), sat(w.fog / 0.004))) * lerp(1, 0.6, night); F.w = (1 - grey * 0.8) * (1 - night * 0.7); const fs = fogU.fogSun.value;
     const li = lerp(A.si, B.si, k) * lerp(1, w.sun, night > 0.5 ? 0.6 : 1);

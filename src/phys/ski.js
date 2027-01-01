@@ -26,7 +26,7 @@ export class SkiPhysics {
 
   /** Jeden krok: kontakt w przekrojach, ruch belki i siły przekazane na but. `k`: cechy nart, `sp`: prędkość jazdy. */
   apply(B, world, k, sp) {
-    solver.begin(this, B); solver.detect(this, world, sp); for (const b of BEAMS) this.flex(b); // nacisk śniegu i ugięcie liczone razem, niejawnie, więc sztywny śnieg nie rozchwieje narty
+    solver.begin(this, B); solver.float = k.float; solver.detect(this, world, sp); for (const b of BEAMS) this.flex(b); // nacisk śniegu i ugięcie liczone razem, niejawnie, więc sztywny śnieg nie rozchwieje narty
     solver.solve(this, k); for (const b of BEAMS) this.warp(b); this.front = this.bend[0]; this.rear = this.bend[NS - 1]; solver.deliver(this, B); return this.load;
   }
   /** Nachylenie wygiętej narty w przekroju `s`. */

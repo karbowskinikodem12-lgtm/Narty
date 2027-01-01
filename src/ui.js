@@ -1,13 +1,17 @@
 // PEAKLINE: menu, sklep, wygląd, kariera, wyzwania, ranking, HUD, wyniki i powiadomienia.
-import { TRAILS, TRACKS, SECRET_TRACKS, MODES, WEATHERS, TIMES, CAREER, CAREER_MAPS, CHAPTER_STARS, CAREER_EVENTS, REGION_MAPS, SHOP, ACHIEVEMENTS, MEDALS, SKIN_TONES, HAIR, HAIR_COLORS, BODY, GEAR_COLORS, MISSIONS, RANKS, TRICK_BOOK, GRABS, GRAB_GUIDE, PARK_ZONES, trailById, itemById, eventTarget, medalOf, medalTargets } from './data.js';
+import { TRAILS, TRACKS, SECRET_TRACKS, MODES, WEATHERS, TIMES, CAREER, CAREER_MAPS, CHAPTER_STARS, CAREER_EVENTS, REGION_MAPS, SHOP, ACHIEVEMENTS, MEDALS, SKIN_TONES, HAIR, HAIR_COLORS, BODY, GEAR_COLORS, MISSIONS, RANKS, SLOTS, SKI_CATS, SKI_STATS, PERKS, SETS, perksOf, wornSet, setPrice, TRICK_BOOK, GRABS, GRAB_GUIDE, PARK_ZONES, trailById, itemById, eventTarget, medalOf, medalTargets } from './data.js';
 import { profile } from './save.js';
 import { Course } from './terrain.js';
 import { MapView } from './map.js';
 import { altitude, AREAS } from './massif-data.js';
 import { SECRETS, secretById } from './secrets.js';
 import { loadArea } from './assets.js';
+import { icon } from './art.js';
 import { fmtTime, fmtInt, esc, clamp, sat } from './util.js';
 
+/** Kolory gracza zapisywane razem z własnym zestawem. */
+const FIT_COLORS = ['jacket', 'pants', 'helmet', 'lens', 'ski', 'gear'];
+const secWord = (n) => (n === 1 ? 'sekretną trasę' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? 'sekretne trasy' : 'sekretnych tras');
 const FREE = (m) => m === 'freeride' || m === 'park';
 const LOGO = (tag = '') => `<div class="logo ${tag}" role="img" aria-label="PEAKLINE. Find your line. Own the mountain."><svg class="mark" viewBox="0 0 132 80" aria-hidden="true"><use href="#pk-mark"/></svg><span class="word" aria-hidden="true">PE<svg viewBox="0 0 56 70"><use href="#pk-a"/></svg>KLINE</span><em aria-hidden="true">FIND YOUR LINE. OWN THE MOUNTAIN.</em></div>`;
 /** Odznaka rangi: tyle szczytów, ile stopni. */
@@ -43,7 +47,7 @@ function secretArt(s, known) {
 
 export class UI {
   constructor() {
-    this.mapv = new MapView(this); this.root = $('#ui'); this.screen = ''; this.sel = { mode: 'freeride', trail: 'alp1', weather: 'def', time: 'def' }; this.shopCat = 'skis'; this.lookCat = 'suits'; this.shown = 0; this.tryOn = null; this.cache = {}; this.toastQ = []; 
+    this.mapv = new MapView(this); this.root = $('#ui'); this.screen = ''; this.sel = { mode: 'freeride', trail: 'alp1', weather: 'def', time: 'def' }; this.shopCat = 'skis'; this.lookCat = 'fits'; this.filter = {}; this.trySet = null; this.shown = 0; this.tryOn = null; this.cache = {}; this.toastQ = []; 
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; this.g.audio.start(); this.act(b.dataset.act, b.dataset.v); });
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest?.('#ui button') && !e.target.closest('button').contains(e.relatedTarget)) this.g?.audio.hover(); });
     this.root.addEventListener('input', (e) => this.onInput(e)); this.root.addEventListener('change', (e) => this.onInput(e));
@@ -78,7 +82,7 @@ export class UI {
       case 'startrun': { const s = this.sel; return this.launch({ mode: s.mode, trail: s.trail, weather: s.weather === 'def' || s.weather === 'dyn' ? undefined : s.weather, hour: s.time === 'def' ? undefined : TIMES[s.time].hour, dynamic: s.weather === 'dyn' }); }
       case 'event': { const e = CAREER_EVENTS.find((x) => x.id === v); return this.launch({ mode: e.mode, trail: e.trail, weather: e.weather, hour: e.hour, event: e }); }
       case 'zone': return this.launch({ mode: 'park', trail: 'trickpark', zone: +v }); case 'mission': profile.d.mission = v; profile.save(); return this.refresh('challenges'); case 'rewind': return g.rewind();
-      case 'cat': this.shopCat = v; this.tryOn = null; g.redress(); return this.refresh('shop'); case 'lcat': this.lookCat = v; return this.refresh('customize'); case 'wear': { const [c, id] = v.split(':'); profile.buyOrEquip(c, id); g.redress(); return this.refresh('customize'); } case 'item': return this.pick(v); case 'buy': return this.buy();
+      case 'cat': { const [c, to] = v.split(':'); this.shopCat = c; this.tryOn = this.trySet = null; g.redress(); to ? this.show('shop') : this.refresh('shop'); return this.toItem(); } case 'filt': this.filter[this.shopCat] = v; this.refresh('shop'); return this.toItem(); case 'set1': return this.pickSet(v); case 'buyset': return this.buySet(v); case 'fitsave': case 'fitwear': case 'fitdel': case 'fitrand': return this.fit(a, v); case 'lcat': this.lookCat = v; this.refresh('customize'); return this.toItem(); case 'wear': { const [c, id] = v.split(':'); profile.buyOrEquip(c, id); g.redress(); return this.refresh('customize'); } case 'item': return this.pick(v); case 'buy': return this.buy();
       case 'look': { const [k, x] = v.split(':'); profile.d.look[k] = isNaN(x) || x === '' ? x : +x; if (x === 'null') profile.d.look[k] = null; profile.save(); g.redress(); return this.refresh('customize'); }
       case 'claim': { const r = profile.claimDaily(v); if (r) { au.buy(); this.toast('Wyzwanie ukończone', `+${r.coins} monet`); this.levelToasts(r); } return this.refresh(this.screen); }
       case 'set': { const [k, x] = v.split(':'); this.setting(k, x === 'true' ? true : x === 'false' ? false : x); return this.refresh('settings'); }
@@ -112,7 +116,7 @@ export class UI {
 
   // ---------------------------------------------------------------- EKRANY
   show(s) {
-    this.closeModal(); const free = (x) => x === 'shop' || x === 'customize'; if (s !== 'shop' && this.tryOn) { this.tryOn = null; this.g.redress(); }
+    this.closeModal(); const free = (x) => x === 'shop' || x === 'customize'; if (s !== 'shop' && (this.tryOn || this.trySet)) { this.tryOn = this.trySet = null; this.g.redress(); }
     // poprzedni ekran odjeżdża, nowy wjeżdża; przyciski działają od razu
     document.querySelectorAll('.ghost').forEach((e) => e.remove()); if (this.screen && this.screen !== s && this.root.firstChild) { const q = this.root.cloneNode(true); q.removeAttribute('id'); q.className = `ghost ${this.root.className}`; q.setAttribute('aria-hidden', 'true'); q.inert = true; document.body.append(q); q.scrollTop = this.root.scrollTop; setTimeout(() => q.remove(), 240); if (s && this.screen !== 'res') this.g.audio.swoosh?.(); }
     this.screen = s; if (!s) { this.root.innerHTML = ''; this.root.className = ''; this.touchMode(); return; }
@@ -173,28 +177,61 @@ export class UI {
 
   // ---- sklep
   shop() {
-    const C = [['skis', 'Narty'], ['helmets', 'Kaski'], ['suits', 'Stroje'], ['goggles', 'Gogle']], c = this.shopCat;
-    return `${this.head('Ski Shop', 'Kliknij przedmiot, aby go przymierzyć')}<div class="shop panel rise"><div class="tabs" role="tablist">${C.map(([k, n]) => `<button role="tab" aria-selected="${k === c}" class="${k === c ? 'on' : ''}" data-act="cat" data-v="${k}">${n}</button>`).join('')}</div>${this.itemsTab(c)}</div><p class="hint">Przeciągnij, aby obrócić postać</p>`;
+    const C = [...SLOTS, ['sets', 'Komplety']], c = this.shopCat; this.g.gearView = c;
+    return `${this.head('Ski Shop', 'Kliknij przedmiot, aby go przymierzyć')}<div class="shop panel rise"><div class="tabs" role="tablist">${C.map(([k, n]) => `<button role="tab" aria-selected="${k === c}" class="${k === c ? 'on' : ''}" data-act="cat" data-v="${k}">${n}</button>`).join('')}</div>${c === 'sets' ? this.setsTab() : this.itemsTab(c)}</div><p class="hint">Przeciągnij, aby obrócić postać</p>`;
   }
-  /** Wygląd: posiadane przedmioty oraz własne kolory stroju, sprzętu i postaci. */
+  /** Przewija listę do wybranego przedmiotu, bez ruszania reszty ekranu. */
+  toItem() { const b = this.root.querySelector('.items'), i = b?.querySelector('.on'), t = this.root.querySelector('.tabs'), o = t?.querySelector('.on'); if (b) { b.scrollTop = i ? i.offsetTop - b.offsetTop - b.clientHeight / 2 + i.offsetHeight / 2 : 0; b.scrollLeft = i ? i.offsetLeft - b.offsetLeft - b.clientWidth / 2 + i.offsetWidth / 2 : 0; } if (o) t.scrollLeft = o.offsetLeft - t.offsetLeft - t.clientWidth / 2 + o.offsetWidth / 2; }
+  /** Wygląd: własne zestawy, posiadane przedmioty oraz kolory stroju, sprzętu i postaci. */
   customize() {
-    const C = [['suits', 'Strój'], ['helmets', 'Kask'], ['goggles', 'Gogle'], ['skis', 'Narty'], ['gear', 'Sprzęt'], ['look', 'Postać']], c = this.lookCat, L = profile.d.look, G = [null, ...GEAR_COLORS];
+    const C = [['fits', 'Zestawy'], ['jackets', 'Kurtka'], ['pants', 'Spodnie'], ['helmets', 'Kask'], ['goggles', 'Gogle'], ['gloves', 'Rękawice'], ['boots', 'Buty'], ['skis', 'Narty'], ['gear', 'Dodatki'], ['look', 'Postać']], c = this.lookCat, L = profile.d.look, G = [null, ...GEAR_COLORS]; this.g.gearView = c;
     const sw = (k, list, map = (x) => x) => list.map((x, i) => { const v = map(x, i); return `<button class="csw ${L[k] === v ? 'on' : ''}" aria-pressed="${L[k] === v}" aria-label="${x ? `Kolor ${i + 1}` : 'Kolor fabryczny'}" style="--a:${x || 'transparent'}" data-act="look" data-v="${k}:${v}">${x ? '' : 'Auto'}</button>`; }).join(''), op = (k, list) => list.map((x) => `<button class="opt ${L[k] === x.id ? 'on' : ''}" aria-pressed="${L[k] === x.id}" data-act="look" data-v="${k}:${x.id}">${x.name}</button>`).join(''), fs = (n, x) => `<fieldset><legend>${n}</legend>${x}</fieldset>`;
-    const own = (cat) => { const l = SHOP[cat].filter((i) => profile.owns(i.id)), rest = SHOP[cat].length - l.length; return `<div class="items" style="flex:none">${l.map((i) => `<button class="item ${profile.d.equip[cat] === i.id ? 'on' : ''}" data-act="wear" data-v="${cat}:${i.id}" aria-pressed="${profile.d.equip[cat] === i.id}">${this.swatch(cat, i)}<b>${i.name}</b></button>`).join('')}</div>${rest ? `<button class="opt" style="justify-self:start" data-act="go" data-v="shop">Jeszcze ${rest} do kupienia w Ski Shop</button>` : ''}`; };
-    const B = { suits: () => own('suits') + fs('Kolor kurtki', sw('jacket', G)) + fs('Kolor spodni', sw('pants', G)), helmets: () => own('helmets') + fs('Kolor kasku', sw('helmet', G)), goggles: () => own('goggles') + fs('Kolor szyby', sw('lens', G)), skis: () => own('skis') + fs('Kolor nart', sw('ski', G)), gear: () => fs('Buty, wiązania, kijki i rękawice', sw('gear', G)) + '<p class="note">Jeden kolor dla całego osprzętu. Auto przywraca kolory fabryczne.</p>',
+    const own = (cat, k) => { const l = SHOP[cat].filter((i) => profile.owns(i.id)), rest = SHOP[cat].length - l.length; return `<div class="items" style="flex:none">${l.map((i) => `<button class="item ${profile.d.equip[cat] === i.id ? 'on' : ''}" data-act="wear" data-v="${cat}:${i.id}" aria-pressed="${profile.d.equip[cat] === i.id}">${this.swatch(cat, i, profile.d.equip[cat] === i.id ? L[k] : null)}<b>${i.name}</b>${i.perk ? `<small>${this.perk(i.perk)}</small>` : ''}</button>`).join('')}</div>${rest ? `<button class="opt" style="justify-self:start" data-act="cat" data-v="${cat}:shop">Jeszcze ${rest} do kupienia w Ski Shop</button>` : ''}`; };
+    const full = itemById('jackets', profile.d.equip.jackets).full;
+    const B = { fits: () => this.fits(), jackets: () => own('jackets', 'jacket') + fs('Główny kolor kurtki', sw('jacket', G)), pants: () => (full ? '<p class="note">Masz na sobie kombinezon, który zakrywa spodnie. Załóż zwykłą kurtkę, aby je zobaczyć.</p>' : '') + own('pants', 'pants') + fs('Główny kolor spodni', sw('pants', G)), helmets: () => own('helmets', 'helmet') + fs('Główny kolor kasku', sw('helmet', G)), goggles: () => own('goggles', 'lens') + fs('Kolor szyby', sw('lens', G)), gloves: () => own('gloves'), boots: () => own('boots'), skis: () => own('skis', 'ski') + fs('Główny kolor nart', sw('ski', G)), gear: () => fs('Kijki, klamry butów i taśmy rękawic', sw('gear', G)) + '<p class="note">Jeden kolor dla wszystkich dodatków. Auto przywraca kolory fabryczne.</p>',
       look: () => `<label class="fld"><span>Imię na liście startowej</span><input id="pname" maxlength="16" autocomplete="off" value="${esc(profile.d.name)}"></label>` + fs('Karnacja', sw('skin', SKIN_TONES, (x, i) => i)) + fs('Włosy', op('hair', HAIR)) + fs('Kolor włosów', sw('hairColor', HAIR_COLORS, (x, i) => i)) + fs('Sylwetka', op('body', BODY)) };
     return `${this.head('Customize', 'Zmiany widać od razu i zapisują się same')}<div class="shop panel rise"><div class="tabs" role="tablist">${C.map(([k, n]) => `<button role="tab" aria-selected="${k === c}" class="${k === c ? 'on' : ''}" data-act="lcat" data-v="${k}">${n}</button>`).join('')}</div><div class="look" data-scroll>${B[c]()}</div></div><p class="hint">Przeciągnij, aby obrócić postać</p>`;
   }
-  swatch(cat, i) { if (cat === 'goggles') return `<i class="sw lens" style="--a:${i.c}"></i>`; return `<i class="sw ${cat}" style="--a:${i.c[0]};--b:${i.c[1]};--c:${i.c[2] || i.c[1]}"></i>`; }
-  itemsTab(c) {
-    const eq = profile.d.equip[c], id = this.tryOn || eq, it = itemById(c, id), own = profile.owns(id), cur = itemById('skis', profile.d.equip.skis), low = profile.level < it.lvl, poor = profile.d.coins < it.price;
-    const ST = ['Prędkość', 'Skręt', 'Skok', 'Stabilność'];
-    return `<div class="items" data-scroll>${SHOP[c].map((i) => `<button class="item ${i.id === id ? 'on' : ''}" data-act="item" data-v="${i.id}" aria-pressed="${i.id === id}">${this.swatch(c, i)}<b>${i.name}</b><small>${i.id === eq ? 'Założone' : profile.owns(i.id) ? 'Posiadane' : profile.level < i.lvl ? `Poziom ${i.lvl}` : `<i class="coin"></i>${fmtInt(i.price)}`}</small></button>`).join('')}</div>
-      <div class="detail"><h2>${it.name}</h2>${it.info ? `<p>${it.info}</p>` : ''}${c === 'skis' ? `<div class="stats">${ST.map((n, k) => { const a = it.st[k], b = cur.st[k]; return `<div><span>${n}</span><div class="sb"><i style="width:${a * 10}%"></i>${a !== b ? `<u class="${a > b ? 'up' : 'dn'}" style="left:${Math.min(a, b) * 10}%;width:${Math.abs(a - b) * 10}%"></u>` : ''}</div><b>${a}</b></div>`; }).join('')}</div>` : ''}
-      <button class="cta" data-act="buy" ${(!own && (low || poor)) || id === eq ? 'disabled' : ''}>${id === eq ? 'Założone' : own ? 'Załóż' : low ? `Wymaga poziomu ${it.lvl}` : poor ? `Brakuje ${fmtInt(it.price - profile.d.coins)} monet` : `Kup za ${fmtInt(it.price)}`}</button></div>`;
+  /** Własne zestawy: nazwany strój razem z nartami i kolorami. Można je mieszać z dowolnych posiadanych części. */
+  fits() {
+    const D = profile.d, F = D.outfits, P = perksOf(D.equip), on = wornSet(D.equip), sum = Object.entries(P).filter(([, v]) => v > 0), same = (f) => SLOTS.every(([k]) => f.e[k] === D.equip[k]) && FIT_COLORS.every((k) => (f.look?.[k] ?? null) === (D.look[k] ?? null));
+    return `<div class="perks"><b>${on ? `Komplet ${on.name}` : 'Twój strój'}</b>${sum.length ? sum.map(([k, v]) => `<span>${this.perk([k, Math.round(v * 100)])}</span>`).join('') : '<span>Bez premii. Nowe części wyposażenia dają małe bonusy.</span>'}</div>
+      <div class="fitadd"><label class="fld"><span>Nazwa zestawu</span><input id="fitname" maxlength="18" autocomplete="off" placeholder="Zestaw ${F.length + 1}"></label><button class="opt" data-act="fitsave" ${F.length >= 12 ? 'disabled' : ''}>${F.length >= 12 ? 'Miejsce na 12 zestawów' : 'Zapisz ten strój'}</button><button class="opt" data-act="fitrand">Wylosuj z posiadanych</button></div>
+      ${F.length ? `<div class="items" style="flex:none">${F.map((f, i) => `<div class="item fit ${same(f) ? 'on' : ''}"><button data-act="fitwear" data-v="${i}" aria-pressed="${same(f)}">${this.combo(f.e, f.look)}<b>${esc(f.n)}</b></button><button class="del" data-act="fitdel" data-v="${i}" aria-label="Usuń zestaw ${esc(f.n)}">Usuń</button></div>`).join('')}</div>` : '<p class="note">Połącz dowolne części, nazwij strój i zapisz. Potem założysz go jednym kliknięciem.</p>'}
+      <button class="opt" style="justify-self:start" data-act="cat" data-v="sets:shop">Gotowe komplety w Ski Shop</button>`;
   }
-  pick(id) { this.tryOn = id; const e = profile.d.equip; this.g.redress({ ...e, [this.shopCat]: id, look: profile.d.look }); this.refresh('shop'); }
-  buy() { const id = this.tryOn || profile.d.equip[this.shopCat], r = profile.buyOrEquip(this.shopCat, id), au = this.g.audio; if (r === 'bought') { au.buy(); this.toast('Kupiono i założono', itemById(this.shopCat, id).name); this.achToasts(profile.checkAchievements()); } else if (r === 'equipped') au.click(); else au.deny(); this.tryOn = null; this.g.redress(); this.refresh('shop'); }
+  swatch(cat, i, over) { return `<img class="ic ${cat}" src="${icon(cat, i, over || undefined)}" alt="" draggable="false">`; }
+  /** Miniatura całego stroju złożona z obrazków części. */
+  combo(e, L = {}) { const full = itemById('jackets', e.jackets).full, I = (c, k) => icon(c, itemById(c, e[c]), L?.[k] || undefined); return `<span class="combo" aria-hidden="true">${full ? '' : `<img class="p" src="${I('pants', 'pants')}" alt="">`}<img class="j" src="${I('jackets', 'jacket')}" alt=""><img class="h" src="${I('helmets', 'helmet')}" alt=""><img class="g" src="${I('goggles', 'lens')}" alt=""></span>`; }
+  perk([k, v]) { return k === 'fog' ? `Lepsza widoczność we mgle o ${v}%` : `+${v}% ${PERKS[k]}`; }
+  /** Warunek zakupu: null, gdy przedmiot jest dostępny. */
+  lock(i) { return i.sec && profile.secretCount < i.sec ? `Odkryj ${i.sec} ${secWord(i.sec)}, masz ${profile.secretCount}` : profile.level < i.lvl ? `Wymaga poziomu ${i.lvl}` : null; }
+  itemsTab(c) {
+    const eq = profile.d.equip[c], id = this.tryOn || eq, it = itemById(c, id), own = profile.owns(id), cur = itemById('skis', profile.d.equip.skis), lock = !own && this.lock(it), poor = profile.d.coins < it.price, f = this.filter[c] || 'all';
+    const F = c === 'skis' ? [['all', 'Wszystkie'], ...Object.entries(SKI_CATS).map(([k, v]) => [k, v[0]])] : [['all', 'Wszystkie'], ['freestyle', 'Freestyle'], ['freeride', 'Freeride'], ['classic', 'Klasyczne']], of = (i) => (c === 'skis' ? i.cat : i.style && i.style !== 'race' ? i.style : 'classic'), list = SHOP[c].filter((i) => f === 'all' || of(i) === f);
+    return `<div class="flt" role="group" aria-label="Kategorie">${F.map(([k, n]) => `<button class="${k === f ? 'on' : ''}" aria-pressed="${k === f}" data-act="filt" data-v="${k}">${c === 'skis' && k !== 'all' ? `<i style="background:${SKI_CATS[k][2]}"></i>` : ''}${n}</button>`).join('')}</div>${c === 'skis' && f !== 'all' ? `<p class="note catinfo">${SKI_CATS[f][1]}.</p>` : ''}
+      <div class="items ${c === 'skis' ? 'wide' : ''}" data-scroll>${list.map((i) => `<button class="item ${i.id === id ? 'on' : ''}" data-act="item" data-v="${i.id}" aria-pressed="${i.id === id}">${this.swatch(c, i)}<b>${i.name}</b><small>${i.id === eq ? 'Założone' : profile.owns(i.id) ? 'Posiadane' : i.sec && profile.secretCount < i.sec ? `Sekretne trasy: ${i.sec}` : profile.level < i.lvl ? `Poziom ${i.lvl}` : i.price ? `<i class="coin"></i>${fmtInt(i.price)}` : 'Do odebrania'}</small></button>`).join('')}</div>
+      <div class="detail"><div class="dh"><h2>${it.name}</h2>${c === 'skis' ? `<span class="tag" style="--a:${SKI_CATS[it.cat][2]}">${SKI_CATS[it.cat][0]}</span>` : it.style ? `<span class="tag">${{ freestyle: 'Freestyle', freeride: 'Freeride', race: 'Race' }[it.style]}</span>` : ''}</div>${it.info ? `<p>${it.info}${c === 'skis' ? ` Długość ${Math.round((it.shape[0] + it.shape[1]) * 100)} cm, pod butem ${it.shape[3]} mm.` : ''}</p>` : ''}${it.perk ? `<p class="pk">${this.perk(it.perk)}</p>` : ''}${it.full ? '<p>Kombinezon zastępuje kurtkę i spodnie.</p>' : ''}${it.sec ? '<p>Nagroda za odkrywanie sekretnych tras.</p>' : ''}${c === 'skis' ? `<div class="stats">${SKI_STATS.map((n, k) => { const a = it.st[k], b = cur.st[k]; return `<div><span>${n}</span><div class="sb"><i style="width:${a * 10}%"></i>${a !== b ? `<u class="${a > b ? 'up' : 'dn'}" style="left:${Math.min(a, b) * 10}%;width:${Math.abs(a - b) * 10}%"></u>` : ''}</div><b>${a}</b></div>`; }).join('')}</div>` : ''}
+      <button class="cta" data-act="buy" ${(!own && (lock || poor)) || id === eq ? 'disabled' : ''}>${id === eq ? 'Założone' : own ? 'Załóż' : lock || (poor ? `Brakuje ${fmtInt(it.price - profile.d.coins)} monet` : it.price ? `Kup za ${fmtInt(it.price)}` : 'Odbierz nagrodę')}</button></div>`;
+  }
+  /** Gotowe komplety: brakujące części kupione razem są tańsze, a cały komplet daje dodatkową premię. */
+  setsTab() {
+    const D = profile.d, s = SETS.find((x) => x.id === this.trySet) || wornSet(D.equip) || SETS[0], L = Object.entries(s.parts).map(([k, id]) => itemById(k, id)), miss = L.filter((i) => !profile.owns(i.id)), on = wornSet(D.equip)?.id === s.id, price = setPrice(s, D.owned), lock = miss.map((i) => this.lock(i)).filter(Boolean).sort((a, b) => b.length - a.length)[0], poor = D.coins < price, N = { freestyle: 'Freestyle', freeride: 'Freeride', race: 'Race' };
+    return `<div class="items" data-scroll>${SETS.map((x) => { const n = Object.values(x.parts).filter((id) => profile.owns(id)).length, m = Object.keys(x.parts).length; return `<button class="item ${x.id === s.id ? 'on' : ''}" data-act="set1" data-v="${x.id}" aria-pressed="${x.id === s.id}">${this.combo({ ...D.equip, ...x.parts })}<b>${x.name}</b><small>${N[x.style]}, ${n}/${m}</small></button>`; }).join('')}</div>
+      <div class="detail"><div class="dh"><h2>${s.name}</h2><span class="tag">${N[s.style]}</span></div><p>${s.info}</p><p class="pk">Cały komplet: ${this.perk(s.bonus)}</p><ul class="parts">${L.map((i) => `<li class="${profile.owns(i.id) ? 'ok' : ''}">${i.name}</li>`).join('')}</ul><button class="cta" data-act="buyset" data-v="${s.id}" ${on || (miss.length && (lock || poor)) ? 'disabled' : ''}>${on ? 'Założony' : !miss.length ? 'Załóż komplet' : lock || (poor ? `Brakuje ${fmtInt(price - D.coins)} monet` : price ? `Kup ${miss.length === L.length ? 'komplet' : 'brakujące części'} za ${fmtInt(price)}` : 'Odbierz nagrodę')}</button></div>`;
+  }
+  pick(id) { this.tryOn = id; const e = { ...profile.d.equip, [this.shopCat]: id }; if (this.shopCat === 'pants' && itemById('jackets', e.jackets).full) e.jackets = 'j0'; /* kombinezon zasłoniłby przymierzane spodnie */ this.g.redress({ ...e, look: profile.d.look }); this.refresh('shop'); }
+  pickSet(id) { this.trySet = id; this.g.redress({ ...profile.d.equip, ...SETS.find((s) => s.id === id).parts, look: { ...profile.d.look, jacket: null, pants: null, helmet: null, lens: null } }); this.refresh('shop'); }
+  sold(r, name) { const au = this.g.audio; if (r === 'bought') { au.buy(); this.toast('Kupiono i założono', name); this.achToasts(profile.checkAchievements()); } else if (r === 'equipped') au.click(); else au.deny(); this.tryOn = null; this.g.redress(); this.refresh('shop'); }
+  buy() { const id = this.tryOn || profile.d.equip[this.shopCat]; this.sold(profile.buyOrEquip(this.shopCat, id), itemById(this.shopCat, id).name); }
+  buySet(id) { const s = SETS.find((x) => x.id === id); this.sold(profile.buySet(s), `Komplet ${s.name}`); }
+  /** Własne zestawy: zapis, założenie, usunięcie i losowanie. */
+  fit(a, v) {
+    const D = profile.d, L = D.look; if (a === 'fitsave') { if (D.outfits.length >= 12) return; const n = $('#fitname')?.value.trim() || `Zestaw ${D.outfits.length + 1}`; D.outfits.push({ n: n.slice(0, 18), e: { ...D.equip }, look: Object.fromEntries(FIT_COLORS.map((k) => [k, L[k] ?? null])) }); this.toast('Zapisano zestaw', n); }
+    else if (a === 'fitwear') { const f = D.outfits[v]; if (!f) return; for (const [k] of SLOTS) if (profile.owns(f.e[k])) D.equip[k] = f.e[k]; for (const k of FIT_COLORS) L[k] = f.look?.[k] ?? null; }
+    else if (a === 'fitdel') D.outfits.splice(v, 1); else { const r = (l) => l[Math.floor(Math.random() * l.length)]; for (const [k] of SLOTS) if (k !== 'skis') D.equip[k] = r(SHOP[k].filter((i) => profile.owns(i.id))).id; }
+    profile.save(); this.g.redress(); this.refresh('customize');
+  }
   dragShop() { let x = null; const g = () => this.g; addEventListener('pointerdown', (e) => { if (['shop', 'customize'].includes(this.screen) && (e.target === this.root || e.target.id === 'view')) x = e.clientX; }); addEventListener('pointermove', (e) => { if (x != null) { g().spin -= (e.clientX - x) * 0.01; x = e.clientX; } }); addEventListener('pointerup', () => (x = null)); addEventListener('pointercancel', () => (x = null)); }
 
   settings() {

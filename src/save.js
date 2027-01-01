@@ -1,5 +1,5 @@
 // Profil gracza w localStorage: postęp, zakupy, rekordy, statystyki, ustawienia.
-import { TRAILS, TRACKS, SHOP, CAREER, CAREER_EVENTS, CHAPTER_STARS, ACHIEVEMENTS, DAILIES, MISSIONS, RATING, rankOf, levelFromXp, levelXp } from './data.js';
+import { TRAILS, TRACKS, SHOP, CAREER, CAREER_EVENTS, CHAPTER_STARS, ACHIEVEMENTS, DAILIES, MISSIONS, RATING, START_GEAR, itemById, perksOf, setPrice, rankOf, levelFromXp, levelXp } from './data.js';
 import { rng, hashStr } from './util.js';
 
 const KEY = 'peakline-v2', OLD = 'extreme-ski-resort-v1'; // stary klucz: tylko do przeniesienia zapisu
@@ -7,8 +7,8 @@ const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)
 
 const fresh = () => ({
   name: 'Narciarz', xp: 0, coins: 300,
-  owned: ['s0', 'h0', 'u0', 'g0'],
-  equip: { skis: 's0', helmets: 'h0', suits: 'u0', goggles: 'g0' },
+  owned: Object.values(START_GEAR),
+  equip: { ...START_GEAR },
   look: { skin: 1, hair: 'none', hairColor: 1, body: 'norm', jacket: null, pants: null, gear: null, ski: null, helmet: null, lens: null },
   records: {}, ghosts: {}, splits: {}, career: {}, achieved: [],
   stats: { runs: 0, topSpeed: 0, tricks: 0, flips: 0, maxSpin: 0, maxAir: 0, golds: 0, medals: 0, cleanSlaloms: 0, wins: 0, crystals: 0, km: 0, crashes: 0, maxCombo: 0, points: 0, airTime: 0, gates: 0, bestScore: 0, bestTrick: 0, bestTrickName: '', bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, lifts: 0, slides: 0, grabs: 0 },
@@ -26,12 +26,18 @@ const merge = (base, over) => {
   return base;
 };
 
+/** Dawniej strój był jednym przedmiotem. Teraz to osobna kurtka i spodnie, więc każdy kupiony strój zamienia się w obie części. */
+function split(d) {
+  const two = (u) => { const n = u.slice(1); return ['j' + n, n === '0' ? 'p0' : 'pt' + n]; }, e = d.equip; if (e.suits) { [e.jackets, e.pants] = two(e.suits); delete e.suits; }
+  d.owned = [...new Set([...Object.values(START_GEAR), ...d.owned.flatMap((id) => (/^u\d$/.test(id) ? two(id) : [id]))])]; for (const k in START_GEAR) if (!d.owned.includes(e[k])) e[k] = START_GEAR[k];
+}
+
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 class Profile {
   constructor() {
     this.d = fresh();
-    try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD); if (s) { const o = JSON.parse(s), S = o.settings; if (S && !(S.feel >= 2)) { if (S.deadzone === 0.12) delete S.deadzone; delete S.slowmo; delete S.feel; } if (S && typeof S.assist === 'boolean') S.assist = S.assist ? 'medium' : 'off'; /* dawniej asysta była tylko włączona albo wyłączona */ merge(this.d, o); } } catch { /* brak pamięci: gramy bez zapisu */ }
+    try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD); if (s) { const o = JSON.parse(s), S = o.settings; if (S && !(S.feel >= 2)) { if (S.deadzone === 0.12) delete S.deadzone; delete S.slowmo; delete S.feel; } if (S && typeof S.assist === 'boolean') S.assist = S.assist ? 'medium' : 'off'; /* dawniej asysta była tylko włączona albo wyłączona */ merge(this.d, o); split(this.d); } } catch { /* brak pamięci: gramy bez zapisu */ }
     this.rollDaily();
   }
   save() {
@@ -61,6 +67,7 @@ class Profile {
     const it = SHOP[cat].find((i) => i.id === id);
     if (!it) return 'none';
     if (!this.owns(id)) {
+      if (it.sec && this.secretCount < it.sec) return 'secret';
       if (this.level < it.lvl) return 'level';
       if (this.d.coins < it.price) return 'coins';
       this.d.coins -= it.price; this.d.owned.push(id);
@@ -71,6 +78,13 @@ class Profile {
     return 'equipped';
   }
 
+  /** Kupuje brakujące części kompletu w niższej cenie i od razu go zakłada. */
+  buySet(s) {
+    const miss = Object.entries(s.parts).filter(([, id]) => !this.owns(id)).map(([k, id]) => itemById(k, id)), price = setPrice(s, this.d.owned); if (miss.some((i) => i.sec && this.secretCount < i.sec)) return 'secret'; if (miss.some((i) => this.level < i.lvl)) return 'level'; if (this.d.coins < price) return 'coins';
+    this.d.coins -= price; this.d.owned.push(...miss.map((i) => i.id)); Object.assign(this.d.equip, s.parts); this.save(); return miss.length ? 'bought' : 'equipped';
+  }
+  /** Premie z założonego wyposażenia. */
+  get perks() { return perksOf(this.d.equip); }
   /** Dodaje XP i zwraca listę nowych poziomów oraz odblokowanych tras. */
   addXp(n) {
     const before = this.level, locked = [...TRAILS, ...TRACKS].filter((t) => !this.trailUnlocked(t));

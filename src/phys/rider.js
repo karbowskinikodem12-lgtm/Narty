@@ -26,7 +26,7 @@ const _v = V(), _w = V(), _fq = Q();
 
 export class Rider {
   constructor(world) {
-    this.world = world; this.B = new RiderPhysics(); this.ski = [new SkiPhysics(P.skiL), new SkiPhysics(P.skiR)]; this.k = { grip: 1, turn: 1, carve: 1, glide: 0.036, drag: 1, power: 1, stab: 1 }; this.assist = 1; this.sens = 1; this.trick = 1; this.hit = { trunk: 0, limb: 0 };
+    this.world = world; this.B = new RiderPhysics(); this.ski = [new SkiPhysics(P.skiL), new SkiPhysics(P.skiR)]; this.k = { grip: 1, turn: 1, carve: 1, glide: 0.036, drag: 1, power: 1, stab: 1, float: 1 }; this.assist = 1; this.sens = 1; this.trick = 1; this.hit = { trunk: 0, limb: 0 };
     this.tp = Array.from({ length: NP }, V); this.tq = Array.from({ length: NP }, Q); this.tcom = V(); this.n = V(); this.f = V(); this.s = V(); this.t = V(); this.sup = V(); this.Fs = V(); this.g = {}; this.g0 = {}; this.air3 = { u: V(), f: V(), s: V(), w: V(), want: V(), q: Q(), I: 12, left: 0, goal: V(), set: false };
     this.cmd = {}; this.aim = {}; // zamiar kroku i poza docelowa, wspólne dla części
     this.stick = new RiderController(this); this.balance = new RiderBalance(this); this.lower = new LowerBodyPhysics(this); this.upper = new UpperBodyPhysics(this); this.edges = new SkiEdgeController(this); this.legs = new LegPhysics(this); this.joints = new JointController(this);

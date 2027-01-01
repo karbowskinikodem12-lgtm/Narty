@@ -98,6 +98,9 @@ export const CLOTH_GLSL = {
   fnormal: `if (vFo.w > 0.02) { float k = vFo.w * (1.0 - smoothstep(0.004, 0.018, fwidth(vFo.z))); if (k > 0.01) { float h0 = fold(vFo) * 0.0044 * k; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection; vec3 gr = sign(det) * (dFdx(h0) * r1 + dFdy(h0) * r2); normal = normalize(abs(det) * normal - gr); } }`,
 };
 
+/** Krój: luz kurtki i spodni oraz dłuższy dół kurtki. Ten sam kod liczy kształt na ekranie i w mapie cienia. */
+export const FIT_GLSL = `if (rgn < 1.5 || abs(rgn - 24.0) < 0.5) { float fm = smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y); transformed += objectNormal * (uBuild + (rgn < 0.5 ? uFit.x : rgn < 1.5 ? uFit.y * smoothstep(0.85, 0.67, position.y) : 0.0)) * fm; if (rgn < 0.5) { float hem = uFit.z * smoothstep(0.31, 0.27, abs(position.x)); transformed.y -= hem * smoothstep(1.04, 0.83, position.y); transformed.xz += normalize(objectNormal.xz + 1e-4) * hem * 0.75 * smoothstep(1.0, 0.84, position.y); } else if (rgn < 1.5) transformed -= objectNormal * uFit.z * 0.55 * smoothstep(0.72, 0.81, position.y); }`;
+
 /** Wahadełko na jednym punkcie (pompon, włosy). */
 class Tail {
   constructor(k, c, max, wind, g) { Object.assign(this, { k, c, max, wind, g }); this.x = new THREE.Vector3(); this.v = new THREE.Vector3(); }

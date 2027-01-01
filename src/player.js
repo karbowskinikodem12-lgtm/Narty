@@ -18,9 +18,9 @@ export class Player {
     this.rider = new Rider(world); this.off = V(); this.s0 = V(); this.rootQ = Qn(); this.P = Array.from({ length: NP }, V); this.Q = Array.from({ length: NP }, Qn); this.setSkis('s0'); this.spawn(0, 0);
   }
   /** Cechy nart ze sklepu zmieniają prawdziwe parametry: opór, poślizg, krawędź, promień łuku, siłę wybicia i stabilność. */
-  setSkis(id) {
-    const [v, t, j, s] = itemById('skis', id).st, k = (a, b, x) => lerp(a, b, (x - 1) / 9);
-    Object.assign(this.rider.k, { drag: k(1.16, 0.8, v), glide: k(0.05, 0.026, v), turn: k(0.92, 1.1, t), carve: k(0.92, 1.18, t), grip: k(0.9, 1.2, t * 0.6 + s * 0.4), power: k(0.88, 1.12, j), stab: k(0.88, 1.25, s) });
+  setSkis(id, perk = {}) {
+    const [v, t, j, s, f] = itemById('skis', id).st, k = (a, b, x) => lerp(a, b, (x - 1) / 9); this.perk = perk;
+    Object.assign(this.rider.k, { drag: k(1.16, 0.8, v), glide: k(0.05, 0.026, v), turn: k(0.92, 1.1, t), carve: k(0.92, 1.18, t), grip: k(0.9, 1.2, t * 0.6 + s * 0.4), power: k(0.88, 1.12, j) * (1 + (perk.pop || 0)), stab: k(0.88, 1.25, s), float: k(0.68, 1.4, f) }); this.rider.k.grip *= 1 + (perk.edge || 0);
   }
   spawn(d, o, speed = 0) { const w = this.world; if (w.open) return this.place(w.home.x, w.home.z, w.home.yaw, speed); const c = this.world.course; this.place(c.x(d) + o, -d, c.yaw(d), speed); }
   place(x, z, yaw, speed = 0) {
@@ -126,7 +126,7 @@ export class Player {
    * powtarzany trik jest wart coraz mniej i nie podnosi mnożnika.
    */
   award(title, pts, x) {
-    const rep = this.last.filter((k) => k === x.key).length; this.last.push(x.key); if (this.last.length > 8) this.last.shift(); pts = Math.round((pts * Math.pow(0.6, rep)) / 10) * 10;
+    const rep = this.last.filter((k) => k === x.key).length; this.last.push(x.key); if (this.last.length > 8) this.last.shift(); pts = Math.round((pts * (1 + (this.perk?.trick || 0)) * Math.pow(0.6, rep)) / 10) * 10;
     const C = (this.chain ||= { pot: 0, n: 0, list: [] }); C.pot += pts; C.list.push(title); if (!rep && x.real) C.n += x.n; this.combo = comboMult(C.n); this.comboT = CHAIN_T;
     this.cb.trick?.({ ...x, title, pts, repeat: rep > 0, mult: this.combo, chain: C });
   }

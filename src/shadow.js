@@ -1,7 +1,7 @@
 // Ostry cień narciarza: własna, gęsta mapa cienia tuż wokół niego. Przy nartach cień jest wyraźny, a dalej od ciała rozmywa się jak w słońcu.
 import * as THREE from 'three';
 import { shared } from './terrain.js';
-import { CLOTH_GLSL } from './cloth.js';
+import { CLOTH_GLSL, FIT_GLSL } from './cloth.js';
 
 const SIZE = 4, DEEP = 60, BACK = 6, v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const U = { uSkM: { value: new THREE.Matrix4() }, uSkD: { value: null }, uSkP: { value: new THREE.Vector4(0, 0, 0, 0) } }; // teksel, włączony, natężenie
@@ -34,8 +34,8 @@ export class SkierShadow {
   /** Materiał zapisujący samą głębię, z tym samym ruchem tkaniny i ugięciem nart co na ekranie. */
   depth(m) {
     let d = this.mat.get(m); if (d) return d; d = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, fog: false }); const u = m.userData.u;
-    if (u) { d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying vec3 vNormal; uniform vec4 uBend, uTwist; uniform float uBuild;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain).replace('#include <begin_vertex>', `#include <begin_vertex>
-        if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);
+    if (u) { d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying vec3 vNormal; uniform vec4 uBend, uTwist, uFit; uniform float uBuild;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain).replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${FIT_GLSL}
         if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; vec2 w = position.x < 0.0 ? uTwist.xy : uTwist.zw; float e = pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); transformed.y += ((position.z < 0.0 ? b.x : b.y) + (position.x - (position.x < 0.0 ? -0.1768 : 0.1768)) * (position.z < 0.0 ? w.x : w.y)) * e; }`); }; d.customProgramCacheKey = () => 'skierDepth'; }
     this.mat.set(m, d); return d;
   }

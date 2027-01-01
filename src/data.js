@@ -149,47 +149,7 @@ export const eventTarget = (e) => {
 };
 
 // ---------------------------------------------------------------- SKLEP
-// Statystyki nart 1–10: prędkość, skręt, skok, stabilność.
-export const SHOP = {
-  skis: [
-    { id: 's0', name: 'Rental 160', price: 0, lvl: 1, st: [4, 5, 4, 6], c: ['#c9ced6', '#e4002b', '#2b3140'], info: 'Sprawdzone narty z wypożyczalni.' },
-    { id: 's1', name: 'Świstak Allround', price: 900, lvl: 2, st: [5, 6, 5, 6], c: ['#2f8f5b', '#f5f7fa', '#173d2a'], info: 'Uniwersalne i wybaczające błędy.' },
-    { id: 's2', name: 'Carve Lynx SL', price: 2200, lvl: 4, st: [5, 9, 4, 6], c: ['#f4b400', '#15181f', '#ffffff'], info: 'Slalomki. Najciaśniejsze skręty w kurorcie.' },
-    { id: 's3', name: 'Jib Monkey', price: 2600, lvl: 5, st: [5, 6, 9, 5], c: ['#ff5fa2', '#3cd3c5', '#ffffff'], info: 'Miękkie i sprężyste. Stworzone do parku.' },
-    { id: 's4', name: 'Powder Whale 118', price: 3400, lvl: 7, st: [6, 5, 7, 9], c: ['#1c6fb8', '#bfe6ff', '#0d2c4d'], info: 'Szerokie deski, które płyną poza trasą.' },
-    { id: 's5', name: 'Falcon GS', price: 4800, lvl: 9, st: [8, 7, 5, 7], c: ['#e4002b', '#ffffff', '#15181f'], info: 'Gigantówki z prawdziwego Pucharu.' },
-    { id: 's6', name: 'Meteor DH', price: 7500, lvl: 12, st: [10, 5, 5, 8], c: ['#15181f', '#ff7a1a', '#ffd23f'], info: 'Zjazdówki. Szybciej się nie da.' },
-    { id: 's7', name: 'Aurora Titan', price: 14000, lvl: 16, st: [9, 9, 9, 9], c: ['#0e2a47', '#4df0b0', '#a48bff'], info: 'Limitowana seria mistrzów kurortu.' },
-  ],
-  helmets: [
-    { id: 'h0', name: 'Czapka z pomponem', price: 0, lvl: 1, kind: 'beanie', c: ['#e4002b', '#ffffff'] },
-    { id: 'h1', name: 'Klasyk', price: 400, lvl: 1, kind: 'classic', c: ['#f5f7fa', '#1769d2'] },
-    { id: 'h2', name: 'Freestyle Brim', price: 1100, lvl: 4, kind: 'brim', c: ['#22262f', '#3cd3c5'] },
-    { id: 'h3', name: 'Race Pro', price: 1900, lvl: 6, kind: 'race', c: ['#e4002b', '#ffffff'] },
-    { id: 'h4', name: 'Irokez', price: 2800, lvl: 8, kind: 'mohawk', c: ['#15181f', '#ff5fa2'] },
-    { id: 'h5', name: 'Zorza', price: 4200, lvl: 11, kind: 'classic', c: ['#123a5a', '#4df0b0'] },
-    { id: 'h6', name: 'Złoty Orzeł', price: 9000, lvl: 15, kind: 'race', c: ['#e2b33c', '#15181f'], metal: true },
-  ],
-  suits: [
-    { id: 'u0', name: 'Kurtka szkolna', price: 0, lvl: 1, kind: 'block', c: ['#1769d2', '#e9edf2', '#262c38'] },
-    { id: 'u1', name: 'Czerwony patrol', price: 700, lvl: 2, kind: 'cross', c: ['#d81f2a', '#ffffff', '#15181f'], pack: '#d81f2a' },
-    { id: 'u2', name: 'Retro ’86', price: 1500, lvl: 3, kind: 'retro', c: ['#ffd23f', '#ff5fa2', '#3a2f8f'] },
-    { id: 'u3', name: 'Leśny Freeride', price: 2100, lvl: 5, kind: 'block', c: ['#3f7a4f', '#d9a441', '#2c3028'], pack: '#d9a441' },
-    { id: 'u4', name: 'Guma Slalom', price: 3000, lvl: 7, kind: 'race', c: ['#e4002b', '#ffffff', '#10131a'], tight: true },
-    { id: 'u5', name: 'Nocny neon', price: 4500, lvl: 10, kind: 'neon', c: ['#15181f', '#3cf2d0', '#1c212c'] },
-    { id: 'u6', name: 'Puchar Świata', price: 6200, lvl: 13, kind: 'race', c: ['#10307a', '#ffd23f', '#0d1f4d'], tight: true },
-    { id: 'u7', name: 'Legenda kurortu', price: 11000, lvl: 17, kind: 'neon', c: ['#f3f0e6', '#d7a52e', '#1b1b20'], pack: '#1b1b20' },
-  ],
-  goggles: [
-    { id: 'g0', name: 'Bursztyn', price: 0, lvl: 1, c: '#ff9d2e' },
-    { id: 'g1', name: 'Lód', price: 350, lvl: 1, c: '#48b8ff' },
-    { id: 'g2', name: 'Róż', price: 600, lvl: 3, c: '#ff4f9a' },
-    { id: 'g3', name: 'Zieleń', price: 900, lvl: 5, c: '#3fe08a' },
-    { id: 'g4', name: 'Czarne lustro', price: 1600, lvl: 8, c: '#20242e' },
-    { id: 'g5', name: 'Złote lustro', price: 3200, lvl: 12, c: '#ffcf4a' },
-  ],
-};
-export const itemById = (cat, id) => SHOP[cat].find((i) => i.id === id) || SHOP[cat][0];
+export { SHOP, SLOTS, SKI_CATS, SKI_STATS, PERKS, SETS, START_GEAR, itemById, perksOf, wornSet, setPrice } from './gear.js';
 export const SKIN_TONES = ['#f3d0b5', '#e2b08c', '#c68a62', '#9a6241', '#6b4029', '#43281b'];
 export const HAIR = [{ id: 'none', name: 'Krótkie' }, { id: 'pony', name: 'Kucyk' }, { id: 'long', name: 'Długie' }];
 export const HAIR_COLORS = ['#2a1c14', '#6b4226', '#b9834a', '#e6c77f', '#b5452c', '#cfd4da'];
