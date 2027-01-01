@@ -55,7 +55,7 @@
  "src/shared/phys/tune.luau": "eca84bd1b2bbdfe6a55033ff46a1ea6e657c2b773c4db72e29a41202a5398be3",
  "src/shared/phys/upper.luau": "3cd0f5ed5cc827b0ecf7ced94092bede55a983389e0e4610c8aa81cfd3060088",
  "src/shared/phys/util.luau": "be84e3207d14bbd990c9f012f324e19938edcd46448052a48c974d229ffec8db",
- "src/shared/view/Bake.luau": "1b0c0969964162e560cc8c9031a768e3a9123b2ffde545da52d263a57f347f52",
+ "src/shared/view/Bake.luau": "9bf1ef1a7c99df4f8c2ec18151aacc65bd1d6548cf9992c1f32ce5ff886b9caa",
  "src/shared/view/Data.luau": "b9c0f039a59edf994a2e67f0d12ba199fc4ee91df04e3145f95fc86e478439b3",
  "src/shared/view/Env.luau": "389992f0f7b2e6d62d0b889ba3db9e137991f29306d5bec1ea5383063e637f82",
  "src/shared/view/Fx.luau": "42d4614683eb27fcdaf341d67cef2878f8cf8dc8e09730c254f02bf6c2d15ad8",

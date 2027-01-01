@@ -17,7 +17,7 @@ function Bake.surfaces(data: any): any
 end
 
 --- Teren: rzędy co 2,6 m, gęsta środkowa część i rzadkie boki. Krawędź trasy biegnie dokładnie po brzegu sztruksu.
-local ROWS = 96
+local ROWS = 96 -- najwyżej; szerszy teren dostaje krótsze kawałki, bo siatka Robloxa ma limit 20 000 trójkątów
 function Bake.terrain(W: any, S: any, parent: Instance)
 	local T, C = W.terrain, W.course local nc, nr, off, cr, ds, d0, h, nx, ny, nz, pw, ic, ru, ao, vis = T.nc, T.nr, T.off, T.cr, T.ds, T.d0, T.h, T.nx, T.ny, T.nz, T.pw, T.ic, T.ru, T.ao, T.vis
 	-- komórka jest „ratrakowana", gdy oba jej brzegi leżą na trasie; brzegową kolumnę przesuwamy na sam brzeg
@@ -37,7 +37,7 @@ function Bake.terrain(W: any, S: any, parent: Instance)
 		v = M.n + 1 M.n = v M.map[k] = v return v
 	end
 	local zones = { { 1, nc } } for c = 1, nc do if off[c] >= -232 then zones = { { 1, c }, { c, nc + 1 - c }, { nc + 1 - c, nc } } break end end
-	for z, Z in zones do local rows = if z == 2 then ROWS else ROWS * 2
+	for z, Z in zones do local rows = min(if z == 2 then ROWS else ROWS * 2, 18500 // (2 * max(1, Z[2] - Z[1])))
 		for r0 = 0, nr - 2, rows do local L = { new(), new(), new() }
 			for r = r0, min(r0 + rows, nr - 1) - 1 do local A, B = side[r + 1], side[r + 2]
 				for c = Z[1], Z[2] - 1 do
