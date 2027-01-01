@@ -34,9 +34,9 @@ export class SkierShadow {
   /** Materiał zapisujący samą głębię, z tym samym ruchem tkaniny i ugięciem nart co na ekranie. */
   depth(m) {
     let d = this.mat.get(m); if (d) return d; d = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, fog: false }); const u = m.userData.u;
-    if (u) { d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying vec3 vNormal; uniform vec4 uBend; uniform float uBuild;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain).replace('#include <begin_vertex>', `#include <begin_vertex>
+    if (u) { d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying vec3 vNormal; uniform vec4 uBend, uTwist; uniform float uBuild;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain).replace('#include <begin_vertex>', `#include <begin_vertex>
         if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);
-        if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; transformed.y += (position.z < 0.0 ? b.x : b.y) * pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); }`); }; d.customProgramCacheKey = () => 'skierDepth'; }
+        if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; vec2 w = position.x < 0.0 ? uTwist.xy : uTwist.zw; float e = pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); transformed.y += ((position.z < 0.0 ? b.x : b.y) + (position.x - (position.x < 0.0 ? -0.1768 : 0.1768)) * (position.z < 0.0 ? w.x : w.y)) * e; }`); }; d.customProgramCacheKey = () => 'skierDepth'; }
     this.mat.set(m, d); return d;
   }
   /** `on`: czy słońce (albo księżyc) daje wyraźny cień. */

@@ -85,13 +85,13 @@ function merge(list, cloth) {
 // ---------------------------------------------------------------- MATERIAŁ
 function skierMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1), side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // podwinięty materiał ma też spód: podszewkę
-  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() }, ...clothUniforms() });
+  const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uKind: { value: 0 }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 0, 0) }, uJ: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uP: { value: new THREE.Color() }, ...clothUniforms() });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild; uniform vec4 uBend;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rgn; varying float vR; varying vec3 vB; uniform float uBuild; uniform vec4 uBend, uTwist;\n' + CLOTH_GLSL.vpars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + CLOTH_GLSL.vmain)
       .replace('#include <begin_vertex>', `vR = rgn; vB = position; vec3 transformed = vec3(position);
         if (rgn < 0.5 || abs(rgn - 1.0) < 0.5 || abs(rgn - 24.0) < 0.5) transformed += objectNormal * uBuild * smoothstep(0.24, 0.42, position.y) * smoothstep(1.47, 1.36, position.y);
-        if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; transformed.y += (position.z < 0.0 ? b.x : b.y) * pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); }`);
+        if (abs(rgn - 8.5) < 0.6) { vec2 b = position.x < 0.0 ? uBend.xy : uBend.zw; vec2 w = position.x < 0.0 ? uTwist.xy : uTwist.zw; float e = pow(smoothstep(0.12, 0.9, abs(position.z)), 1.3); transformed.y += ((position.z < 0.0 ? b.x : b.y) + (position.x - (position.x < 0.0 ? -0.1768 : 0.1768)) * (position.z < 0.0 ? w.x : w.y)) * e; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         ${CLOTH_GLSL.fpars}
         varying float vR; varying vec3 vB; uniform vec3 uPal[${NR}], uJ, uA, uP; uniform vec2 uMat[${NR}]; uniform float uKind; vec2 gRM; float gAO;
@@ -248,19 +248,19 @@ export class Skier {
     _v.set(0, -AB, 0).applyQuaternion(fo.quaternion).add(fo.position); this.put(9 + n, _v, _q); _p.set(-e * 0.022, 0, -0.082).applyQuaternion(_q).add(_v); this.put(17 + n, _p, _q);
   }
   /**
-   * Poza wprost z symulacji: 13 brył (położenia `p` i obroty `q` w świecie) prowadzi kości, a kręgosłup i szyja leżą pośrodku.
+   * Poza wprost z symulacji: bryły (położenia `p` i obroty `q` w świecie) prowadzą kości; tylko szyja leży pośrodku między klatką a głową.
    * `i`: at – punkt odniesienia, s/n/f – układ jazdy, air, crouch, push, ph, limp, bend – wygięcie nart.
    */
   phys(dt, p, q, i) {
     this.root.position.copy(i.at); this.root.quaternion.identity(); this.pivot.quaternion.identity(); this.pivot.position.set(0, COM, 0); const L = (k, j) => this.put(k, _v.copy(p[j]).sub(i.at), q[j]);
     L(0, 0); L(2, 1); L(4, 2); for (const e of [0, 1]) { L(5 + e, 3 + e); L(7 + e, 5 + e); L(11 + e, 7 + e); L(13 + e, 9 + e); L(15 + e, 11 + e); }
-    this.put(1, _v.set(0, 0.125, 0).applyQuaternion(q[0]).add(p[0]).sub(i.at), _q.slerpQuaternions(q[0], q[1], 0.5)); this.put(3, _v.set(0, 0.239, 0.021).applyQuaternion(q[1]).add(p[1]).sub(i.at), _q.slerpQuaternions(q[1], q[2], 0.5));
+    L(1, 13); this.put(3, _v.set(0, 0.239, 0.021).applyQuaternion(q[1]).add(p[1]).sub(i.at), _q.slerpQuaternions(q[1], q[2], 0.5));
     for (const e of [0, 1]) {
       const s = e ? 1 : -1, c = i.crouch; if (i.air || i.limp) _d.set(s * (i.limp ? 0.8 : 0.45), i.limp ? 0.1 : -0.7, 0.55).applyQuaternion(q[1]);
       else { const x = lerp(0.2, 0.28, c) * s, y = lerp(-0.72, -0.4, c), z = lerp(0.62, 0.95, c), P = i.push; _d.copy(i.s).multiplyScalar(lerp(x, s * 0.05, P)).addScaledVector(i.n, lerp(y, -0.85, P)).addScaledVector(i.f, -lerp(z, 0.35 + 0.35 * (1 - i.ph), P)); }
       this.wrist(e, _d, dt);
     }
-    this.mat.userData.u.uBend.value.set(...i.bend); this.drape(dt);
+    this.mat.userData.u.uBend.value.set(...i.bend); if (i.twist) this.mat.userData.u.uTwist.value.set(...i.twist); this.drape(dt);
   }
   put(k, p, r) { const b = this.bones[k]; b.position.copy(p); b.quaternion.copy(r); }
   /** IK dwóch kości; cel poza zasięgiem jest przycinany. */

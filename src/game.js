@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { World } from './world.js';
 import { Player } from './player.js';
 import { Skier, BONE } from './skier.js';
+import { PhysicsView } from './debug.js';
 import { Demo } from './demo.js';
 import { Crowd } from './npc.js';
 import { Forest } from './flora.js';
@@ -30,12 +31,14 @@ export class Game {
   setup(q) {
     this.quality = q; this.prt = [null, null]; this.prb = []; this.renderer.shadowMap.enabled = q !== 'low'; this.view.setQuality(q);
     this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.world = new World(this.scene, this.forest, q); this.field = this.world.field = q === 'low' ? null : new SnowField(this.renderer, this.scene, q); this.shade = q === 'low' ? null : new SkierShadow(this.renderer, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
-    this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit(), { cloth: true }); this.scene.add(this.skier.root);
+    this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit(), { cloth: true }); this.scene.add(this.skier.root); this.physics ||= new PhysicsView(this.scene, document.body);
     this.demo = new Demo(this); this.applyInput(); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
   }
   outfit() { const e = profile.d.equip; return { ...e, look: profile.d.look }; }
   /** Przenosi ustawienia sterowania z profilu do gałek i gracza. */
-  applyInput() { const S = profile.d.settings; Object.assign(this.input.opt, { deadzone: S.deadzone, stickMode: S.stickMode, stickSide: S.stickSide, stickSize: S.stickSize }); if (this.player && this.state !== 'menu') { this.player.assist = ASSIST[S.assist] ?? ASSIST.medium; this.player.sens = S.sens; this.player.trickSens = S.trickSens; } }
+  applyInput() { const S = profile.d.settings; Object.assign(this.input.opt, { deadzone: S.deadzone, curve: S.stickCurve, stickMode: S.stickMode, stickSide: S.stickSide, stickSize: S.stickSize }); if (this.player && this.state !== 'menu') { this.player.assist = ASSIST[S.assist] ?? ASSIST.medium; this.player.sens = S.sens; this.player.trickSens = S.trickSens; } }
+  /** Podgląd fizyki: tylko podczas jazdy, bo rysuje wprost dane symulacji. */
+  physicsView(on = !profile.d.settings.physView) { profile.d.settings.physView = on; profile.save(); return on; }
   redress(cfg) { this.skier.dress(cfg || this.outfit()); }
 
   async loadTrail(id, progress) {
@@ -110,7 +113,7 @@ export class Game {
     this.input.look = inp.cam;
     this.moveCamera(this.state === 'paused' ? 0 : dt); this.view.hurt = damp(this.view.hurt, 0, 5, dt); this.view.exposure = lerp(0.86, 1.2, this.env.night);
     const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, g: P.g, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, Math.abs(-P.pos.z - this.trail.len)) });
-    { const R = P.rider, H = NET.hit.value; if (R.netIn > 0.01) { const w = H.w; H.copy(R.net); H.w = lerp(w, R.netIn + 0.08, 0.6); } else H.w = damp(H.w, 0, 9, dt); } this.field?.cull(cam); this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
+    { const R = P.rider, H = NET.hit.value; if (R.netIn > 0.01) { const w = H.w; H.copy(R.net); H.w = lerp(w, R.netIn + 0.08, 0.6); } else H.w = damp(H.w, 0, 9, dt); } { const on = !!profile.d.settings.physView && (this.state === 'ride' || this.state === 'countdown' || this.state === 'paused' && !this.run?.over); if (on !== this.physics.on) this.physics.set(on, P); if (this.state !== 'paused') this.physics.update(P, dt); } this.field?.cull(cam); this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
   }
 
   /** Zwolnione tempo: duże triki w locie, najwyżej sekunda na skok, nigdy w wyścigu i slalomie. */

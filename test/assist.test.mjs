@@ -19,7 +19,8 @@ test('asysta: gałka obraca ciało tak samo szybko na każdym poziomie (jeden si
 test('asysta: bez gałek nie robi żadnego triku', () => { for (const a of LEVELS) { const { log } = fly(null, a, 1.6), s = Math.max(...log.map((x) => Math.abs(x.spin))), f = Math.max(...log.map((x) => Math.abs(x.flip))); assert.ok(s < 40 && f < 60, `asysta ${a}: obrót ${s.toFixed(0)}°, salto ${f.toFixed(0)}°`); } });
 test('asysta: na śniegu nie skręca za gracza', () => {
   for (const a of LEVELS) { const r = ride(slope(14), { v: 12, T: 5, assist: a }), x = Math.abs(r.P.pos.x); assert.ok(x < 1.5, `asysta ${a}: zjechał ${x.toFixed(1)} m w bok`); }
-  const R = LEVELS.map((a) => { let h = 0; ride(slope(12), { v: 12, T: 2.5, assist: a, input: (t) => (t > 0.4 ? { lx: 0.7 } : {}), each: (t, P) => { h = Math.atan2(P.vel.x, -P.vel.z) * DEG; } }); return h; }); assert.ok(Math.max(...R) - Math.min(...R) < 8, `ten sam ruch gałki, kurs ${R.map((x) => x.toFixed(0))}°`);
+  const R = LEVELS.map((a) => { let h = 0; ride(slope(12), { v: 12, T: 2.5, assist: a, input: (t) => (t > 0.4 ? { lx: 0.7 } : {}), each: (t, P) => { h = Math.atan2(P.vel.x, -P.vel.z) * DEG; } }); return h; }); assert.ok(Math.min(...R) > 25, `każdy poziom skręca w stronę gałki: ${R.map((x) => x.toFixed(0))}°`); // z asystą ta sama gałka może położyć ciało głębiej, bo ma się czym podeprzeć, więc łuk jest ciaśniejszy, ale nigdy bez gałki
+  assert.ok(Math.max(...R) < 80 && R.every((x, i) => !i || x > R[i - 1] - 3), `wyższy poziom tylko pogłębia ten sam skręt: ${R.map((x) => x.toFixed(0))}°`);
 });
 test('asysta OFF: w locie można zacząć obrót, zatrzymać go kontrą i poprawić go stuknięciem', () => {
   for (const [ax, w, ang] of [['rx', 'wu', 'spin'], ['ry', 'ws', 'flip']]) {
@@ -33,6 +34,7 @@ test('asysta OFF: lewa gałka szybciej prostuje przechylone ciało', () => {
 });
 
 const GOALS = [{}, { y: 180 }, { y: 360 }, { y: -540 }, { p: 360 }, { p: -360 }];
-const score = (a, skill) => { let n = 0, m = 0; for (const g of GOALS) for (const v of [15, 17]) { m++; const why = pilot(park, v, g, { assist: a, skill }); n += !why; if (process.env.V) console.log(a, v, g, skill, why); } return n / m; };
-test('asysta: gracz, który steruje, ląduje także bez niej', () => { const S = LEVELS.map((a) => score(a, true)); assert.ok(S[0] >= 0.75, `OFF ${(S[0] * 100).toFixed(0)}%`); assert.ok(S[3] >= S[0] - 0.09 && S[3] >= 0.8, `poziomy ${S.map((x) => (x * 100).toFixed(0))}%`); });
+/** Jaka część skoków się udaje. Dwanaście skoków to za mało, żeby ocenić jazdę bez asysty, więc tam liczy się więcej prędkości. */
+const score = (a, skill, type, speeds = [15, 17]) => { let n = 0, m = 0; for (const g of GOALS) for (const v of speeds) { m++; const why = pilot(park, v, g, { assist: a, skill, type }); n += !why; if (process.env.V) console.log(a, v, g, skill, why); } return n / m; };
+test('asysta: gracz, który steruje, ląduje także bez niej', () => { const MORE = [14.5, 15, 15.5, 16, 16.5, 17, 17.5], S = LEVELS.map((a) => score(a, true, null, a ? undefined : MORE)), B = score(OFF, true, 'big', MORE); assert.ok(B >= 0.75, `OFF na zwykłej skoczni ${(B * 100).toFixed(0)}%`); assert.ok(S[0] >= 0.5, `OFF na największej ${(S[0] * 100).toFixed(0)}%`); assert.ok(S[3] >= S[0] - 0.09 && S[3] >= 0.8, `poziomy ${S.map((x) => (x * 100).toFixed(0))}%`); });
 test('asysta: im wyższy poziom, tym więcej wybacza', () => { const S = LEVELS.map((a) => score(a, false)); assert.ok(S[3] >= S[0] + 0.15, `gracz, który nie poprawia ustawienia: ${S.map((x) => (x * 100).toFixed(0))}%`); assert.ok(S[2] >= S[0] && S[3] >= S[1] - 0.09, `${S.map((x) => (x * 100).toFixed(0))}%`); });

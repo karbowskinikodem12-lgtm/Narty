@@ -1,52 +1,57 @@
-// Ciało narciarza: 13 brył z masą i bezwładnością połączonych stawami. Mięśnie to silniki stawów (Rapier).
+// Ciało narciarza: 16 brył z masą i bezwładnością połączonych stawami. Mięśnie to silniki stawów (Rapier).
 import * as THREE from 'three';
 import RAPIER from 'rapier';
 import { clamp } from '../util.js';
 
 export const HZ = 240, DT = 1 / HZ, G = 9.81;
 /** Wymiary szkieletu (m), zgodne z modelem w assets/skier.glb. */
-export const DIM = { thigh: 0.4243, shin: 0.3925, arm: 0.3175, fore: 0.2485, ankle: [0, 0.135, 0.03], hip: [0.096, -0.036, 0], shoulder: [0.179, 0.182, 0.021], waistP: [0, 0.17, 0], waistC: [0, -0.111, -0.01], neckC: [0, 0.289, 0.001], neckH: [0, -0.054, 0.021] };
-export const P = { pelvis: 0, chest: 1, head: 2, armL: 3, armR: 4, foreL: 5, foreR: 6, thighL: 7, thighR: 8, shinL: 9, shinR: 10, skiL: 11, skiR: 12 }, NP = 13;
+export const DIM = { thigh: 0.4243, shin: 0.3925, arm: 0.3175, fore: 0.2485, ankle: [0, 0.135, 0.03], hip: [0.096, -0.036, 0], shoulder: [0.179, 0.182, 0.021], lumP: [0, 0.125, 0], lumS: [0, 0, 0], thoS: [0, 0.09, 0], thoC: [0, -0.066, -0.01], neckC: [0, 0.289, 0.001], neckH: [0, -0.054, 0.021] };
+export const P = { pelvis: 0, chest: 1, head: 2, armL: 3, armR: 4, foreL: 5, foreR: 6, thighL: 7, thighR: 8, shinL: 9, shinR: 10, skiL: 11, skiR: 12, spine: 13, footL: 14, footR: 15 }, NP = 16;
 // [masa kg, środek masy, momenty bezwładności kg·m²]
-const MASS = [
-  [12, [0, 0.03, 0], [0.09, 0.12, 0.12]], [27, [0, 0.05, 0], [0.56, 0.37, 0.70]], [5.5, [0, 0.03, 0], [0.032, 0.03, 0.032]],
+export const MASS = [
+  [12, [0, 0.03, 0], [0.09, 0.12, 0.12]], [18, [0, 0.13, 0], [0.22, 0.24, 0.32]], [5.5, [0, 0.03, 0], [0.032, 0.03, 0.032]],
   [2.3, [0, -0.14, 0], [0.024, 0.008, 0.024]], [2.3, [0, -0.14, 0], [0.024, 0.008, 0.024]], [2.2, [0, -0.17, 0], [0.034, 0.016, 0.034]], [2.2, [0, -0.17, 0], [0.034, 0.016, 0.034]],
   [8.8, [0, -0.19, 0], [0.14, 0.035, 0.14]], [8.8, [0, -0.19, 0], [0.14, 0.035, 0.14]], [3.6, [0, -0.17, 0], [0.052, 0.014, 0.052]], [3.6, [0, -0.17, 0], [0.052, 0.014, 0.052]],
-  [5.2, [0, 0.05, 0], [0.62, 0.63, 0.034]], [5.2, [0, 0.05, 0], [0.62, 0.63, 0.034]],
+  [2.4, [0, 0.02, -0.04], [0.5, 0.51, 0.014]], [2.4, [0, 0.02, -0.04], [0.5, 0.51, 0.014]], [9, [0, 0.045, 0], [0.06, 0.08, 0.08]], [2.8, [0, 0.09, 0.03], [0.024, 0.024, 0.014]], [2.8, [0, 0.09, 0.03], [0.024, 0.024, 0.014]],
 ];
 export const TOTAL = MASS.reduce((a, m) => a + m[0], 0);
 // kto z kim się zderza: przeszkody, tułów, każda noga, ręka i narta osobno (narta nie zderza się z własną golenią, bo trzyma ją but);
 // ręce i uda opierają się o szczuplejszy rdzeń tułowia, bo tuż przy stawie część ciała zawsze dotyka sąsiedniej
 const OBS = 2, SKI = [4, 8], LEG = [16, 32], TRUNK = 64, THIGH = [128, 256], ARM = [512, 1024], CORE = 2048, PELV = 4096, ARMS = 512 | 1024, LEGS = 16 | 32, grp = (own, hit) => ((own << 16) | hit) >>> 0, T_ = grp(1 | TRUNK, OBS | SKI[0] | SKI[1]), G_ = (e, th) => grp(1 | LEG[e] | (th ? THIGH[e] : 0), OBS | SKI[1 - e] | LEG[1 - e] | (th ? SKI[e] : 0) | CORE | ARMS), A_ = (e, up) => grp(ARM[e] | (up ? 0 : 1), (up ? 0 : OBS | ARM[1 - e]) | CORE | PELV | LEGS), C_ = grp(CORE, LEGS | ARMS), P_ = grp(PELV, ARMS), S_ = (e) => grp(SKI[e], SKI[1 - e] | LEG[1 - e] | THIGH[e] | TRUNK);
 // kapsuły ciała: [część, połowa długości, promień, środek, grupy]
-const HULL = [[0, 0.06, 0.15, [0, 0, 0], T_], [1, 0.12, 0.17, [0, 0.05, 0], T_], [2, 0.02, 0.14, [0, 0.04, 0], T_], [7, 0.15, 0.075, [0, -0.21, 0], G_(0, 1)], [8, 0.15, 0.075, [0, -0.21, 0], G_(1, 1)], [9, 0.12, 0.06, [0, -0.18, 0], G_(0)], [10, 0.12, 0.06, [0, -0.18, 0], G_(1)], [5, 0.09, 0.045, [0, -0.14, 0], A_(0)], [6, 0.09, 0.045, [0, -0.14, 0], A_(1)], [3, 0.08, 0.042, [0, -0.21, 0], A_(0, 1)], [4, 0.08, 0.042, [0, -0.21, 0], A_(1, 1)], [1, 0.08, 0.125, [0, 0.035, 0], C_], [2, 0.03, 0.105, [0, 0.055, 0], C_], [0, 0.04, 0.13, [0, 0.01, 0], P_]];
+export const HULL = [[0, 0.06, 0.15, [0, 0, 0], T_], [1, 0.12, 0.17, [0, 0.05, 0], T_], [2, 0.02, 0.14, [0, 0.04, 0], T_], [7, 0.15, 0.075, [0, -0.21, 0], G_(0, 1)], [8, 0.15, 0.075, [0, -0.21, 0], G_(1, 1)], [9, 0.12, 0.06, [0, -0.18, 0], G_(0)], [10, 0.12, 0.06, [0, -0.18, 0], G_(1)], [5, 0.09, 0.045, [0, -0.14, 0], A_(0)], [6, 0.09, 0.045, [0, -0.14, 0], A_(1)], [3, 0.08, 0.042, [0, -0.21, 0], A_(0, 1)], [4, 0.08, 0.042, [0, -0.21, 0], A_(1, 1)], [1, 0.08, 0.125, [0, 0.035, 0], C_], [2, 0.03, 0.105, [0, 0.055, 0], C_], [0, 0.04, 0.13, [0, 0.01, 0], P_]];
+/** Narta to płaskie pudełko, a but kapsuła nad nią. */
+export const SKIBOX = { half: [0.041, 0.011, 0.76], at: [0, 0.011, -0.12], bootH: 0.06, bootR: 0.052, boot: [0, 0.13, 0.03] };
 /** Siła mięśni: [sztywność Nm/rad, tłumienie Nms/rad, największy moment Nm]. */
-export const MUSCLE = { waist: [1500, 95, 520], neck: [240, 17, 120], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 2400], ankle: [1300, 40, 520] };
+export const MUSCLE = { lumbar: [2600, 130, 520], thorax: [2600, 110, 420], neck: [240, 17, 120], shoulder: [110, 9, 100], elbow: [80, 5, 70], hip: [1700, 170, 800], knee: [2100, 200, 2400], ankle: [1300, 40, 520] };
 
 /**
  * Zakres ruchu w stawach (stopnie): zgięcie, skręt i odchylenie w bok [od, do]; wartości dla lewej strony, prawa jest odbiciem.
  * But trzyma goleń: pozwala na pochylenie w przód, a prawie nie daje się skręcić ani wygiąć w bok.
  */
-export const LIMIT = { ankle: [[-14, 44], [-16, 16], [-28, 28]], hip: [[-30, 128], [-42, 42], [-42, 30]], waist: [[-85, 40], [-62, 62], [-32, 32]], neck: [[-55, 50], [-70, 70], [-35, 35]], shoulder: null };
+export const LIMIT = { ankle: [[-14, 44], [-16, 16], [-28, 28]], hip: [[-30, 128], [-42, 42], [-42, 30]], lumbar: [[-45, 22], [-28, 28], [-18, 18]], thorax: [[-42, 20], [-36, 36], [-17, 17]], neck: [[-55, 50], [-70, 70], [-35, 35]], shoulder: null };
 
-const X3 = (a) => ({ x: a[0], y: a[1], z: a[2] }), I4 = { x: 0, y: 0, z: 0, w: 1 }, AX = [3, 4, 5], ALL = [1, 1, 1];
+export const AX = [3, 4, 5];
+const X3 = (a) => ({ x: a[0], y: a[1], z: a[2] }), I4 = { x: 0, y: 0, z: 0, w: 1 };
 let ready = null;
 export const initPhysics = () => (ready ||= RAPIER.init());
 
-export class Body {
+/** RiderPhysics: bryły, stawy, masa, środek masy i moment pędu. Jedyne miejsce, w którym symulacja robi krok. */
+export class RiderPhysics {
   constructor() {
     const w = (this.w = new RAPIER.World({ x: 0, y: -G, z: 0 })); w.timestep = DT; w.integrationParameters.numSolverIterations = 6; w.integrationParameters.numInternalPgsIterations = 2;
     this.O = new THREE.Vector3(); // przesunięcie układu: liczymy blisko zera, więc bez błędów zaokrągleń daleko od startu
     this.b = MASS.map(([m, c, I]) => w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setAdditionalMassProperties(m, X3(c), X3(I), I4).setCanSleep(false).setLinearDamping(0).setAngularDamping(0)));
     for (const [k, h, r, c, gr] of HULL) w.createCollider(RAPIER.ColliderDesc.capsule(h, r).setTranslation(...c).setDensity(0).setFriction(0.5).setRestitution(0.1).setCollisionGroups(gr), this.b[k]);
-    for (const e of [0, 1]) for (const [d, t] of [[RAPIER.ColliderDesc.cuboid(0.041, 0.011, 0.76), [0, 0.011, -0.12]], [RAPIER.ColliderDesc.capsule(0.06, 0.052), [0, 0.13, 0.03]]]) w.createCollider(d.setTranslation(...t).setDensity(0).setFriction(0.12).setRestitution(0).setCollisionGroups(S_(e)), this.b[11 + e]);
+    for (const e of [0, 1]) for (const [d, t, k] of [[RAPIER.ColliderDesc.cuboid(...SKIBOX.half), SKIBOX.at, P.skiL], [RAPIER.ColliderDesc.capsule(SKIBOX.bootH, SKIBOX.bootR), SKIBOX.boot, P.footL]]) w.createCollider(d.setTranslation(...t).setDensity(0).setFriction(0.12).setRestitution(0).setCollisionGroups(S_(e)), this.b[k + e]);
     this.obs = new Map(); this.joints(); this.p = Array.from({ length: NP }, () => new THREE.Vector3()); this.q = Array.from({ length: NP }, () => new THREE.Quaternion()); this.v = Array.from({ length: NP }, () => new THREE.Vector3()); this.o = Array.from({ length: NP }, () => new THREE.Vector3());
-    this.pp = this.p.map((v) => v.clone()); this.pq = this.q.map((v) => v.clone()); this.com = new THREE.Vector3(); this.cv = new THREE.Vector3(); this.L = new THREE.Vector3(); this.hands = [null, null]; this.tone = 1;
+    this.pp = this.p.map((v) => v.clone()); this.pq = this.q.map((v) => v.clone()); this.com = new THREE.Vector3(); this.cv = new THREE.Vector3(); this.L = new THREE.Vector3(); this.hands = [null, null]; this.tone = 1; this.log = null; this.tag = ''; this.k = 0; // `log`: zapis sił dla podglądu fizyki
   }
   joints() {
     const S = RAPIER.SphericalImpulseJoint.prototype, D = DIM, ball = (a, b, A, B, m) => { const j = this.w.createImpulseJoint(RAPIER.JointData.spherical(X3(A), X3(B)), this.b[a], this.b[b], true); for (const f of ['configureMotorModel', 'configureMotor', 'setMotorMaxForce']) j[f] = S[f]; for (const x of AX) j.configureMotorModel(x, RAPIER.MotorModel.ForceBased); return { j, m, a, b, ball: true }; };
     const hinge = (a, b, A, m, lo, hi) => { const j = this.w.createImpulseJoint(RAPIER.JointData.revolute(X3(A), { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), this.b[a], this.b[b], true); j.configureMotorModel(RAPIER.MotorModel.ForceBased); j.setLimits(lo, hi); return { j, m, a, b, ball: false }; };
-    const M = MUSCLE, e = [-1, 1]; this.j = { waist: ball(0, 1, D.waistP, D.waistC, M.waist), neck: ball(1, 2, D.neckC, D.neckH, M.neck), shoulder: e.map((s, i) => ball(1, 3 + i, [s * D.shoulder[0], D.shoulder[1], D.shoulder[2]], [0, 0, 0], M.shoulder)), elbow: e.map((s, i) => hinge(3 + i, 5 + i, [0, -D.arm, 0], M.elbow, -2.5, -0.03)), hip: e.map((s, i) => ball(0, 7 + i, [s * D.hip[0], D.hip[1], D.hip[2]], [0, 0, 0], M.hip)), knee: e.map((s, i) => hinge(7 + i, 9 + i, [0, -D.thigh, 0], M.knee, -2.45, -0.02)), ankle: e.map((s, i) => ball(9 + i, 11 + i, [0, -D.shin, 0], D.ankle, M.ankle)) };
+    const M = MUSCLE, e = [-1, 1]; this.j = { lumbar: ball(0, 13, D.lumP, D.lumS, M.lumbar), thorax: ball(13, 1, D.thoS, D.thoC, M.thorax), neck: ball(1, 2, D.neckC, D.neckH, M.neck), shoulder: e.map((s, i) => ball(1, 3 + i, [s * D.shoulder[0], D.shoulder[1], D.shoulder[2]], [0, 0, 0], M.shoulder)), elbow: e.map((s, i) => hinge(3 + i, 5 + i, [0, -D.arm, 0], M.elbow, -2.5, -0.03)), hip: e.map((s, i) => ball(0, 7 + i, [s * D.hip[0], D.hip[1], D.hip[2]], [0, 0, 0], M.hip)), knee: e.map((s, i) => hinge(7 + i, 9 + i, [0, -D.thigh, 0], M.knee, -2.45, -0.02)), ankle: e.map((s, i) => ball(9 + i, 14 + i, [0, -D.shin, 0], D.ankle, M.ankle)) };
+    this.bindings = e.map((s, i) => this.w.createImpulseJoint(RAPIER.JointData.fixed({ x: 0, y: 0.02, z: 0 }, I4, { x: 0, y: 0.02, z: 0 }, I4), this.b[14 + i], this.b[11 + i], true)); // wiązanie: but i narta to dwie bryły spięte sztywnym stawem
     this.all = Object.values(this.j).flat(); this.setTone(1); const J = this.j; for (const [n, L] of Object.entries(LIMIT)) if (L) { if (Array.isArray(J[n])) J[n].forEach((q, i) => this.bound(q, L, i)); else this.bound(J[n], L, 0); }
   }
   /** Granice stawu działają zawsze, także gdy mięśnie puszczą: to więz liczony razem ze stawem, a nie poprawka pozy. */
@@ -56,17 +61,6 @@ export class Body {
   }
   /** Napięcie mięśni: 1 to pełna kontrola, blisko 0 to bezwładne ciało. */
   setTone(k, legs = k) { this.tone = k; for (const J of this.all) { const t = J.m === MUSCLE.hip || J.m === MUSCLE.knee ? legs : k, [s, d, f] = J.m; J.s = s * t; J.d = d * Math.max(0.06, Math.sqrt(t)) * (t < 0.3 ? 0.5 : 1); J.f = f * Math.max(0.05, t); if (J.ball) for (const x of AX) { J.j.setMotorMaxForce(x, J.f); J.j.configureMotor(x, 0, 0, J.s, J.d); } else J.j.setMotorMaxForce(J.f); J.wv = null; } }
-  /** Cel mięśnia kulistego: obrót względem bryły nadrzędnej. */
-  aim(J, q, ff = true, soft = 1) {
-    if (J.L) { /* mięsień nie ciągnie poza zakres stawu, więc nie siłuje się z więzadłami */ if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const L = J.L, x = clamp(q.x, L[0][0], L[0][1]), y = clamp(q.y, L[1][0], L[1][1]), z = clamp(q.z, L[2][0], L[2][1]); if (x !== q.x || y !== q.y || z !== q.z) q.set(x, y, z, Math.sqrt(Math.max(0.05, 1 - x * x - y * y - z * z))).normalize(); }
-    J.j.setFrameX1(q); const K = J.kx || ALL; if (Math.abs(soft - (J.k ?? 1)) > 0.03 || (soft === 1 && J.k < 1)) { J.k = soft; for (let i = 0; i < 3; i++) { const u = 1 - (1 - soft) * K[i]; J.j.configureMotor(AX[i], 0, J.wv?.[i] ?? 0, J.s * u, J.d * u); } } if (!ff) return;
-    // mięsień nadąża za ruchem: zna też prędkość, z jaką zmienia się cel, więc tłumienie go nie hamuje
-    const p = J.pq || (J.pq = new THREE.Quaternion().copy(q)), w = J.w || (J.w = [0, 0, 0]); _q.copy(p).invert().multiply(q); p.copy(q); const s = (_q.w < 0 ? -2 : 2) * HZ; const d = [_q.x * s, _q.y * s, _q.z * s];
-    for (let i = 0; i < 3; i++) { const v = w[i] + (clamp(d[i], -14, 14) - w[i]) * 0.35; if (Math.abs(v - (J.wv?.[i] ?? 0)) > 0.04) { (J.wv ||= [0, 0, 0])[i] = v; const u = 1 - (1 - (J.k ?? 1)) * K[i]; J.j.configureMotor(AX[i], 0, v, J.s * u, J.d * u); } w[i] = v; }
-  }
-  /** Cel zawiasu (kolano, łokieć) w radianach. */
-  bend(J, a) { const v = (J.w = (J.w || 0) + (clamp((a - (J.pa ?? a)) * HZ, -14, 14) - (J.w || 0)) * 0.35); J.pa = a; J.j.configureMotor(a, v, J.s, J.d); }
-
   /** Ustawia całe ciało w podanej pozie i nadaje mu prędkość. */
   teleport(pos, quat, vel) { for (const J of this.all) { J.pq = J.wv = null; J.pa = undefined; J.w = J.ball ? [0, 0, 0] : 0; } this.release(0); this.release(1); this.O.set(Math.round(pos[0].x), Math.round(pos[0].y), Math.round(pos[0].z)); this.clearObs(); this.b.forEach((b, i) => { b.setTranslation({ x: pos[i].x - this.O.x, y: pos[i].y - this.O.y, z: pos[i].z - this.O.z }, true); b.setRotation(quat[i], true); b.setLinvel(vel, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); }); this.read(); this.keep(); }
   /** Przepisuje stan brył do tablic (współrzędne świata). */
@@ -81,8 +75,9 @@ export class Body {
     return I;
   }
   keep() { for (let i = 0; i < NP; i++) { this.pp[i].copy(this.p[i]); this.pq[i].copy(this.q[i]); } }
-  force(i, F, at) { const O = this.O; at ? this.b[i].applyImpulseAtPoint({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, { x: at.x - O.x, y: at.y - O.y, z: at.z - O.z }, true) : this.b[i].applyImpulse({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, true); }
-  torque(i, T, k = 1) { const s = DT * k; this.b[i].applyTorqueImpulse({ x: T.x * s, y: T.y * s, z: T.z * s }, true); }
+  mass(i) { return MASS[i][0]; }
+  force(i, F, at) { if (this.log) this.log.push({ i, step: this.k, tag: this.tag, f: F.clone(), at: at ? at.clone() : null }); const O = this.O; at ? this.b[i].applyImpulseAtPoint({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, { x: at.x - O.x, y: at.y - O.y, z: at.z - O.z }, true) : this.b[i].applyImpulse({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, true); }
+  torque(i, T, k = 1) { if (this.log) this.log.push({ i, step: this.k, tag: this.tag, t: T.clone().multiplyScalar(k) }); const s = DT * k; this.b[i].applyTorqueImpulse({ x: T.x * s, y: T.y * s, z: T.z * s }, true); }
   /**
    * Więzadła barku: ręka nie sięga dalej za plecy ani nie skręca się poza zakres, jaki ma człowiek.
    * To moment siły między klatką a ramieniem (akcja i reakcja), działa także podczas upadku.
@@ -98,7 +93,7 @@ export class Body {
       if (!on) continue; T.applyQuaternion(c); _c.subVectors(this.o[3 + e], this.o[1]); T.addScaledVector(_c, -0.9); this.torque(3 + e, T); this.torque(1, T, -1);
     }
   }
-  step() { this.slings(); this.w.step(); this.keep(); this.read(); if (Math.abs(this.p[0].x - this.O.x) + Math.abs(this.p[0].z - this.O.z) + Math.abs(this.p[0].y - this.O.y) > 90) this.shift(); }
+  step() { this.tag = 'mięśnie'; this.slings(); this.k++; this.w.step(); this.keep(); this.read(); if (Math.abs(this.p[0].x - this.O.x) + Math.abs(this.p[0].z - this.O.z) + Math.abs(this.p[0].y - this.O.y) > 90) this.shift(); }
   shift() { const d = { x: Math.round(this.p[0].x - this.O.x), y: Math.round(this.p[0].y - this.O.y), z: Math.round(this.p[0].z - this.O.z) }; this.O.x += d.x; this.O.y += d.y; this.O.z += d.z; for (const b of this.b) { const t = b.translation(); b.setTranslation({ x: t.x - d.x, y: t.y - d.y, z: t.z - d.z }, true); } this.clearObs(); }
 
   /** Przeszkody w zasięgu ręki stają się prawdziwymi, nieruchomymi bryłami. */
@@ -116,7 +111,7 @@ export class Body {
 /** Położenia brył wynikające z samych obrotów i miejsca miednicy (przejścia między pozami bez rozciągania kończyn). */
 export function placeParts(p, q) {
   const at = (o, a, v, s = 1) => o.addScaledVector(_c.set(s * v[0], v[1], v[2]).applyQuaternion(q[a]), 1), back = (o, a, v) => o.sub(_c.fromArray(v).applyQuaternion(q[a]));
-  back(at(p[1].copy(p[0]), 0, DIM.waistP), 1, DIM.waistC); back(at(p[2].copy(p[1]), 1, DIM.neckC), 2, DIM.neckH);
-  for (const e of [0, 1]) { const s = e ? 1 : -1; at(p[3 + e].copy(p[1]), 1, DIM.shoulder, s); at(p[5 + e].copy(p[3 + e]), 3 + e, [0, -DIM.arm, 0]); at(p[7 + e].copy(p[0]), 0, DIM.hip, s); at(p[9 + e].copy(p[7 + e]), 7 + e, [0, -DIM.thigh, 0]); back(at(p[11 + e].copy(p[9 + e]), 9 + e, [0, -DIM.shin, 0]), 11 + e, DIM.ankle); }
+  at(p[13].copy(p[0]), 0, DIM.lumP); back(at(p[1].copy(p[13]), 13, DIM.thoS), 1, DIM.thoC); back(at(p[2].copy(p[1]), 1, DIM.neckC), 2, DIM.neckH);
+  for (const e of [0, 1]) { const s = e ? 1 : -1; at(p[3 + e].copy(p[1]), 1, DIM.shoulder, s); at(p[5 + e].copy(p[3 + e]), 3 + e, [0, -DIM.arm, 0]); at(p[7 + e].copy(p[0]), 0, DIM.hip, s); at(p[9 + e].copy(p[7 + e]), 7 + e, [0, -DIM.thigh, 0]); back(at(p[11 + e].copy(p[9 + e]), 9 + e, [0, -DIM.shin, 0]), 11 + e, DIM.ankle); p[14 + e].copy(p[11 + e]); }
 }
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _dn = new THREE.Vector3(0, -1, 0), _seen = new Set();

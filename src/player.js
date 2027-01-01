@@ -109,7 +109,7 @@ export class Player {
     if (tilt > 1 && air > 0.35 && !R.limp) { R.lost = Math.abs(R.air3.u.dot(R.s)) > 0.6 ? 'side' : R.air3.u.dot(R.f) > 0 ? 'front' : 'back'; R.fall(); }
   }
   settle() {
-    const p = this.pend, T = p.T, k = this.rider.k; this.pend = null; const wob = Math.max(smooth(0.3, 0.8, p.tilt), smooth(0.35, 0.95, p.off), smooth(10.5, 17, p.vn / k.stab) * 0.85, smooth(0.3, 0.8, p.err)), perfect = wob < 0.08; this.cb.air?.(p.air, p.dist, p.peak);
+    const p = this.pend, T = p.T, k = this.rider.k; this.pend = null; const L = this.rider.landing.last, late = L && p.air > 0.35 ? Math.abs((L.ski[0].t ?? 0.5) - (L.ski[1].t ?? 0.5)) : 0; /* każda narta osobno: jedna usiadła później niż druga */ const wob = Math.max(smooth(0.1, 0.4, late) * 0.6, smooth(0.3, 0.8, p.tilt), smooth(0.35, 0.95, p.off), smooth(10.5, 17, p.vn / k.stab) * 0.85, smooth(0.3, 0.8, p.err)), perfect = wob < 0.08; this.cb.air?.(p.air, p.dist, p.peak);
     const real = T.n > 0; let pts = T.pts; if (p.air > 0.9) pts += (p.air - 0.6) * 90; if (!real && p.air <= 1.3) return;
     if (!real) T.title = p.pop ? 'Czysty wyskok' : 'Długi lot'; if (p.sw) { T.title = `Switch ${T.title}`; pts *= 1.15; } if (p.pop) pts += 60;
     this.award(T.title, pts * (perfect ? 1.25 : wob > 0.5 ? 0.7 : 1), { ...T, key: T.title, perfect, sketchy: wob > 0.5, air: p.air, dist: p.dist, real });
@@ -166,11 +166,11 @@ export class Player {
   }
   present(dt) {
     const sk = this.skier; if (this.seat || this.still) { // zwykła poza: siedzenie i przymierzalnia
-      _a.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); _a.addScaledVector(this.up, -_a.dot(this.up)).normalize(); _w.crossVectors(_a, this.up).normalize(); this.rootQ.setFromRotationMatrix(_m.makeBasis(_w, this.up, _a.negate())); sk.root.position.copy(this.pos); sk.root.quaternion.copy(this.rootQ); sk.pivot.quaternion.identity(); sk.pivot.position.set(0, 0.92, 0); sk.mat.userData.u.uBend.value.set(0, 0, 0, 0);
+      _a.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); _a.addScaledVector(this.up, -_a.dot(this.up)).normalize(); _w.crossVectors(_a, this.up).normalize(); this.rootQ.setFromRotationMatrix(_m.makeBasis(_w, this.up, _a.negate())); sk.root.position.copy(this.pos); sk.root.quaternion.copy(this.rootQ); sk.pivot.quaternion.identity(); sk.pivot.position.set(0, 0.92, 0); sk.mat.userData.u.uBend.value.set(0, 0, 0, 0); sk.mat.userData.u.uTwist?.value.set(0, 0, 0, 0);
       return sk.pose(dt, { sit: this.seat ? 1 : 0 }, 0);
     }
     const R = this.rider, B = R.B, k = clamp(this.acc / DT, 0, 1), { P, Q } = this; for (let i = 0; i < NP; i++) { P[i].lerpVectors(B.pp[i], B.p[i], k); Q[i].slerpQuaternions(B.pq[i], B.q[i], k); }
-    const [L, D] = R.ski, F = sk.view; if (F) { F.floor = this.crashed || R.rise ? (this.floor ||= { p: new THREE.Vector3(), n: new THREE.Vector3() }) : null; if (F.floor) { const g = this.world.ground(P[0].x, P[0].z, this.gF ||= {}); F.floor.p.set(P[0].x, g.h, P[0].z); F.floor.n.set(g.nx, g.ny, g.nz); } } sk.phys(dt, P, Q, { at: this.pos, s: R.s, n: R.n, f: R.f, air: R.air, limp: this.crashed || !!R.rise, crouch: R.crouch * (1 - R.ext), push: R.push, ph: Math.sin(R.pushP), bend: [L.front, L.rear, D.front, D.rear] });
+    const [L, D] = R.ski, F = sk.view; if (F) { F.floor = this.crashed || R.rise ? (this.floor ||= { p: new THREE.Vector3(), n: new THREE.Vector3() }) : null; if (F.floor) { const g = this.world.ground(P[0].x, P[0].z, this.gF ||= {}); F.floor.p.set(P[0].x, g.h, P[0].z); F.floor.n.set(g.nx, g.ny, g.nz); } } sk.phys(dt, P, Q, { at: this.pos, s: R.s, n: R.n, f: R.f, air: R.air, limp: this.crashed || !!R.rise, crouch: R.crouch * (1 - R.ext), push: R.push, ph: Math.sin(R.pushP), bend: [L.front, L.rear, D.front, D.rear], twist: [L.twist[0], L.twist[6], D.twist[0], D.twist[6]] });
   }
 }
 const UP = new THREE.Vector3(0, 1, 0), _q = Qn();

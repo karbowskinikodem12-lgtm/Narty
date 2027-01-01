@@ -40,33 +40,53 @@ Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga 
 
 | Ruch | Na śniegu | W powietrzu |
 |---|---|---|
-| nogi w bok | skręt z pochylenia i docisku krawędzi | skręca narty względem tułowia, a z ręką wybiera miejsce chwytu |
-| nogi do siebie | pług, z lekkim wychyleniem w bok skręca, z mocnym przechodzi w hamowanie w poprzek | chwyt Tail |
-| nogi od siebie | odpychanie kijkami, a przy większej prędkości pozycja zjazdowa | chwyt Nose |
+| nogi w bok | wysuwa nartę wewnętrzną, kładzie ciało i narty na krawędzie, a w głębokim łuku poszerza rozstaw | skręca narty względem tułowia, a z ręką wybiera miejsce chwytu |
+| nogi do siebie | ciężar na piętki i pług, z lekkim wychyleniem w bok skręca, z mocnym przechodzi w hamowanie w poprzek | chwyt Tail |
+| nogi od siebie | ciężar na dzioby, ugięte kolana, odpychanie kijkami, a przy większej prędkości pozycja zjazdowa | chwyt Nose |
 | tułów w tył lub w przód | odciążenie dziobów lub piętek | Backflip lub Frontflip |
 | tułów w bok | skręt tułowia przed obrotem | 180, 360, 540, 720, 1080 |
 
 Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progiem, a ciało zabierze obrót ze sobą. Wychylenie i czas trzymania gałki zadają tempo i liczbę obrotów, a przysiad jeszcze je przyspiesza. Gdy kończysz trik, puść gałkę: narciarz wyhamuje obrót i ustawi się do lądowania.
 
-`C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `Esc` to pauza. Martwą strefę, czułość, rozmiar i stronę gałek oraz poziom asysty (OFF, LOW, MEDIUM, HIGH) ustawisz w **SETTINGS**.
+`C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `F` włącza podgląd fizyki, `Esc` to pauza. Martwą strefę, krzywą, czułość, rozmiar i stronę gałek oraz poziom asysty (OFF, LOW, MEDIUM, HIGH) ustawisz w **SETTINGS**.
 
 ## Fizyka
 
-- **Ciało:** 13 brył z masą i bezwładnością (tułów, głowa, ręce, nogi, buty z nartami) połączonych stawami z ograniczeniami w silniku [Rapier](https://rapier.rs). Mięśnie to momenty sił w stawach, więc postać ugina się, traci równowagę i upada zależnie od sytuacji.
-- **Narty:** każda osobno liczy docisk, ugięcie, zagłębienie w śniegu, krawędź i poślizg w wielu punktach na długości. Z tego wynikają carving, ześlizg, pług i jazda na jednej narcie. Im głębiej narta wchodzi w śnieg, tym mocniej on ją wypycha.
-- **Rodzaje śniegu:** puch niesie nartę głębiej i hamuje, ubity trzyma krawędź, lód puszcza ją łatwo i jedzie szybciej, a rozjeżdżony stok trzęsie i zwalnia. Leżą na trasie tam, gdzie powinny: puch po bokach, lód częściej na stromych odcinkach, nierówności częściej w dole i przy krawędziach.
+- **Ciało:** 16 brył z masą i bezwładnością (miednica, kręgosłup, klatka, głowa, ramiona, przedramiona, uda, golenie, stopy, narty; razem 88,7 kg) połączonych stawami z ograniczeniami w silniku [Rapier](https://rapier.rs). Każdy staw ma kąt docelowy, sztywność, tłumienie i największy moment, więc postać ugina się, traci równowagę i upada zależnie od sytuacji.
+- **Narty:** każda to osobna belka z masą, sztywnością zginania i skręcania oraz tłumieniem, przypięta do buta w wiązaniu. Ma siedem przekrojów po dwie krawędzie. W każdym liczone są zagłębienie, nacisk, prędkość względna i tarcie, którego granicą jest nacisk. Promień skrętu nie jest nigdzie wpisany: wynika z taliowania, ugięcia i kąta krawędzi.
+- **Skąd bierze się ruch:** przy asyście OFF narciarza poruszają tylko śnieg, ciężar, powietrze i kijki. Siły mięśni sumują się do zera, czego pilnuje test. W locie prawa gałka daje ograniczony moment tułowia (`AIR.torso` w `src/phys/tune.js`); to celowe ustępstwo dla sterowności, bo ciało w powietrzu nie ma się od czego odepchnąć.
+- **Równowaga:** gra liczy środek masy, środek nacisku, obszar podparcia i zapas do jego krawędzi. Pochylenie w łuku utrzymuje siła odśrodkowa, a przód–tył nacisk na dzioby i piętki. Każda stopa przenosi go osobno i tak narciarz pilnuje kierunku, także w pługu. Gdy tracisz równowagę w bok, wychyl lewą gałkę w stronę, w którą lecisz: narty podjadą pod ciało.
+- **Rodzaje śniegu:** puch niesie nartę głębiej i hamuje, ubity trzyma krawędź, lód puszcza ją łatwo, jedzie szybciej i wydłuża hamowanie, a rozjeżdżony stok trzęsie i zwalnia. Leżą na trasie tam, gdzie powinny: puch po bokach, lód częściej na stromych odcinkach, nierówności częściej w dole i przy krawędziach.
 - **Stawy i kolizje:** kostki, kolana, biodra, barki i szyja mają granice ruchu. Narty zderzają się ze sobą i z nogami, a ręce i nogi opierają się o tułów i o siebie nawzajem, zamiast przez nie przechodzić. Nic nie jest przestawiane na siłę.
 - **Skocznie i siatki:** bok skoczni to ściana, która zatrzymuje, a siatka ochronna ugina się i wyhamowuje narciarza.
 - **Upadek i wstawanie:** kto traci równowagę na stojąco, ugina kolana i kładzie się na bok, a potem mięśnie wiotczeją. Narciarz wstaje tam, gdzie leży, siłami własnego ciała. Gra odstawia go na trasę tylko wtedy, gdy utknie, i wtedy o tym mówi.
-- **Zmiana krawędzi:** nogi miękną i uginają się pod ciałem, więc narty przechodzą na drugą stronę, nie odrywając się od śniegu.
-- **Wybicie:** nogi prostują się tym mocniej, im głębszy był przysiad, a narty odrywają się od śniegu około 0,14 s po puszczeniu.
-- **Lot i lądowanie:** większość pędu salta powstaje z zamachu na progu, resztę dokładają mięśnie w powietrzu. Mięśnie rozpędzają i hamują obrót z ograniczoną siłą, a bez asysty działa samo zachowanie momentu pędu. Lądowanie ocenia położenie ciała, kierunek nart i siłę uderzenia.
-- **Asysta:** cztery poziomy na tym samym silniku. OFF: o wszystkim w locie decyduje gracz i moment pędu. LOW, MEDIUM i HIGH dokładają coraz silniejszą, ale ograniczoną pomoc przy hamowaniu obrotu i ustawieniu do lądowania; pomoc ustępuje, gdy sam pracujesz gałką.
+- **Zmiana krawędzi:** nogi miękną i uginają się pod ciałem, więc narty przechodzą na drugą stronę, nie wybijając ciała w górę. Przy bardzo szybkiej zmianie na około 0,1 s prawie tracą nacisk, jak u prawdziwego narciarza.
+- **Wybicie:** nogi prostują się tym mocniej, im głębszy był przysiad, a narty odrywają się od śniegu około 0,14 s po puszczeniu. Na zwykłym śniegu tułów rusza się w mniejszym zakresie, żeby nie przewrócić narciarza; pełny zamach pojawia się w ostatniej chwili przed progiem albo przy puszczeniu przysiadu.
+- **Lot i lądowanie:** większość pędu salta powstaje z zamachu na progu, resztę dokładają mięśnie w powietrzu. Mięśnie rozpędzają i hamują obrót z ograniczoną siłą, a bez asysty działa samo zachowanie momentu pędu. Każda narta ląduje osobno, tuż przed ziemią nogi same ustawiają narty pod ciałem (tylko siłą mięśni i tak samo na każdym poziomie asysty), a ocena bierze pod uwagę prędkość w dół, położenie ciała, kierunek nart, odstęp między nartami i obciążenie nóg.
+- **Asysta:** cztery poziomy na tym samym silniku. OFF nie dodaje żadnej siły. LOW, MEDIUM i HIGH dokładają coraz silniejszy, ale ograniczony moment: na śniegu przy utracie równowagi, w locie przy hamowaniu obrotu i ustawieniu do lądowania. Asysta nie skręca, nie robi trików i ustępuje, gdy sam pracujesz gałką. Mając takie oparcie, narciarz może położyć się głębiej i szybciej, a narty zaczynają łuk, jeszcze zanim ciało zdąży się pochylić. Ta sama gałka daje więc z asystą szybszy i ciaśniejszy skręt. OFF jest wyraźnie trudniejszy: najpierw trzeba przechylić ciało, a na muldach, w głębokim puchu i na lodzie trzeba prowadzić go delikatnie.
 - **Ubranie:** tułów, rękawy i nogawki to tkanina z 672 cząstek (Verlet) połączonych więzami rozciągania, ścinania i zginania. Działają na nią pęd powietrza, bezwładność i grawitacja, a zderza się z ciałem, udami, butami i śniegiem. Ściągacze, paski plecaka i karnet to osobne sznurki, kołyszą się też pompon i włosy.
 - **Chwyty:** dłoń sięga do wybranego miejsca na narcie i zaciska się na nim prawdziwym stawem. Pozy mieszczą się w zakresie ruchu buta, kolan i bioder.
 - **Kamera:** ma bezwładność w pionie, więc garby i lądowania nie szarpią obrazem, ale nie opóźnia skrętu.
 - **Szczegółowość ubrań:** im dalej kamera, tym rzadziej liczona jest tkanina, a powyżej 48 m wcale. Inni narciarze mają ją tylko z bliska.
-- **Krok:** stały, niezależny od liczby klatek, z interpolacją obrazu.
+- **Krok:** stały, 240 razy na sekundę, niezależny od liczby klatek, z interpolacją obrazu.
+- **Podgląd fizyki** (`F` albo SETTINGS): bryły kolizji, stawy i ich osie, środek masy i nacisku, obszar podparcia, punkty kontaktu, siły nacisku i tarcia, prędkości, krawędzie, ugięcie i skręcenie każdej narty oraz siły na ciele. Każdą warstwę można wyłączyć osobno.
+
+### Jak to jest zbudowane
+
+Wszystkie części pracują na jednej symulacji, w jednym kroku i w tej kolejności:
+
+```
+gałki ─ RiderController ─┬─ LowerBodyPhysics ── SkiEdgeController ─┐
+                         └─ UpperBodyPhysics ───────────────────────┤
+RiderBalance (środek masy, nacisk, podparcia) ──────────────────────┤
+LandingController (oderwanie, dotknięcie, prognoza) ── AirPhysics ──┤
+                                                                    ▼
+          poza docelowa ── JointController (momenty w stawach) + LegPhysics (siła nóg)
+                                                                    ▼
+  AssistanceController (OFF: nic) ──► RiderPhysics: 16 brył i stawy ◄── SkiPhysics ×2
+                                                                          ▲
+                                         SkiContactSolver ── SnowSurfacePhysics ── teren
+```
 
 ## Co jest w grze
 
@@ -87,9 +107,14 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 |---|---|
 | `src/main.js`, `src/assets.js` | start, pętla, wczytywanie modeli i tekstur |
 | `src/game.js` | przebieg przejazdu, zasady trybów, kamera, wyciąg, nagrody |
-| `src/phys/body.js` | ciało: bryły, stawy, mięśnie, ręce na narcie |
-| `src/phys/snow.js` | kontakt nart i ciała ze śniegiem |
-| `src/phys/rider.js` | sterowanie ciałem: równowaga, skręt, wybicie, lot |
+| `src/phys/rider.js` | stan narciarza i kolejność kroku symulacji |
+| `src/phys/body.js`, `joints.js`, `grips.js` | bryły, stawy, mięśnie, ręce na narcie |
+| `src/phys/controller.js`, `lower.js`, `upper.js`, `edge.js` | gałki, nogi, tułów, kąt krawędzi |
+| `src/phys/balance.js`, `legs.js`, `pose.js` | równowaga, siła nóg, poza docelowa |
+| `src/phys/ski.js`, `skigeo.js`, `contact.js`, `snowsurface.js` | narta, jej wymiary, kontakt ze śniegiem, własności śniegu |
+| `src/phys/air.js`, `landing.js`, `assist.js`, `fall.js` | lot, lądowanie, asysta, upadek i wstawanie |
+| `src/phys/tune.js` | wszystkie parametry: sterowanie, gałki, lot |
+| `src/debug.js` | podgląd fizyki |
 | `src/player.js` | rozpoznawanie trików, ocena lądowania, upadki |
 | `src/cloth.js` | tkanina ubrań, paski, włosy i pompon |
 | `src/input.js` | dwie gałki, klawiatura, mysz, pad |
@@ -111,8 +136,9 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 
 ## Testy
 
-`npm test` (Node 20.6 lub nowszy, bez instalowania czegokolwiek) prowadzi prawdziwego narciarza z gry po stokach testowych i trasach, bez grafiki. Trwa kilkanaście sekund i sprawdza:
+`npm test` (Node 20.6 lub nowszy, bez instalowania czegokolwiek) prowadzi prawdziwego narciarza z gry po stokach testowych i trasach, bez grafiki. Trwa około minuty i sprawdza:
 
+- **silnik (`physics.test.mjs`, testy A–P):** płasko, łagodny i stromy stok, skręty, carving, kontrolowany ześlizg, hamowanie, muldy, wybicie, backflip, frontflip, obrót, lądowanie na dwie narty i na jedną, odzyskiwanie równowagi, poziomy asysty. Każda jazda sprawdza przy okazji, czy stawy i wiązania trzymają, czy zmiana pędu zgadza się z sumą sił i czy mięśnie nie pchają z zewnątrz,
 - **sterowanie:** strefa martwa, płynność gałki, czas reakcji nart i toru jazdy,
 - **jazdę:** carving, slalom z asystą i bez, obrót w miejscu, pług, hockey stop, garby,
 - **lot:** wybicie, obroty od 180 do 1080, backflip, frontflip, kombinacje, chwyty, ruch nóg, zachowanie momentu pędu,

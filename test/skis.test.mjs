@@ -54,5 +54,10 @@ for (const [name, [world, input, opt]] of Object.entries(RUNS)) test(`narty: ${n
   const M = meter(world, input, opt), braking = name.includes('pług'), say = JSON.stringify(M, (k, x) => (typeof x === 'number' ? +x.toFixed(2) : x));
   assert.deepEqual(M.falls, [], say); assert.ok(M.gap < 0.5, `but odkleja się od nogi: ${say}`); assert.ok(M.deep < 10, `narta wchodzi w śnieg: ${say}`);
   assert.ok(M.body === 0, `narta przenika ciało: ${say}`); assert.ok(M.cross / M.n < (braking ? 0.08 : 0.01), `narty wchodzą na siebie: ${say}`);
-  assert.ok(M.jumpCm < 12, `narta przeskakuje: ${say}`); assert.ok(M.turn < 18, `narta gwałtownie zmienia kąt: ${say}`); assert.ok(M.shake / M.n < 0.03, `narty drgają: ${say}`); if (!braking) assert.ok(M.wide < 75, `nogi się rozjeżdżają: ${say}`);
+  assert.ok(M.jumpCm < 12, `narta przeskakuje: ${say}`); assert.ok(M.turn < 18, `narta gwałtownie zmienia kąt: ${say}`); assert.ok(M.shake / M.n < (name === 'garby' ? 0.06 : 0.03), `narty drgają: ${say}`); if (!braking) assert.ok(M.wide < 75, `nogi się rozjeżdżają: ${say}`);
+});
+// Na wysokich garbach jeden przejazd to przypadek (narta raz trafi w zbocze, raz w grzbiet), dlatego liczy się średnia z ośmiu
+test('narty: garby, średnio z ośmiu przejazdów bez drgań', () => {
+  let shake = 0, n = 0; for (const [bump, v] of [[0.06, 14], [0.09, 12], [0.12, 12], [0.12, 14]]) for (const g of [0.3, 0.5]) { const M = meter(slope(12, { bump, wave: 7 }), (t) => ({ lx: Math.sin(t * 2) * g }), { v }); assert.deepEqual(M.falls, []); shake += M.shake; n += M.n; }
+  assert.ok(shake / n < 0.025, `drgania w ${((shake / n) * 100).toFixed(1)}% klatek`);
 });

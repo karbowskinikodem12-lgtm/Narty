@@ -37,12 +37,12 @@ class Stick {
 
 export class Input {
   constructor(root) {
-    this.opt = { deadzone: 0.06, stickMode: 'float', stickSide: 'left', stickSize: 1 }; this.on = {}; this.enabled = false; this.isTouch = matchMedia('(pointer: coarse)').matches; this.usedTouch = this.isTouch; this.gpPrev = [];
+    this.opt = { deadzone: 0.06, curve: 1.18, stickMode: 'float', stickSide: 'left', stickSize: 1 }; this.on = {}; this.enabled = false; this.isTouch = matchMedia('(pointer: coarse)').matches; this.usedTouch = this.isTouch; this.gpPrev = [];
     this.k = {}; this.kl = { x: 0, y: 0 }; this.kt = { x: 0, y: 0 }; this.edge = false; this.cam = { id: null, x: 0, y: 0, dx: 0, dy: 0 }; this.btn = { handL: null, handR: null }; this.throw = { x: 0, y: 0, t: 0 }; this.touchTorso = false;
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input, textarea, select')) return; if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.on.pause?.(); return; }
       if (!this.enabled) return; const a = KEYS[e.code]; if (a) { e.preventDefault(); if (a === 'crouch' && !this.k.crouch) this.edge = true; this.k[a] = 1; }
-      if (e.repeat) return; if (e.code === 'KeyR') this.on.restart?.(); if (e.code === 'KeyC') this.on.camera?.(); if (e.code === 'KeyT') this.on.rewind?.();
+      if (e.repeat) return; if (e.code === 'KeyR') this.on.restart?.(); if (e.code === 'KeyC') this.on.camera?.(); if (e.code === 'KeyT') this.on.rewind?.(); if (e.code === 'KeyF') this.on.physics?.();
     });
     addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.k[a] = 0; });
     this.bind(root);
@@ -97,11 +97,11 @@ export class Input {
    * lx, ly – nogi i narty (y: −1 do siebie … 1 od siebie), rx, ry – tułów, crouch – głębokość przysiadu (puszczenie to wybicie), grabL, grabR – ręce.
    */
   read(dt = 0.016) {
-    this.pad(); this.keys(dt); const g = this.gp || {}, d = this.opt.deadzone, jumpPressed = this.enabled && this.edge, C = this.cam, T = this.throw, dir = Math.hypot(g.cx || 0, g.cy || 0); this.edge = false;
+    this.pad(); this.keys(dt); const g = this.gp || {}, d = this.opt.deadzone, cv = this.opt.curve, jumpPressed = this.enabled && this.edge, C = this.cam, T = this.throw, dir = Math.hypot(g.cx || 0, g.cy || 0); this.edge = false;
     const cam = { x: C.dx + (g.cx || 0) * 420 * dt, y: C.dy + (g.cy || 0) * 260 * dt, held: C.id !== null || dir > 0 }; C.dx = C.dy = 0; if (!this.enabled) return idle(); T.t -= dt;
     // wygrywa źródło z największym wychyleniem
-    const best = (...c) => c.reduce((a, q) => (Math.hypot(q.x, q.y) > Math.hypot(a.x, a.y) ? q : a)), gp = (s) => (s ? shapeStick(s.x, s.y, Math.max(d, 0.08)) : { x: 0, y: 0 }), sw = this.opt.stickSide === 'right', t = this.torso, thrown = T.t > 0 && t.id === null;
-    const l = best(shapeStick(this.legs.x, this.legs.y, d), gp(sw ? g.t : g.l), this.kl), u = best(thrown ? shapeStick(T.x, T.y, d) : shapeStick(t.x, t.y, d), gp(sw ? g.l : g.t), this.kt), on = (a) => (this.k[a] || this.btn[a] !== null || g[a] ? 1 : 0), q = (v) => clamp(v, -1, 1);
+    const best = (...c) => c.reduce((a, q) => (Math.hypot(q.x, q.y) > Math.hypot(a.x, a.y) ? q : a)), gp = (s) => (s ? shapeStick(s.x, s.y, Math.max(d, 0.08), cv) : { x: 0, y: 0 }), sw = this.opt.stickSide === 'right', t = this.torso, thrown = T.t > 0 && t.id === null;
+    const l = best(shapeStick(this.legs.x, this.legs.y, d, cv), gp(sw ? g.t : g.l), this.kl), u = best(thrown ? shapeStick(T.x, T.y, d, cv) : shapeStick(t.x, t.y, d, cv), gp(sw ? g.l : g.t), this.kt), on = (a) => (this.k[a] || this.btn[a] !== null || g[a] ? 1 : 0), q = (v) => clamp(v, -1, 1);
     return { lx: q(l.x), ly: q(l.y), rx: q(u.x), ry: q(u.y), crouch: Math.max(this.k.crouch || 0, this.touchTorso ? 1 : 0, g.crouch || 0), grabL: on('handL'), grabR: on('handR'), jumpPressed, cam };
   }
 }

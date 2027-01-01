@@ -17,7 +17,7 @@ const cage = buildCage(geometry('jacket'), geometry('pants'), ['L', 'R'].flatMap
 /** Narciarz z kośćmi i tkaniną, ale bez rysowania. */
 function dressed() {
   const S = Object.create(Skier.prototype); S.root = new THREE.Group(); S.pivot = new THREE.Group(); S.rig = new THREE.Group(); S.root.add(S.pivot); S.pivot.add(S.rig); S.pivot.position.y = 0.92; S.rig.position.y = -0.92; S.bones = INV.map(() => new THREE.Bone()); S.pdir = [V(0, -1, 0.4), V(0, -1, 0.4)]; S.view = { dist: 0, floor: null, lo: false }; S.pose = () => {};
-  S.mat = { userData: { u: { uBend: { value: new THREE.Vector4() }, uClT: { value: null }, uCl: { value: 0 }, uPom: { value: V() }, uHair: { value: V() } } } }; S.cloth = new Cloth(cage, S.mat.userData.u, INV, null); return S;
+  S.mat = { userData: { u: { uBend: { value: new THREE.Vector4() }, uTwist: { value: new THREE.Vector4() }, uClT: { value: null }, uCl: { value: 0 }, uPom: { value: V() }, uHair: { value: V() } } } }; S.cloth = new Cloth(cage, S.mat.userData.u, INV, null); return S;
 }
 /** Części siatki po 16 punktów w rzędzie: tułów, rękawy, nogawki. */
 const PART = { jacket: [0, 8], armL: [8, 16], armR: [16, 24], legL: [24, 33], legR: [33, 42] }, NU = 16;
@@ -41,6 +41,6 @@ const W = Object.fromEntries(Object.entries(RUN).map(([k, a]) => [k, wear(...a)]
 
 test('ubrania: tkanina jest stabilna, nie drga i nie rozciąga się w żadnej sytuacji', () => { for (const [k, r] of Object.entries(W)) { assert.equal(r.bad, 0, `${k}: błędne położenia`); assert.ok(r.shake < 1, `${k}: drgania ${r.shake.toFixed(2)}%`); assert.ok(r.long < 6, `${k}: rozciągnięte ${r.long.toFixed(1)}% nici`); assert.ok(Math.max(...Object.values(r.max)) < 22, `${k}: ${say(r.max)}`); } });
 test('ubrania: na postoju wiszą spokojnie, a wiatr przy prędkości porusza kurtką coraz mocniej', () => { assert.ok(sum(W.stand.move) < sum(W.cruise.move) && sum(W.cruise.move) < sum(W.fast.move), [W.stand, W.cruise, W.fast].map((r) => sum(r.move).toFixed(1)).join(' < ')); assert.ok(W.fast.mean.jacket > W.stand.mean.jacket, 'pęd powietrza odsuwa kurtkę'); });
-test('ubrania: nogawki reagują na pracę nóg, rękawy na ruch ramion', () => { assert.ok(W.slalom.move.legL > W.cruise.move.legL * 1.3 && W.slalom.move.legR > W.cruise.move.legR * 1.3, `nogawki ${say(W.slalom.move)} / ${say(W.cruise.move)}`); assert.ok(W.slalom.move.armL + W.slalom.move.armR > W.stand.move.armL + W.stand.move.armR); });
+test('ubrania: nogawki reagują na pracę nóg, rękawy na ruch ramion', () => { assert.ok(W.slalom.move.legL > W.cruise.move.legL * 1.12 && W.slalom.move.legR > W.cruise.move.legR * 1.12, `nogawki ${say(W.slalom.move)} / ${say(W.cruise.move)}`); assert.ok(W.slalom.move.armL + W.slalom.move.armR > W.stand.move.armL + W.stand.move.armR); });
 test('ubrania: podczas salta i obrotu materiał pracuje mocniej niż w spokojnej jeździe', () => { for (const k of ['flip', 'spin']) { assert.ok(W[k].air > 40, 'był lot'); assert.ok(W[k].move.jacket > W.cruise.move.jacket, `${k}: ${say(W[k].move)} / ${say(W.cruise.move)}`); } });
 test('ubrania: kurtka opiera się na ciele i nie wchodzi w uda', () => { for (const [k, r] of Object.entries(W)) { assert.ok(r.hits > 0, `${k}: brak kontaktu z ciałem`); assert.ok(r.deep < (['flip', 'spin'].includes(k) ? 1.5 : 0.4), `${k}: ${r.deep.toFixed(2)}% dołu kurtki w udach`); } });

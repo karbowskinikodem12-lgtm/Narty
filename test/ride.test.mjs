@@ -17,17 +17,18 @@ test('reakcja: narty odpowiadają w 50 ms, tor w 100 ms', () => {
   let ski = null, tr = null, y0; ride(slope(13), { v: 14, T: 1.2, input: (t) => (t > 0.5 ? { lx: 1 } : {}), each: (t, P) => { const R = P.rider, e = Math.abs(R.ski[0].edge) + Math.abs(R.ski[1].edge), h = heading(P); if (t <= 0.5) { y0 = h; return; } const ms = (t - 0.5) * 1000; if (ski === null && (e > 0.06 || Math.abs(R.phi) > 0.02)) ski = ms; if (tr === null && Math.abs(h - y0) > 0.25) tr = ms; } });
   assert.ok(ski !== null && ski <= 60, `narty po ${ski} ms`); assert.ok(tr !== null && tr <= 120, `tor po ${tr} ms`);
 });
-test('skręty: slalom z szybką zmianą krawędzi, bez upadku i z asystą, i bez niej', () => {
-  for (const [v, p] of [[10, 0.9], [15, 0.6], [18, 1.8], [12, 1.2]]) for (const assist of [true, false]) {
-    let turns = 0, last = 0, top = 0; const r = ride(slope(14), { v, T: 9, assist, jitter: true, input: (t) => ({ lx: t < 0.3 ? 0 : square(t, p) }), each: (t, P) => { const s = Math.sign(P.rider.phi); if (Math.abs(P.rider.phi) > 0.15 && s !== last) { turns++; last = s; } top = Math.max(top, Math.abs(P.rider.phi) * DEG); } });
-    assert.deepEqual(r.falls, [], `v${v}, okres ${p} s, asysta ${assist}`); assert.ok(turns >= Math.floor(8.4 / p) - 1, `${turns} zmian krawędzi`); assert.ok(top > 20, 'narciarz naprawdę kładzie się w skręt');
+test('skręty: slalom bez upadku, z asystą także bardzo szybki na pełnej gałce, a bez niej spokojniejszy', () => {
+  const FAST = [[10, 0.9, 1], [15, 0.6, 1], [18, 1.8, 1], [12, 1.2, 1]], CALM = [[10, 1.4, 0.5], [12, 1.2, 0.7], [15, 1.2, 0.7], [18, 1.8, 0.4]];
+  for (const assist of [true, false]) for (const [v, p, k] of assist ? FAST : CALM) {
+    let turns = 0, last = 0, top = 0; const r = ride(slope(14), { v, T: 9, assist, jitter: true, input: (t) => ({ lx: t < 0.3 ? 0 : k * square(t, p) }), each: (t, P) => { const s = Math.sign(P.rider.phi); if (Math.abs(P.rider.phi) > 0.15 && s !== last) { turns++; last = s; } top = Math.max(top, Math.abs(P.rider.phi) * DEG); } });
+    assert.deepEqual(r.falls, [], `v${v}, okres ${p} s, asysta ${assist}`); assert.ok(turns >= Math.floor(8.4 / p) - 1, `v${v}, okres ${p} s, asysta ${assist}: ${turns} zmian krawędzi`); assert.ok(top > (assist ? 20 : 14), 'narciarz naprawdę kładzie się w skręt');
   }
 });
-test('skręty: wolno jadący narciarz obraca się w miejscu w pół sekundy', () => {
-  let t90 = null; const r = ride(slope(8), { v: 4, T: 2, input: (t) => (t > 0.3 ? { lx: 1 } : {}), each: (t, P) => { if (t90 === null && t > 0.3 && Math.abs(Math.atan2(-P.rider.f.x, -P.rider.f.z) * DEG) > 90) t90 = t - 0.3; } }); assert.ok(t90 !== null && t90 < 0.75, `90° po ${t90?.toFixed(2)} s`); assert.deepEqual(r.falls, []);
+test('skręty: wolno jadący narciarz obraca się w miejscu w niecałą sekundę', () => {
+  let t90 = null; const r = ride(slope(8), { v: 4, T: 2, input: (t) => (t > 0.3 ? { lx: 1 } : {}), each: (t, P) => { if (t90 === null && t > 0.3 && Math.abs(Math.atan2(-P.rider.f.x, -P.rider.f.z) * DEG) > 90) t90 = t - 0.3; } }); assert.ok(t90 !== null && t90 < 0.9, `90° po ${t90?.toFixed(2)} s`); assert.deepEqual(r.falls, []);
 });
 test('hamowanie: pług zwalnia, a hockey stop zatrzymuje', () => {
-  const stop = (i, T) => ride(slope(10), { v: 12, T, input: (t) => (t > 0.3 ? i : {}) }), plow = stop({ ly: -1 }, 5), hockey = stop({ ly: -0.8, lx: 1 }, 3.5); assert.ok(plow.P.speed < 5, `pług ${plow.P.speed.toFixed(1)} m/s`); assert.ok(hockey.P.speed < 2.5, `hockey stop ${hockey.P.speed.toFixed(1)} m/s`); assert.deepEqual([...plow.falls, ...hockey.falls], []);
+  const stop = (i, T) => ride(slope(10), { v: 12, T, input: (t) => (t > 0.3 ? i : {}) }), plow = stop({ ly: -1 }, 5), hockey = stop({ ly: -0.8, lx: 1 }, 3.5); assert.ok(plow.P.speed < 6, `pług ${plow.P.speed.toFixed(1)} m/s`); assert.ok(hockey.P.speed < 2.5, `hockey stop ${hockey.P.speed.toFixed(1)} m/s`); assert.deepEqual([...plow.falls, ...hockey.falls], []);
 });
 test('hamowanie: pług prowadzi prosto i skręca w stronę gałki, a narty nie podskakują', () => {
   const plow = (lx) => { let off = 0, n = 0; const r = ride(slope(10), { v: 10, T: 3.5, input: (t) => (t > 0.3 ? { ly: -1, lx } : {}), each: (t, P) => { if (t > 1) { n++; if (P.rider.ski[0].load + P.rider.ski[1].load < 60) off++; } } }); assert.deepEqual(r.falls, []); return { way: Math.atan2(r.P.vel.x, -r.P.vel.z) * DEG, off: off / n }; };

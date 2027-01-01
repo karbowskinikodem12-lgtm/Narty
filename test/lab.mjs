@@ -27,7 +27,7 @@ export function track(id, mode = 'trick') {
   const def = trailById(id), w = new World({ add() {} }, {}, 'medium'); w.def = def; w.course = new Course(def); w.terrain = new Terrain(w.course, 'medium'); w.terrain.fillRows(0, 1e9); w.terrain.computeNormals(); w.lift = { lx: def.resort ? 52 : 999 }; w.planRamps(); layoutSnow(w.terrain, w.course, def, Object.values(w.rampSets).flat()); w.planNets(); w.ramps = w.rampSets[mode]; w.rampIdx = new Map();
   for (const r of w.ramps) for (let k = Math.floor((r.d - 4) / 20); k <= Math.floor((r.d + r.L + 4) / 20); k++) (w.rampIdx.get(k) || w.rampIdx.set(k, []).get(k)).push(r); return w;
 }
-/** Model bez grafiki; `see` dostaje w każdej klatce położenia i obroty 13 części ciała, dokładnie takie, jakie rysuje gra. */
+/** Model bez grafiki; `see` dostaje w każdej klatce położenia i obroty 16 części ciała, dokładnie takie, jakie rysuje gra. */
 export const ghost = (see) => ({ root: new THREE.Object3D(), pivot: new THREE.Object3D(), mat: { userData: { u: { uBend: { value: new THREE.Vector4() } } } }, pose() {}, phys(dt, P, Q, i) { see?.(P, Q, i); } });
 export const REST = { lx: 0, ly: 0, rx: 0, ry: 0, crouch: 0, grabL: 0, grabR: 0, jumpPressed: false };
 
@@ -52,10 +52,10 @@ export function jump(world, stick, hold, { v = 17, crouch = 1, before = 0.4, ass
 
 /**
  * Gracz o ludzkim refleksie skacze ze skoczni i steruje samymi gałkami: widzi ciało z opóźnieniem 0,2 s i ustawia je do lądowania.
- * `y`, `p`: zamierzony obrót i salto w stopniach. `skill: false` to gracz, który puszcza gałki po rozkręceniu i niczego nie poprawia.
+ * `y`, `p`: zamierzony obrót i salto w stopniach, `type`: rodzaj skoczni (bez niego największa na trasie). `skill: false` to gracz, który puszcza gałki po rozkręceniu i niczego nie poprawia.
  */
-export function pilot(world, v, { y = 0, p = 0 }, { assist = 0, skill = true, lag = 0.2 } = {}) {
-  const ramp = world.ramps.filter((r) => !r.box && !r.mound).sort((a, b) => b.H - a.H)[0], see = [], sy = Math.sign(y), sp = Math.sign(p), clip = (x, m) => Math.max(-m, Math.min(m, x)); let off = null, pu, doneY = false, doneP = false;
+export function pilot(world, v, { y = 0, p = 0 }, { assist = 0, skill = true, lag = 0.2, type = null } = {}) {
+  const ramp = world.ramps.filter((r) => !r.box && !r.mound && (!type || r.type === type)).sort((a, b) => b.H - a.H)[0], see = [], sy = Math.sign(y), sp = Math.sign(p), clip = (x, m) => Math.max(-m, Math.min(m, x)); let off = null, pu, doneY = false, doneP = false;
   const r = ride(world, { T: 9, assist, setup: (P) => { P.spawn(1, 0); for (let i = 0; i < 30; i++) P.update(FRAME, REST); P.place(ramp.x, -(ramp.d - 24), ramp.yaw, v); },
     each: (t, P) => { if (off === null && P.rider.air && -P.pos.z - ramp.d > ramp.L - 2.5) off = t; if (P.crashed && off !== null) return false; },
     input: (t, P) => {

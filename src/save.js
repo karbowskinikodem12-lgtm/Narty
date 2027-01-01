@@ -14,7 +14,7 @@ const fresh = () => ({
   stats: { runs: 0, topSpeed: 0, tricks: 0, flips: 0, maxSpin: 0, maxAir: 0, golds: 0, medals: 0, cleanSlaloms: 0, wins: 0, crystals: 0, km: 0, crashes: 0, maxCombo: 0, points: 0, airTime: 0, gates: 0, bestScore: 0, bestTrick: 0, bestTrickName: '', bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, lifts: 0, slides: 0 },
   top: { score: [], trick: [], combo: [] }, missions: [], mission: null,
   daily: { day: '', base: {}, claimed: [] },
-  settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', camDist: 1, camHeight: 1, sens: 1, trickSens: 1, deadzone: 0.06, stickMode: 'float', stickSide: 'left', stickSize: 1, assist: 'medium', slowmo: false, feel: 2, touch: 'auto', speedFx: true, shake: true, dynamic: true, fps: false },
+  settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', camDist: 1, camHeight: 1, sens: 1, trickSens: 1, deadzone: 0.06, stickCurve: 1.2, stickMode: 'float', stickSide: 'left', stickSize: 1, assist: 'medium', slowmo: false, feel: 2, touch: 'auto', speedFx: true, shake: true, dynamic: true, fps: false, physView: false },
   seenHelp: false,
 });
 

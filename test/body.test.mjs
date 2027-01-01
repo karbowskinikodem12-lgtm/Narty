@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DIM } from '../src/phys/body.js';
 import { DEG, V, slope, track, ride, ghost } from './lab.mjs';
 
-const NAMES = ['miednica', 'klatka', 'głowa', 'ramię L', 'ramię P', 'przedramię L', 'przedramię P', 'udo L', 'udo P', 'goleń L', 'goleń P', 'narta L', 'narta P'];
+const NAMES = ['miednica', 'klatka', 'głowa', 'ramię L', 'ramię P', 'przedramię L', 'przedramię P', 'udo L', 'udo P', 'goleń L', 'goleń P', 'narta L', 'narta P', 'kręgosłup', 'stopa L', 'stopa P'];
 const at = (S, i, a) => V(...a).applyQuaternion(S.q[i]).add(S.p[i]), side = (e, a) => [e ? a[0] : -a[0], a[1], a[2]];
 /** Najmniejsza odległość dwóch odcinków. */
 function apart(a, b, c, d) {
@@ -12,7 +12,7 @@ function apart(a, b, c, d) {
   let s = X < 1e-9 ? 0 : sat((B * F - C * E) / X); const t = sat((B * s + F) / C); s = sat((B * t - E) / A); return w.addScaledVector(u, s).addScaledVector(v, -t).length();
 }
 /** Połączenia: [część, część, punkt na pierwszej, punkt na drugiej]. */
-const JOINTS = [[0, 1, DIM.waistP, DIM.waistC], [1, 2, DIM.neckC, DIM.neckH]], O = [0, 0, 0]; for (const e of [0, 1]) JOINTS.push([1, 3 + e, side(e, DIM.shoulder), O], [3 + e, 5 + e, [0, -DIM.arm, 0], O], [0, 7 + e, side(e, DIM.hip), O], [7 + e, 9 + e, [0, -DIM.thigh, 0], O], [9 + e, 11 + e, [0, -DIM.shin, 0], DIM.ankle]);
+const JOINTS = [[0, 13, DIM.lumP, DIM.lumS || [0, 0, 0]], [13, 1, DIM.thoS, DIM.thoC], [1, 2, DIM.neckC, DIM.neckH]], O = [0, 0, 0]; for (const e of [0, 1]) JOINTS.push([1, 3 + e, side(e, DIM.shoulder), O], [3 + e, 5 + e, [0, -DIM.arm, 0], O], [0, 7 + e, side(e, DIM.hip), O], [7 + e, 9 + e, [0, -DIM.thigh, 0], O], [9 + e, 14 + e, [0, -DIM.shin, 0], DIM.ankle], [14 + e, 11 + e, O, O]);
 /** Wnętrze części ciała: odcinek i promień (cm od środka do skóry). */
 const CORE = { 0: [[0, -0.03, 0], [0, 0.05, 0], 0.13], 1: [[0, 0.02, 0], [0, 0.15, 0], 0.13], 2: [[0, 0.03, 0], [0, 0.08, 0], 0.105] }; for (const e of [0, 1]) Object.assign(CORE, { [3 + e]: [[0, -0.12, 0], [0, -0.29, 0], 0.042], [5 + e]: [[0, -0.03, 0], [0, -0.29, 0], 0.036], [7 + e]: [[0, -0.08, 0], [0, -0.36, 0], 0.07], [9 + e]: [[0, -0.05, 0], [0, -0.32, 0], 0.055] });
 const PAIRS = [[7, 8], [9, 10], [5, 6]]; for (const e of [0, 1]) PAIRS.push([3 + e, 1], [3 + e, 2], [5 + e, 0], [5 + e, 1], [5 + e, 2], [5 + e, 7], [5 + e, 8], [5 + e, 9], [5 + e, 10], [7 + e, 1], [7 + e, 2], [9 + e, 1], [9 + e, 2], [9 + e, 8 - e]);
@@ -24,7 +24,7 @@ function meter(world, input, { v = 12, T = 6, assist = true, setup } = {}) {
     if (!cur) return; const B = P.rider.B; cur.v = B.v.map((x) => x.clone()); if (P.crashed) { M.fallen++; t0 ??= t; } else if (t0 !== null && !P.rider.rise && P.rider.load > 200) M.up ??= t - t0;
     for (const [a, b, x, y] of JOINTS) M.gap = Math.max(M.gap, at(cur, a, x).distanceTo(at(cur, b, y)) * 100);
     for (const [a, b] of PAIRS) { const [a0, a1, ra] = CORE[a], [b0, b1, rb] = CORE[b], d = (ra + rb - apart(at(cur, a, a0), at(cur, a, a1), at(cur, b, b0), at(cur, b, b1))) * 100; if (d > M.pen) { M.pen = d; M.where = `${NAMES[a]}–${NAMES[b]} w ${t.toFixed(1)} s`; } }
-    if (prev) for (let i = 0; i < 11; i++) { M.jump = Math.max(M.jump, cur.p[i].clone().sub(prev.p[i]).addScaledVector(cur.v[i], -dt / 2).addScaledVector(prev.v[i], -dt / 2).length() * 100); M.turn = Math.max(M.turn, (prev.q[i].angleTo(cur.q[i]) * DEG) / dt / 60); }
+    if (prev) for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13]) { M.jump = Math.max(M.jump, cur.p[i].clone().sub(prev.p[i]).addScaledVector(cur.v[i], -dt / 2).addScaledVector(prev.v[i], -dt / 2).length() * 100); M.turn = Math.max(M.turn, (prev.q[i].angleTo(cur.q[i]) * DEG) / dt / 60); }
     prev = cur; cur = null; M.y = P.rider.B.p[0].y;
   } });
   return Object.assign(M, { falls: r.falls, P: r.P, say: `rozsunięcie ${M.gap.toFixed(2)} cm, przenikanie ${M.pen.toFixed(1)} cm (${M.where}), przeskok ${M.jump.toFixed(1)} cm, kąt ${M.turn.toFixed(0)}°, upadki ${r.falls}` });
