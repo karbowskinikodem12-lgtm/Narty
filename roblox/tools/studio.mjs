@@ -3,7 +3,7 @@
 // node tools/studio.mjs wywołania.json [katalog] – kolejne wywołania: [{"name": "...", "arguments": {...}}], obrazy trafiają do katalogu
 // {"push": true}              – wysyła src/ do projektu: shared → ReplicatedStorage.Peakline, server → ServerScriptService, client → StarterPlayerScripts.Peakline
 // {"need": "Edit"}            – przerywa, gdy Studio jest w innym trybie (nie zatrzymujemy gry, którą włączył ktoś inny)
-// {"data": ["a"], "to": "…"}  – wysyła data/a.pk jako moduły do folderu (PeaklineData w ReplicatedStorage albo PeaklineBake w ServerStorage)
+// {"data": ["a"], "to": "…"}  – wysyła data/a.pk jako moduły do folderu (PeaklineData w ReplicatedStorage albo PeaklineTrasy w ServerStorage)
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -60,7 +60,7 @@ try {
         walk(join(ROOT, 'src/shared'), "dir(game:GetService('ReplicatedStorage'), 'Peakline')"); if (c.push !== 'shared') { walk(join(ROOT, 'src/server'), "game:GetService('ServerScriptService')"); walk(join(ROOT, 'src/client'), "dir(game:GetService('StarterPlayer').StarterPlayerScripts, 'Peakline')"); }
         console.log('wysłano skryptów:', await put(L), Date.now() - t0, 'ms'); continue;
       }
-      if (c.data) { const where = c.to === 'ReplicatedStorage' ? "dir(game:GetService('ReplicatedStorage'), 'PeaklineData')" : "dir(game:GetService('ServerStorage'), 'PeaklineBake')"; for (const d of c.data) { const L = modules(join(ROOT, 'data', d + '.pk')); await luau(`${HEAD}for _, m in ${where}:GetChildren() do if m.Name:match('^${d}_%d+$') then m:Destroy() end end return k`); console.log('dane', d, 'modułów:', await put(L.map(([name, src]) => [where, 'ModuleScript', name, src])), Date.now() - t0, 'ms'); } continue; }
+      if (c.data) { const where = c.to === 'ReplicatedStorage' ? "dir(game:GetService('ReplicatedStorage'), 'PeaklineData')" : "dir(game:GetService('ServerStorage'), 'PeaklineTrasy')"; for (const d of c.data) { const L = modules(join(ROOT, 'data', d + '.pk')); await luau(`${HEAD}for _, m in ${where}:GetChildren() do if m.Name:match('^${d}_%d+$') then m:Destroy() end end return k`); console.log('dane', d, 'modułów:', await put(L.map(([name, src]) => [where, 'ModuleScript', name, src])), Date.now() - t0, 'ms'); } continue; }
       if (c.file) { c.name ||= 'execute_luau'; let s = readFileSync(resolve(dirname(file), c.file), 'utf8'); if (c.args) s = s.replace('= ...', () => '= ' + c.args); c.arguments = { ...(c.name === 'execute_luau' ? { datamodel_type: 'Edit' } : {}), ...c.arguments, [c.as || 'code']: s }; }
       const r = await call('tools/call', { name: c.name, arguments: { studio_id: sid, ...c.arguments } });
       for (const x of r.content || []) {

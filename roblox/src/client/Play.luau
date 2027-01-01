@@ -44,12 +44,11 @@ local function view(g: any): any
 end
 --- Nazwy tras, których dane są w tym miejscu. Tylko je pokazuje menu.
 function Play.trails(): { string }
-	local o = {} local data = RS:WaitForChild("PeaklineData") for _, t in { Data.TRAILS, Data.PARK } do for i = 0, (t.length or 0) - 1 do local d = t[i] if (data:FindFirstChild(d.id .. "_v_1") or Play.assets:FindFirstChild("trail_" .. d.id)) and data:FindFirstChild(d.id .. "_1") and not table.find(o, d.id) then o[#o + 1] = d.id end end end
-	local pk = Data.trailById("trickpark") if pk and not table.find(o, "trickpark") and data:FindFirstChild("trickpark_1") then o[#o + 1] = "trickpark" end return o
+	local o = {} local have = Live.ids() for _, t in { Data.TRAILS, Data.PARK } do for i = 0, (t.length or 0) - 1 do local id = t[i].id if have[id] and not table.find(o, id) then o[#o + 1] = id end end end if have.trickpark and not table.find(o, "trickpark") then o[#o + 1] = "trickpark" end return o
 end
 function Game.loadTrail(g: any, id: string, progress: any?)
 	local t = Data.trailById(id) local say = progress or none g.loadingTrail = true g.crowd:clear() if g.world then g.world:dispose() end say(0.08, "Rzeźba stoku") task.wait()
-	local D = Pack.load(RS.PeaklineData, id, false) say(0.2, "Budynki i skocznie") task.wait() Live.trail(id, D) say(0.7, "Las") task.wait() local W = Stage.new(Play.assets, D, t, workspace, g.quality) W.fresh = true g.world = W g.crowd.world = W g.trail = t g.env.thin = 1 task.wait()
+	local D = Live.fetch(id) say(0.2, "Budynki i skocznie") task.wait() Live.trail(id, D) say(0.7, "Las") task.wait() local W = Stage.new(Play.assets, D, t, workspace, g.quality) W.fresh = true g.world = W g.crowd.world = W g.trail = t g.env.thin = 1 task.wait()
 	g:fogLevel() W:setMode("freeride") g.modeSet = "freeride" if g.player then g.player.world = W else g.player = Player.new(W, g.skier, g:callbacks()) end g.player:spawn(0, 0) for i = 0, 1 do g.tracks[i]:clear() end W:trees(g.player.pos, true) say(0.95, "Śnieg") task.wait() g.loadingTrail = false g.camYaw = 0
 end
 function Game.start(g: any, cfg: any, progress: any?)
