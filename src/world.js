@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { Course, Terrain, buildBackdrop, shared } from './terrain.js';
 import { snowMaterial } from './snow.js';
-import { rockGeometries, rockMaterial } from './flora.js';
+import { rockGeometries, rockMaterial, TREE } from './flora.js';
+import { bake, place } from './crags.js';
 import * as P from './props.js';
 import { PARK_ZONES } from './data.js';
 import { layoutSnow } from './snowmap.js';
@@ -11,6 +12,8 @@ import { rng, Noise, T as M4, lerp, clamp, smooth, disposeTree, freeze, sat } fr
 const COUNTS = { low: 1500, medium: 2600, high: 4200, ultra: 6500 };
 const HUTS = ['Schronisko Świstak', 'Bacówka pod Granią', 'Chata Zbója', 'Gorąca Czekolada', 'Schronisko Orlik', 'Szałas Mrozu'];
 const tick = () => new Promise((r) => setTimeout(r));
+/** Gatunek drzewa: kępy modrzewi i limb w świerkowym lesie. */
+const species = (u, k) => (u < 0.02 ? TREE.snag : u < 0.14 ? TREE.young : k > 0.80 && u < 0.8 ? TREE.larch : k < 0.16 && u < 0.7 ? TREE.pine : u < 0.45 ? TREE.spruce : u < 0.66 ? TREE.old : TREE.spire);
 
 export class World {
   constructor(scene, forest, quality) { this.scene = scene; this.forest = forest; this.quality = quality; this.group = null; this.cells = new Map(); this.ramps = []; this.t = 0; }
@@ -51,7 +54,7 @@ export class World {
       const cl = N.fbm(x / 60, z / 60, 3) + (t < 40 ? 0.12 : 0) + (alp ? (d > course.len - 60 ? 0.05 : x < -34 && x > -200 ? 0.2 : x > 60 && x < 170 ? 0.02 : -0.1) : 0); if (cl < (alp ? 0.06 : lerp(0.14, -0.35, sat(def.trees))) + r() * 0.12) continue;
       if (this.huts.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + 4) || (d > -25 && d < 6 && t < 9)) continue;
       if (this.near(x, z).some((q2) => Math.hypot(q2.x - x, q2.z - z) < 2.3 + t * 0.012)) continue;
-      const h = r.range(5.5, 10) * (r() < 0.16 ? 0.5 : 1) * (1 + 0.35 * N.get(x / 90, z / 90)) + (t > 60 ? 2 : 0), tr = { x, y: g.h, z, h, fat: r.range(0.85, 1.12), kind: r() < 0.5 ? 0 : r() < 0.6 ? 1 : 2, rot: r() * 6.28, tint: r.range(0.78, 1.08) };
+      const h = r.range(5.5, 10) * (r() < 0.16 ? 0.5 : 1) * (1 + 0.35 * N.get(x / 90, z / 90)) + (t > 60 ? 2 : 0), tr = { x, y: g.h, z, h, fat: r.range(0.85, 1.12), kind: species(r(), N.get(x / 130 + 40, z / 130) + 0.5), rot: r() * 6.28, tint: r.range(0.80, 1.10), warm: r.range(-1, 1) }; if (tr.kind === TREE.young) tr.h *= 0.4;
       trees.push(tr); this.obstacle({ x, z, r: 0.22 + h * 0.018, top: g.h + h * 0.9, tree: true, msg: 'Drzewo!' }); T.splat(T.ao, x, z, 2.2 + h * 0.13, (v, k) => v * lerp(0.62, 1, k));
     }
     onProgress(0.6, 'Sadzenie lasu'); await tick(); this.forest.populate(trees); this.scene.add(this.forest.group);
@@ -63,6 +66,12 @@ export class World {
     if (alp) { const R = course.routes[2]; for (let d = 300; d < 960; d += r.range(9, 17)) for (const e of [-1, 1]) if (r() < 0.75) { const s = r.range(1.4, 4.2); rock(R.x(d) + e * (R.half(d) + s * 1.1 + r.range(1.6, 5)), -d, s, 0.2); } }
     if (def.training) for (let i = 0; i < 16; i++) { const d = 530 + i * 13, e = i % 2 ? 1 : -1; rock(course.x(d) + e * (course.half(d) - r.range(0.5, 4)), -d, r.range(0.8, 1.7), 0.15); }
     L.forEach((all, k) => { const bins = {}; for (const q3 of all) (bins[Math.floor(-q3.elements[14] / 150)] ||= []).push(q3); for (const list of Object.values(bins)) { const m = new THREE.InstancedMesh(RG[k], rockMaterial(), list.length); list.forEach((q3, i) => m.setMatrixAt(i, q3)); m.castShadow = m.receiveShadow = true; m.userData.shared = true; m.computeBoundingSphere(); this.group.add(m); } });
+    // iglice, turnie i płyty: pojedyncze grupy na zboczach z dala od trasy
+    const crag = [], q9 = rng(def.seed + 77); for (let i = 0, a = 0; i < Math.round(def.rocks * 9) + 2 && a < 90; a++) {
+      const d = q9.range(60, course.len - 40), side = q9.sign(), rt = q9.pick(course.routes), x0 = rt.x(d) + side * (rt.half(d) + q9.range(20, alp ? 90 : 190)); let k = 0;
+      for (let j = 0, n = q9.int(2, 4); j < n; j++) { const H = q9.range(4, 9.5) * (j ? 0.6 : 1), x = x0 + (j ? q9.range(-8, 8) : 0), z = -d + (j ? q9.range(-8, 8) : 0), name = q9.pick(['spire', 'tower', 'slab', 'spire2', 'fin', 'tower']), R9 = H * 1.1, c = course.closest(x, -z); T.sample(x, z, g); if (Math.abs(x - c.x(-z)) - c.half(-z) < 9 + R9 || Math.abs(x - lx) < 9 + R9 || this.huts.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + R9 + 4) || lamps_.some((h) => Math.hypot(h.x - x, h.z - z) < R9 + 4) || g.ny < 0.6) continue; const f = place(name, x, g.h - H * 0.08, z, H, q9.range(0.85, 1.2), q9() * 6.28, q9.range(-0.1, 0.1)); if (f.obst.some((o) => this.near(o.x, o.z).some((t) => Math.hypot(t.x - o.x, t.z - o.z) < o.r + t.r + 1))) continue; crag.push(f.e); for (const o of f.obst) this.obstacle(o); T.splat(T.ao, x, z, R9 * 1.4, (v, k2) => v * lerp(0.72, 1, k2)); k++; } if (k) i++;
+    }
+    for (let b = 0; b < course.len; b += 400) { const S9 = crag.filter((e) => -e.z >= b && -e.z < b + 400); if (S9.length) this.group.add(bake(S9, q !== 'low', new THREE.Vector3(S9[0].x, S9[0].m.elements[13], S9[0].z))); }
     // teren
     this.planRamps(); layoutSnow(T, course, def, Object.values(this.rampSets).flat()); this.snow = snowMaterial({ field: !!this.field }); this.group.add(T.buildMeshes(this.snow)); this.field?.attach(T); onProgress(0.76, 'Układanie śniegu'); await tick();
     const bd = buildBackdrop(course, T, q); this.group.add(bd.mesh); this.mist = P.buildMist(course, bd.dem); this.group.add(this.mist); onProgress(0.88, 'Wypiętrzanie szczytów'); await tick();

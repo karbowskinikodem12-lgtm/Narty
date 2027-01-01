@@ -11,8 +11,8 @@ const KEYS = [
   { e: -12, top: C('#060b1c'), hor: C('#1a2745'), sun: C('#b4c6ee'), si: 1.25, sky: C('#46598a'), gnd: C('#2a3450'), ai: 0.95 },
   { e: -4, top: C('#14224f'), hor: C('#a5627a'), sun: C('#93b0f0'), si: 0.12, sky: C('#5068a8'), gnd: C('#4c3f5c'), ai: 0.85 },
   { e: 1, top: C('#2c4f96'), hor: C('#f09a62'), sun: C('#ff8b4a'), si: 1.3, sky: C('#7f94cf'), gnd: C('#9a7a7a'), ai: 0.95 },
-  { e: 8, top: C('#2f69b5'), hor: C('#f3cfa6'), sun: C('#ffc48a'), si: 3.0, sky: C('#8fb2ec'), gnd: C('#a89c98'), ai: 0.9 },
-  { e: 22, top: C('#2468bd'), hor: C('#b4d3ee'), sun: C('#fff0da'), si: 3.75, sky: C('#9cc4f6'), gnd: C('#a3aebd'), ai: 0.9 },
+  { e: 8, top: C('#2f69b5'), hor: C('#f3cfa6'), sun: C('#ffc48a'), si: 3.0, sky: C('#8fb2ec'), gnd: C('#b5aaa4'), ai: 1.0 },
+  { e: 22, top: C('#2468bd'), hor: C('#b4d3ee'), sun: C('#fff6ea'), si: 3.7, sky: C('#a9c8f0'), gnd: C('#cdd5df'), ai: 1.12 },
 ];
 const GREY_TOP = C('#8c9cb0'), GREY_HOR = C('#c3ced9'), GREY_SUN = C('#dfe6ee');
 

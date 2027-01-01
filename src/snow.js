@@ -85,22 +85,35 @@ export function snowMaterial({ field = false, fine = null, open = null } = {}) {
         vec2 n1 = vec2(s1.r * 2.0 - 1.0, 1.0 - s1.g * 2.0), n2 = vec2(1.0 - s2.g * 2.0, s2.r * 2.0 - 1.0), nT = t2.rg * 2.0 - 1.0;
         float soft = max(gPow, 1.0 - groom) * (1.0 - 0.42 * gPow);
         // drobna faktura: puch jest miękki i falisty, ubity śnieg równy, rozjeżdżony grudkowaty, a lód gładki
-        vec2 g = n1 * nearK * (0.50 * soft * (1.0 - rough) + 0.62 * rough + 0.20 * gPack + 0.05 * gIce) + n2 * midK * (0.30 * soft + 0.40 * rough + 0.10 * gPack + 0.07 * gIce) + nT * (0.17 * soft + 0.22 * rough + 0.09 * gPack + 0.05 * gIce);
-        vec3 snowC = mix(vec3(0.775, 0.808, 0.850), vec3(0.835, 0.858, 0.890), max(gPow, soft)); snowC = mix(snowC, vec3(0.755, 0.785, 0.830), rough);
-        snowC *= (0.95 + 0.08 * t3.b) * mix(1.0, 0.80 + 0.36 * s1.b, nearK * mix(0.45, 1.0, max(soft, rough))) * mix(1.0, 0.90 + 0.18 * s2.b, midK * mix(0.4, 1.0, max(soft, rough)));
-        if (dist < 7.0) { vec3 s0 = texture2D(uSnowT, P.yx * 2.3 + 0.17).rgb; float k = (1.0 - smoothstep(2.5, 7.0, dist)) * (1.0 - gIce); g += vec2(1.0 - s0.g * 2.0, s0.r * 2.0 - 1.0) * k * 0.34; snowC *= mix(1.0, 0.86 + 0.24 * s0.b, k); }
+        vec2 g = n1 * nearK * (0.24 * soft * (1.0 - rough) + 0.34 * rough + 0.07 * gPack + 0.03 * gIce) + n2 * midK * (0.13 * soft + 0.16 * rough + 0.04 * gPack + 0.04 * gIce) + nT * (0.10 * soft + 0.10 * rough + 0.045 * gPack + 0.04 * gIce);
+        // kolor śniegu jest czysto biały; różnice rysuje światło, a nie przyciemniona tekstura
+        vec3 snowC = mix(vec3(0.905, 0.922, 0.940), vec3(0.945, 0.955, 0.968), max(gPow, soft)); snowC = mix(snowC, vec3(0.880, 0.900, 0.925), rough);
+        snowC *= mix(1.0, 0.93 + 0.13 * s1.b, nearK * max(soft, rough)) * mix(1.0, 0.97 + 0.06 * s2.b, midK * max(soft, rough));
+        if (dist < 7.0) { vec3 s0 = texture2D(uSnowT, P.yx * 2.3 + 0.17).rgb; float k = (1.0 - smoothstep(2.5, 7.0, dist)) * (1.0 - gIce); g += vec2(1.0 - s0.g * 2.0, s0.r * 2.0 - 1.0) * k * 0.20; snowC *= mix(1.0, 0.94 + 0.10 * s0.b, k); }
+        float wild = 1.0 - groom, woods = clamp((1.0 - vData.z) * 2.9, 0.0, 1.0) * wild;
+        if (wild > 0.01 && dist < 420.0) {
+          // głęboki śnieg poza trasą: miękkie poduchy i drobne fale nawiane przez wiatr w poprzek stoku
+          float fk0 = (1.0 - smoothstep(180.0, 420.0, dist)) * wild; vec2 q1 = mat2(0.83, 0.56, -0.56, 0.83) * P; vec4 pl = texture2D(uNoise, q1 * 0.0135 + 0.61); g += (pl.rg * 2.0 - 1.0) * mat2(0.83, -0.56, 0.56, 0.83) * 0.26 * fk0 * (1.0 - rough);
+          float wv = smoothstep(0.52, 0.78, t3.b + (t2.a - 0.5) * 0.3) * (1.0 - smoothstep(45.0, 110.0, dist)); if (wv > 0.0) { float ph = q1.x * 2.6 + (pl.b - 0.5) * 16.0 + (t2.b - 0.5) * 5.0, aa = 1.0 - smoothstep(0.9, 2.6, fwidth(ph)); g += vec2(0.83, -0.56) * cos(ph) * (0.6 + 0.4 * cos(ph * 2.0 + 1.1)) * 0.11 * wv * aa * fk0 * (1.0 - gIce); }
+          // stromizna: rynienki i osuwiska po śniegu, który zjeżdża w dół ściany
+          float st = smoothstep(0.84, 0.70, upY) * fk0; if (st > 0.0) { vec2 aw = abs(wn.xz) + 0.001; aw /= aw.x + aw.y; vec4 ra = texture2D(uNoise, vec2(P.y * 0.085 + t2.b * 0.02, vWP.y * 0.0062)), rb = texture2D(uNoise, vec2(P.x * 0.085 + t2.b * 0.02, vWP.y * 0.0062 + 0.4)); g += vec2(rb.r * 2.0 - 1.0, 0.0) * aw.y * 0.30 * st - vec2(0.0, ra.r * 2.0 - 1.0) * -aw.x * 0.30 * st; }
+          // las: dziobate zagłębienia po czapach śniegu, które spadły z gałęzi
+          if (woods > 0.02 && dist < 70.0) { float wk = woods * (1.0 - smoothstep(35.0, 70.0, dist)); vec2 wc = P * 0.9, wi = floor(wc), wf = fract(wc) - 0.5; vec3 wr = h33(wi); vec2 wd = wf - (wr.xy - 0.5) * 0.5; float wq = length(wd) / (0.13 + 0.16 * wr.z), wh = step(0.45, wr.z) * smoothstep(1.25, 0.55, wq) * smoothstep(0.05, 0.6, wq); g -= wd / max(length(wd), 0.02) * wh * 0.42 * wk; snowC *= 1.0 - 0.05 * wk * step(0.45, wr.z) * smoothstep(1.0, 0.2, wq); }
+        }
         if (groom > 0.02) {
           // sztruks po ratraku: drobny prążek z bliska, pasy z daleka, szwy między przejazdami i ślady innych narciarzy
           float wear = smoothstep(0.30, 0.62, t3.a + (t2.b - 0.5) * 0.4); vec4 tr = vec4(0.502, 0.502, 0.5, 0.0); if (dist < 170.0) tr = mix(texture2D(uTrackT, tuv / ${TRK.toFixed(1)}), tr, smoothstep(120.0, 170.0, dist)); float tk = groom * (1.0 - gPow) * mix(0.35, 1.0, wear), cl = gPack * (1.0 - min(1.0, tr.a * 1.4 * tk)) * mix(1.0, 0.35, wear);
           float ph = vData.x * 62.8, pf = vData.x * 17.9, c1 = cl * (1.0 - smoothstep(0.8, 2.4, fwidth(ph))), c2 = cl * (1.0 - smoothstep(0.7, 2.6, fwidth(pf))), sm = abs(fract(vData.x / 4.7 + 0.5) - 0.5) * 4.7, sw = max(fwidth(vData.x), 0.05);
-          g += ac * (cos(ph) * c1 * 0.42 + cos(pf) * c2 * 0.13); snowC *= 1.0 - c1 * 0.13 * (0.5 - 0.5 * sin(ph)) - c2 * 0.05 * (0.5 - 0.5 * sin(pf));
+          g += ac * (cos(ph) * c1 * 0.58 + cos(pf) * c2 * 0.16); snowC *= 1.0 - (c1 * 0.085 * (0.5 - 0.5 * sin(ph)) + c2 * 0.04 * (0.5 - 0.5 * sin(pf))) * vec3(1.0, 0.72, 0.42);
+          // pasy po kolejnych przejazdach ratraka: jeden w górę, drugi w dół, więc inaczej łapią światło
+          snowC *= 1.0 - 0.030 * gPack * step(0.5, fract(vData.x / 9.4)) * (1.0 - smoothstep(500.0, 900.0, dist));
           g -= ac * sign(fract(vData.x / 4.7 + 0.5) - 0.5) * smoothstep(sw * 2.0, sw * 0.4, sm) * gPack * 0.22 * min(1.0, 0.1 / sw);
-          g -= (ac * (tr.r - 0.502) + al * (tr.g - 0.502)) * 2.2 * tk * mix(1.0, 0.45, gIce); snowC *= 1.0 - tr.a * tk * 0.06; gCut = tr.a * tk * 0.5;
+          g -= (ac * (tr.r - 0.502) + al * (tr.g - 0.502)) * 2.2 * tk * mix(1.0, 0.45, gIce); snowC *= 1.0 - tr.a * tk * vec3(0.055, 0.035, 0.018); gCut = tr.a * tk * 0.5;
         }
-        if (rough > 0.01) { vec3 b = texture2D(uBumpT, P / ${BUMP.size.toFixed(1)} + ${(0.5 / BUMP.n).toFixed(6)}).rgb, b2 = texture2D(uBumpT, P.yx / 2.9 + 0.3).rgb; g -= ((b.gb - 0.5) * ${(2 * BG * BUMP.amp).toFixed(4)} + (b2.bg - 0.5) * 0.55 * midK) * rough; snowC *= mix(1.0, 0.84 + 0.30 * mix(b.r, b2.r, 0.6), rough); }
+        if (rough > 0.01) { vec3 b = texture2D(uBumpT, P / ${BUMP.size.toFixed(1)} + ${(0.5 / BUMP.n).toFixed(6)}).rgb, b2 = texture2D(uBumpT, P.yx / 2.9 + 0.3).rgb; g -= ((b.gb - 0.5) * ${(2 * BG * BUMP.amp).toFixed(4)} + (b2.bg - 0.5) * 0.55 * midK) * rough; snowC *= mix(1.0, 0.92 + 0.14 * mix(b.r, b2.r, 0.6), rough); }
         if (gIce > 0.01) { // lód: ciemniejszy, gładki, z jaśniejszymi żyłkami i rysami od krawędzi
           vec4 v1 = texture2D(uNoise, P * 0.19), v2 = texture2D(uNoise, iuv * vec2(1.9, 0.11)); float vein = smoothstep(0.62, 0.80, v1.b), scr = smoothstep(0.66, 0.78, v2.b) * midK;
-          vec3 iceC = mix(vec3(0.36, 0.475, 0.59), vec3(0.56, 0.655, 0.74), t2.b * 0.7 + v1.a * 0.3); iceC = mix(iceC, vec3(0.74, 0.79, 0.84), max(vein * 0.5, scr * 0.55)); snowC = mix(snowC, iceC, gIce * 0.88); g += (v2.rg - 0.5) * vec2(0.5, 0.06) * scr * gIce + (v1.rg - 0.5) * 0.12 * gIce; gCut += scr * gIce * 0.4;
+          vec3 iceC = mix(vec3(0.58, 0.700, 0.785), vec3(0.73, 0.815, 0.875), t2.b * 0.7 + v1.a * 0.3); iceC = mix(iceC, vec3(0.86, 0.91, 0.95), max(vein * 0.5, scr * 0.55)); snowC = mix(snowC, iceC, gIce * 0.88); g += (v2.rg - 0.5) * vec2(0.5, 0.06) * scr * gIce + (v1.rg - 0.5) * 0.12 * gIce; gCut += scr * gIce * 0.4;
         }
         #ifdef SNOW_FIELD
         float dw = defW(P);
@@ -109,14 +122,14 @@ export function snowMaterial({ field = false, fine = null, open = null } = {}) {
           float e = uDefPx * ${(FIELD.W * 1.4).toFixed(1)}, h0 = mix(df.g, -df.r, smoothstep(0.0, 0.012, df.r)); vec2 dg = vec2(defH(P + vec2(e, 0.0)) - h0, defH(P + vec2(0.0, e)) - h0) / e * dw; float cut = smoothstep(0.0, 0.012, df.r) * dw, deb = df.a * dw;
           g = g * (1.0 - cut * 0.72 * df.b) - dg * 1.15; g += (n1 * 0.9 + n2 * 0.5) * deb * 0.55; gCut = max(gCut, cut * df.b);
           // dno rowka widzi mniej nieba, a światło przechodzi przez ścianki i jest niebieskie
-          float dp = min(1.0, df.r * 5.5) * cut; gDeep = dp; snowC *= mix(vec3(1.0), vec3(0.64, 0.80, 0.95), dp); vis *= 1.0 - 0.62 * dp; snowC = mix(snowC, vec3(0.80, 0.83, 0.87), deb * gIce * 0.8);
+          float dp = min(1.0, df.r * 5.5) * cut; gDeep = dp; snowC *= mix(vec3(1.0), vec3(0.72, 0.87, 0.985), dp); vis *= 1.0 - 0.62 * dp; snowC = mix(snowC, vec3(0.90, 0.92, 0.95), deb * gIce * 0.8);
           if (df.r > 0.004 && uSunTan < 8.0) { float sh = 0.0; vec2 sd = normalize(uLitDir.xz + 1e-5); for (int i = 1; i < 6; i++) { float l = 0.030 * float(i) * (0.7 + 0.34 * float(i)); sh = max(sh, (defH(P + sd * l) - h0 - l * uSunTan) / (0.012 + l * 0.10)); } gShade = 1.0 - clamp(sh, 0.0, 1.0) * 0.86 * dw; }
         }
         #endif
         vec3 rockG = vec3(0.0);
         if (gRock > 0.01) {
           vec4 rk = rockTri(vWP, wn, 0.135), rf = rockTri(vWP, wn, 0.024); rockG = rk.xyz * 0.95 + rf.xyz * 0.8; vec4 t5 = texture2D(uNoise, vec2((P.x - P.y) * 0.5, vWP.y * 1.6) * 0.012);
-          vec3 rockC = mix(vec3(0.075, 0.075, 0.085), vec3(0.40, 0.375, 0.355), clamp(rk.w * 0.75 + (rf.w - 0.5) * 0.5 + 0.1, 0.0, 1.0));
+          vec3 rockC = rockTone(vWP, rk.w, rf.w, t3.a, t5.b);
           float cap = smoothstep(0.60, 0.80, normalize(wn + rockG * 0.8).y + (t5.a - 0.5) * 0.35); gRock *= 1.0 - cap; diffuseColor.rgb = mix(snowC, rockC, gRock);
         } else diffuseColor.rgb = snowC;
         gN = normalize(wn + vec3(g.x, 0.0, g.y) * (1.0 - gRock) + rockG * gRock);
@@ -134,12 +147,12 @@ export function snowMaterial({ field = false, fine = null, open = null } = {}) {
       .replace('#include <opaque_fragment>', `
         vec3 Vw = normalize(cameraPosition - vWP), Hw = normalize(Vw + uLitDir); float day = 1.0 - uNight, sn = 1.0 - gRock, occ = vData.z * vis;
         // światło nieba przysłania rzeźba terenu, a w zagłębieniach oddaje je oświetlony śnieg obok
-        vec3 dir = (reflectedLight.directDiffuse + reflectedLight.directSpecular * (1.0 + 1.6 * gPack + 2.2 * gIce)) * gShade;
+        vec3 dir = (reflectedLight.directDiffuse + reflectedLight.directSpecular * (1.0 + 0.9 * gPack + 1.5 * gIce)) * gShade;
         outgoingLight = dir * mix(0.55 + 0.45 * vData.z, 1.0, 0.5) + reflectedLight.indirectDiffuse * occ + diffuseColor.rgb * uBounce * mix(vec3(1.0), vec3(0.42, 0.62, 0.92), gDeep) * (1.0 - vis * mix(1.0, vData.z, 0.5)) * sn;
         // połysk ubitego śniegu i odbicie nieba w lodzie
-        float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(gN, Vw), 0.0, 1.0), 5.0); vec3 Rw = reflect(-Vw, normalize(mix(wn, gN, 0.6))); vec3 sky = mix(uSkyH, uSkyT, sqrt(clamp(Rw.y, 0.0, 1.0))); outgoingLight += sky * fr * (0.95 * gIce + 0.30 * gPack + 0.20 * gCut + 0.06) * occ * sn;
+        float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(gN, Vw), 0.0, 1.0), 5.0); vec3 Rw = reflect(-Vw, normalize(mix(wn, gN, 0.6))); vec3 sky = mix(uSkyH, uSkyT, sqrt(clamp(Rw.y, 0.0, 1.0))); outgoingLight += sky * fr * (0.95 * gIce + 0.42 * gPack + 0.24 * gCut + 0.09) * occ * sn;
         // iskrzenie: dwa rozmiary kryształków, dobrane do odległości
-        if (day > 0.1 && dist < 60.0 && gIce < 0.9) { float lv = max(0.0, log2(dist * 0.30)), l0 = floor(lv), s0 = 96.0 / exp2(l0); float gl = mix(glint(P * s0, gN, Hw, 0.9955), glint(P * s0 * 0.5 + 7.3, gN, Hw, 0.9955), lv - l0); outgoingLight += reflectedLight.directDiffuse * gShade * gl * mix(7.0, 12.0, gPow) * (1.0 - gIce) * exp(-dist * 0.045) * sn; }
+        if (day > 0.1 && dist < 80.0 && gIce < 0.9) { float lv = max(0.0, log2(dist * 0.30)), l0 = floor(lv), s0 = 96.0 / exp2(l0); float gl = mix(glint(P * s0, gN, Hw, 0.9955), glint(P * s0 * 0.5 + 7.3, gN, Hw, 0.9955), lv - l0); outgoingLight += reflectedLight.directDiffuse * gShade * gl * mix(8.0, 15.0, gPow) * (1.0 - gIce) * exp(-dist * 0.032) * sn; }
         outgoingLight += diffuseColor.rgb * uLampCol * LAMPK * uNight * 0.62 * pow(clamp(dot(gN, vec3(0.31, 0.93, 0.19)), 0.0, 1.0), 2.5);
         #include <opaque_fragment>`);
   };

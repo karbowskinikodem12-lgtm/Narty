@@ -136,19 +136,20 @@ export class Track {
 const _i = { x: 0, z: 0 }, _j = { x: 0, z: 0 };
 // ------------------------------------------------------------------ OBRÓBKA OBRAZU
 const FINAL = {
-  uniforms: { tDiffuse: { value: null }, uExp: { value: 1 }, uBlur: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 }, uVig: { value: 0.32 }, uHurt: { value: 0 }, uFrost: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.5) } },
+  uniforms: { tDiffuse: { value: null }, uExp: { value: 1 }, uBlur: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1.7 }, uVig: { value: 0.22 }, uHurt: { value: 0 }, uFrost: { value: 0 }, uCenter: { value: new THREE.Vector2(0.5, 0.5) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */`
     varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uExp, uBlur, uTime, uAspect, uVig, uHurt, uFrost; uniform vec2 uCenter;
     float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1,0)), f.x), mix(h2(i + vec2(0,1)), h2(i + vec2(1,1)), f.x), f.y); }
-    vec3 aces(vec3 c){ mat3 A = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777), B = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602); c = A * (c / 0.6); c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(B * c, 0.0, 1.0); }
+    // łagodna krzywa: biel śniegu zostaje biała, a kolory nie szarzeją; tylko najjaśniejsze miejsca są ściskane
+    vec3 tone(vec3 c){ c *= 0.98 + 0.02 * c; float m = min(c.r, min(c.g, c.b)), o = m < 0.08 ? m - 6.25 * m * m : 0.04; c -= o * 0.9; float p = max(c.r, max(c.g, c.b)), s = 0.70; if (p < s) return c; float d = 1.0 - s, n = 1.0 - d * d / (p + d - s); c *= n / p; float g = 1.0 - 1.0 / (0.20 * (p - n) + 1.0); return mix(c, vec3(n), g); }
     void main(){
       vec2 d = vUv - uCenter; float r = length(d * vec2(uAspect, 1.0)); vec3 c = texture2D(tDiffuse, vUv).rgb;
       if (uBlur > 0.004) { float k = uBlur * smoothstep(0.22, 0.95, r); float j = h2(vUv * 917.0 + uTime) * 0.6; vec3 s = c; for (int i = 1; i < 10; i++) s += texture2D(tDiffuse, vUv - d * k * (float(i) - j) / 9.0).rgb; c = s / 10.0; }
       if (uFrost > 0.01) { float a = atan(d.y, d.x); float st = n2(vec2(a * 38.0, uTime * 9.0 + r * 1.5)); c += vec3(0.8, 0.88, 1.0) * smoothstep(0.86, 1.0, st) * smoothstep(0.38, 1.0, r) * uFrost * 0.35; }
-      c = aces(c * uExp);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, 1.10); c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+      c = tone(c * uExp);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, 1.06); c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
       c *= 1.0 - uVig * smoothstep(0.45, 1.25, r); c = mix(c, vec3(1.0), uHurt);
       c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       c += (h2(vUv * 1733.0 + uTime) - 0.5) / 255.0;
@@ -164,10 +165,10 @@ export class View {
     this.q = q; if (this.composer) { this.bloom.dispose(); this.final.dispose(); this.composer.dispose(); this.composer = null; }
     if (q !== 'low') {
       const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q === 'medium' ? 2 : 4 }); this.composer = new EffectComposer(this.r, rt);
-      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 1.35); { const m = this.bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace('float v = luminance(', 'texel.rgb *= min(1.0, 14.0 / max(0.001, max(texel.r, max(texel.g, texel.b))));\nfloat v = luminance('); } // pojedynczy odblask nie może rozświetlić połowy ekranu
+      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.24, 0.50, 2.1); { const m = this.bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace('float v = luminance(', 'texel.rgb *= min(1.0, 14.0 / max(0.001, max(texel.r, max(texel.g, texel.b))));\nfloat v = luminance('); } // pojedynczy odblask nie może rozświetlić połowy ekranu
       this.composer.addPass(this.bloom); this.final = new ShaderPass(FINAL); this.composer.addPass(this.final);
       this.r.toneMapping = THREE.NoToneMapping;
-    } else { this.r.toneMapping = THREE.ACESFilmicToneMapping; }
+    } else { this.r.toneMapping = THREE.NeutralToneMapping; }
     this.resize();
   }
   maxRatio() { return Math.min(devicePixelRatio || 1, this.q === 'low' ? 1 : this.q === 'medium' ? 1.35 : this.q === 'high' ? 1.75 : 2.5); }

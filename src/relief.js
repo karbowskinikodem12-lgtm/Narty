@@ -115,13 +115,13 @@ export class Relief {
   /** Wszystko o punkcie: wysokość (h), rodzaj śniegu, las, położenie względem trasy. */
   at(x, z, out) {
     const N = this.N, X = x + this.ox, Z = z + this.oz, kc = this.kicker(Math.floor(X / KC), Math.floor(Z / KC)), b = this.base(x, z), bx = this.bx, bz = this.bz, gg = Math.sqrt(bx * bx + bz * bz), g = gg / VS, q = this.near(x, z), K = q.K, alt = altitude(b); // g: nachylenie prawdziwych gór, według niego układają się skały, las i lód; gg: to, po którym się jedzie
-    let mog = 0, rock = 0, pow = 0, wood = 0, h = b;
+    let mog = 0, rock = 0, pow = 0, wood = 0, h = b, ser = 0;
     const Zs = this.zc.get(this.cell(x, z, ZC)); if (Zs) for (let i = 0; i < Zs.length; i++) { const Q = Zs[i], F = Q.feat; if (!F.mogul && !F.rock && !F.pow && !F.tree) continue; const k = 1 - smooth(Q.r - 90, Q.r + 110, poly(Q.P, x, z)); if (k > 0) { mog = Math.max(mog, k * (F.mogul || 0)); rock = Math.max(rock, k * (F.rock || 0)); pow = Math.max(pow, k * (F.pow || 0)); wood = Math.max(wood, k * (F.tree || 0)); } }
     const mild = smooth(0.03, 0.2, gg), ice = smooth(2700, 2950, alt) * (1 - smooth(0.34, 0.5, g)), steep = smooth(0.5, 0.82, g + rock * 0.1), wl = N.get(X / 260 + 5, Z / 260) + 0.5; let open = 1;
     if (K < 1) {
       // fale i fałdy terenu, łagodniejsze na lodowcu
       let d = N.fbm(X / 118, Z / 118, 2) * 9 * (0.3 + 0.7 * mild) * (1 - 0.35 * ice) + N.get(X / 37 + 40, Z / 37) * 2.1 * mild * (1 - 0.5 * ice) + N.get(X / 13, Z / 13 + 70) * 0.34 * mild;
-      if (ice > 0) { const s = smooth(0.58, 0.8, N.get(X / 210 + 90, Z / 210) + 0.5); if (s > 0) d += s * ice * (1 - Math.abs(N.get(X / 31 + 7, Z / 31)) * 2) * 2.6 * smooth(0.1, 0.24, g); } // zmarszczki seraków
+      if (ice > 0) { const s = smooth(0.58, 0.8, N.get(X / 210 + 90, Z / 210) + 0.5); ser = s * ice * smooth(0.1, 0.24, g); if (s > 0) d += s * ice * (1 - Math.abs(N.get(X / 31 + 7, Z / 31)) * 2) * 2.6 * smooth(0.1, 0.24, g); } // zmarszczki seraków
       if (steep > 0) {
         d += (N.ridged(X / 92 + 3, Z / 92, 2) - 0.42) * 17 * steep * (1 + 0.4 * rock); // skalne żebra i rynny między nimi
         const m = smooth(0.5, 0.68, N.get(X / 210 + 20, Z / 210 + 11) + 0.5 + rock * 0.12) * steep * smooth(0.3, 0.55, N.get(X / 47 + 3, Z / 47 + 81) + 0.62); if (m > 0) { const P = 34, f = (b + d) / P + N.get(X / 120, Z / 120 + 33) * 1.3, e = Math.floor(f), u = f - e; d += (e + smooth(0.3, 0.64, u) - f) * P * 0.56 * m; } // progi skalne
@@ -133,7 +133,7 @@ export class Relief {
     }
     if (K > 0) h = lerp(h, q.h, K) + (K < 1 ? 0.5 * smooth(0, 5, q.t) * (1 - smooth(7, 14, q.t)) : 0);
     const Ps = this.pads.get(this.cell(x, z, HC)); let pk = 0; if (Ps) for (const p of Ps) { const e = Math.hypot(x - p.x, z - p.z); if (e < p.r + p.f) { const k = 1 - smooth(p.r, p.r + p.f, e); h = lerp(h, p.h, k); pk = Math.max(pk, k); } }
-    out.h = h; if (!out.full) return out;
+    out.h = h; if (!out.full) return out; out.ser = ser; out.open = open; out.pk = pk;
     // rodzaje śniegu: na trasie jak na innych trasach gry, poza nią puch, przewiany firn na wysokości i zlodzone płaty na stromym
     const t = q.t, way = q.way, on = t < 0, park = on && way.kind === 'park';
     if (on) {

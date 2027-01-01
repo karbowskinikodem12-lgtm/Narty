@@ -166,7 +166,9 @@ export function snowNoiseTexture() {
 
 /** Skała z trzech rzutów tekstury: xyz = zaburzenie normalnej, w = jasność. */
 export const GLSL_ROCK = `vec4 rockTri(vec3 p, vec3 n, float k){ vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; vec3 a = texture2D(uRockT, vec2(p.z, -p.y) * k).rgb, b = texture2D(uRockT, vec2(p.x, -p.y) * k + 0.37).rgb, c = texture2D(uRockT, p.xz * k + 0.71).rgb;
-  vec3 g = vec3(0.0, a.g * 2.0 - 1.0, a.r * 2.0 - 1.0) * w.x + vec3(b.r * 2.0 - 1.0, b.g * 2.0 - 1.0, 0.0) * w.z + vec3(c.r * 2.0 - 1.0, 0.0, 1.0 - c.g * 2.0) * w.y; return vec4(g, a.b * w.x + b.b * w.z + c.b * w.y); }`;
+  vec3 g = vec3(0.0, a.g * 2.0 - 1.0, a.r * 2.0 - 1.0) * w.x + vec3(b.r * 2.0 - 1.0, b.g * 2.0 - 1.0, 0.0) * w.z + vec3(c.r * 2.0 - 1.0, 0.0, 1.0 - c.g * 2.0) * w.y; return vec4(g, a.b * w.x + b.b * w.z + c.b * w.y); }
+  // barwa skały: szary gnejs, cieplejsze i rdzawe partie, ciemne zacieki w szczelinach, warstwy biegnące przez ścianę
+  vec3 rockTone(vec3 p, float fine, float coarse, float zone, float band){ float k = clamp(fine * 0.75 + (coarse - 0.5) * 0.55 + 0.12, 0.0, 1.0); vec3 a = mix(vec3(0.085, 0.088, 0.100), vec3(0.420, 0.410, 0.405), k), b = mix(vec3(0.094, 0.082, 0.076), vec3(0.440, 0.395, 0.360), k); vec3 c = mix(a, b, 0.85 * smoothstep(0.46, 0.76, zone)); float ly = 0.5 + 0.5 * sin(p.y * 0.115 + band * 9.0 + (p.x + p.z) * 0.012); return c * (0.80 + 0.34 * smoothstep(0.15, 0.85, ly)) * (0.86 + 0.28 * coarse); }`;
 
 /** Odległe góry: prawdziwa rzeźba Alp z mapą normalnych, śniegiem, skałą i lasami w dolinach. */
 function alpsMaterial(A, treeline) {
@@ -186,8 +188,8 @@ function alpsMaterial(A, treeline) {
         // śnieżne żleby i półki na wielkich ścianach
         vec2 aw = abs(normalize(vWN).xz) + 0.001; aw /= aw.x + aw.y; float yy = vWP.y * 0.00042, gl = texture2D(uNoise, vec2(P.y * 0.0021 + t1.b * 0.05, yy)).b * aw.x + texture2D(uNoise, vec2(P.x * 0.0021 + t1.b * 0.05, yy + 0.4)).b * aw.y;
         float bd = texture2D(uNoise, vec2(t1.b * 0.3 + (P.x + P.y) * 0.0002, vWP.y * 0.0034 + t2.b * 0.12)).b; gRock *= 1.0 - 0.88 * max(smoothstep(0.50, 0.60, gl + (t2.b - 0.5) * 0.25), 0.8 * smoothstep(0.56, 0.66, bd + (rf.w - 0.5) * 0.3));
-        rockC = mix(vec3(0.085, 0.085, 0.10), vec3(0.36, 0.335, 0.32), clamp(rk.w * 0.8 + (rf.w - 0.5) * 0.4 + 0.08, 0.0, 1.0)); }
-        vec3 snowC = vec3(0.90, 0.93, 0.98) * (0.96 + 0.08 * (t2.b - 0.5)); diffuseColor.rgb = mix(snowC, rockC, gRock) * mix(0.72, 1.0, an.b);
+        rockC = rockTone(vWP * 0.5, rk.w, rf.w, t1.a, t2.b); }
+        vec3 snowC = vec3(0.940, 0.952, 0.968) * (0.985 + 0.03 * t2.b); diffuseColor.rgb = mix(snowC, rockC, gRock) * mix(0.72, 1.0, an.b);
         if (wood > 0.0) { float crown = texture2D(uNoise, vec2(P.x, P.y + vWP.y) * 0.052).b * 0.6 + texture2D(uNoise, P * 0.017).b * 0.4; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.052, 0.055), vec3(0.19, 0.24, 0.27), smoothstep(0.42, 0.78, crown)), wood * 0.94); } gRock = max(gRock, wood * 0.8);
         gN = normalize(wn + det * gRock * (1.0 - wood) + vec3(t2.r - 0.5, 0.0, t2.g - 0.5) * (0.22 + wood * 0.9));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness;').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);');
@@ -200,16 +202,18 @@ function alpsMaterial(A, treeline) {
 export const MAP = [0, 0, 1872, 960];
 /** Dalekie zbocza masywu: z bliska normalne z samej siatki, dalej normalne i cień z map policzonych z tej samej rzeźby, po której się jeździ, oraz prawdziwy zasięg lasów. Za brzegiem mapa odbija się jak w lustrze. */
 export const GLSL_FAR = `uniform sampler2D uMN, uMC; uniform vec4 uMR; uniform vec2 uNear; vec3 fN, fC; float fRock;
+  float fh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030) + 0.137); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float fvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
   vec2 massifUV(vec2 P){ return (uMR.xy - P / 53.1072) * uMR.zw; }
   vec3 massifN(vec2 P, out float ao){ vec2 m = mod(massifUV(P), 2.0), f = step(1.0, m); vec3 a = texture2D(uMN, mix(m, 2.0 - m, f)).rgb; vec2 q = (a.rg * 2.0 - 1.0) * (1.0 - 2.0 * f); ao = a.b; return vec3(q.x, sqrt(max(0.01, 1.0 - dot(q, q))), q.y); }
   void farLook(vec3 W, vec3 vn, float dist){
     vec2 P = W.xz; float ao; vec3 wn = massifN(P, ao); wn = normalize(mix(vn, wn, smoothstep(uNear.x, uNear.y, dist))); vec4 t1 = texture2D(uNoise, P * 0.00115), t2 = texture2D(uNoise, P * 0.0062 + 0.3), mc = texture2D(uMC, massifUV(P)); vec3 det = vec3(0.0), rockC = vec3(0.0); float ny = wn.y / sqrt(wn.y * wn.y + (1.0 - wn.y * wn.y) * 0.5487), slp = ny + (t2.b - 0.5) * 0.16;
-    float crown = texture2D(uNoise, vec2(P.x, P.y + W.y * 0.7) * 0.061).b * 0.55 + texture2D(uNoise, P * 0.0143 + 0.17).b * 0.45, dens = mc.r + (t2.b - 0.5) * 0.55 * step(0.02, mc.r) + (t1.b - 0.5) * 0.35 * step(0.02, mc.r), wood = smoothstep(0.0, 0.16, dens * 1.5 - 0.12 - crown * mix(1.0, 0.55, smoothstep(3500.0, 9000.0, dist))) * smoothstep(0.50, 0.66, ny + (crown - 0.5) * 0.2); fRock = 0.0;
+    vec2 cq = vec2(P.x, P.y + W.y * 0.7); float px = dist * 0.0013, crown = 0.5; if (mc.r > 0.01) crown = mix(fvn(mat2(0.80, 0.60, -0.60, 0.80) * cq * 0.19), 0.5, smoothstep(1.2, 5.0, px)) * 0.46 + mix(fvn(mat2(0.39, -0.92, 0.92, 0.39) * cq * 0.071), 0.5, smoothstep(4.0, 15.0, px)) * 0.32 + fvn(P * 0.021) * 0.22; float dens = mc.r + (t2.b - 0.5) * 0.55 * step(0.02, mc.r) + (t1.b - 0.5) * 0.35 * step(0.02, mc.r), wood = smoothstep(0.0, 0.24, dens * 1.5 - 0.14 - crown * mix(1.0, 0.55, smoothstep(3500.0, 9000.0, dist))) * smoothstep(0.50, 0.66, ny + (crown - 0.5) * 0.2); fRock = 0.0;
     if (slp < 0.92) { vec4 rk = rockTri(W, wn, 0.0042), rf = rockTri(W, wn, 0.021); det = rk.xyz * 0.42 + rf.xyz * 0.30 * exp(-dist * 0.00035); fRock = smoothstep(0.81, 0.63, slp + (rk.w - 0.5) * 0.30); float ledge = smoothstep(0.56, 0.78, normalize(wn + det * 0.9).y); fRock *= 1.0 - ledge * 0.85;
       vec2 aw = abs(normalize(wn).xz) + 0.001; aw /= aw.x + aw.y; float yy = W.y * 0.00042, gl = texture2D(uNoise, vec2(P.y * 0.0021 + t1.b * 0.05, yy)).b * aw.x + texture2D(uNoise, vec2(P.x * 0.0021 + t1.b * 0.05, yy + 0.4)).b * aw.y; fRock *= 1.0 - 0.75 * smoothstep(0.52, 0.62, gl + (t2.b - 0.5) * 0.25);
-      rockC = mix(vec3(0.085, 0.085, 0.10), vec3(0.36, 0.335, 0.32), clamp(rk.w * 0.8 + (rf.w - 0.5) * 0.4 + 0.08, 0.0, 1.0)); }
-    vec3 snowC = vec3(0.87, 0.90, 0.95) * (0.96 + 0.08 * (t2.b - 0.5)); snowC = mix(snowC, vec3(0.80, 0.835, 0.885), mc.g * 0.9); fC = mix(snowC, rockC, fRock) * mix(0.70, 1.0, ao);
-    if (wood > 0.0) { vec3 tc = mix(vec3(0.020, 0.036, 0.030), vec3(0.085, 0.118, 0.105), smoothstep(0.30, 0.72, crown)) * (0.75 + 0.7 * t1.a); tc = mix(tc, vec3(0.42, 0.47, 0.52), smoothstep(0.60, 0.80, crown) * 0.45); fC = mix(fC, tc, wood * 0.95); } fRock = max(fRock, wood * 0.8);
+      rockC = rockTone(W * 0.5, rk.w, rf.w, t1.a, t2.b); }
+    vec3 snowC = vec3(0.940, 0.952, 0.968) * (0.985 + 0.03 * t2.b); snowC = mix(snowC, vec3(0.885, 0.915, 0.945), mc.g * 0.9); fC = mix(snowC, rockC, fRock) * mix(vec3(0.76, 0.80, 0.87), vec3(1.0), ao);
+    if (wood > 0.0) { vec3 tc = mix(vec3(0.016, 0.030, 0.022), vec3(0.085, 0.118, 0.088), smoothstep(0.26, 0.74, crown)) * (0.75 + 0.7 * t1.a); tc = mix(tc, vec3(0.62, 0.68, 0.74), smoothstep(0.58, 0.84, crown) * 0.50); fC = mix(fC, tc, wood * 0.95); } fRock = max(fRock, wood * 0.8);
     fN = normalize(wn + det * fRock * (1.0 - wood) + vec3(t2.r - 0.5, 0.0, t2.g - 0.5) * (0.16 + wood * 0.9)); }`;
 export const farUniforms = () => ({ uMN: { value: assets.tex.massifN }, uMC: { value: assets.tex.massifC }, uMR: farMap, uNear: farNear });
 /** `farMap`: położenie map względem punktu zero świata; `farNear`: odległości, między którymi normalne z siatki ustępują mapie. */
