@@ -3,7 +3,7 @@
 -- Łączy przetłumaczoną grę (phys/game) z Robloxem: trasa, postać, kamera, niebo i cząsteczki. Zasady jazdy są wyłącznie w tłumaczonych plikach.
 local RS = game:GetService("ReplicatedStorage") local P = RS:WaitForChild("Peakline") local Phys, View = P.phys, P.view
 local THREE, JS = require(Phys.THREE), require(Phys.JS) local Skier = require(Phys.skier).Skier local Effects = require(Phys.effects) local Cam = require(Phys.camera) local Data = require(Phys.data) local Player = require(Phys.player).Player local Crowd = require(Phys.npc).Crowd local Demo = require(Phys.demo).Demo local profile = require(Phys.save).profile local Terrain = require(Phys.terrain)
-local Game = require(Phys.game).Game local Pack, Mesh, Rig, Fx, Env, Stage = require(View.Data), require(View.Mesh), require(View.Rig), require(View.Fx), require(View.Env), require(View.Stage)
+local Game = require(Phys.game).Game local Pack, Mesh, Rig, Fx, Env, Stage = require(View.Data), require(View.Mesh), require(View.Rig), require(View.Fx), require(View.Env), require(View.Stage) local Live = require(View.Live)
 local K = Mesh.K local V3, CF = Vector3.new, CFrame.new local arr = JS.arr
 local Play = { home = nil :: any, assets = nil :: any, rigs = {} :: { any }, ids = {} :: { string } }
 --- Jedyna kamera w tej wersji: pościgowa, dalej i niżej niż w grze internetowej. Liczby to odległość i wysokość w metrach.
@@ -44,12 +44,12 @@ local function view(g: any): any
 end
 --- Nazwy tras, których dane są w tym miejscu. Tylko je pokazuje menu.
 function Play.trails(): { string }
-	local o = {} local data = RS:WaitForChild("PeaklineData") for _, t in { Data.TRAILS, Data.PARK } do for i = 0, (t.length or 0) - 1 do local d = t[i] if data:FindFirstChild(d.id .. "_1") and Play.assets:FindFirstChild("trail_" .. d.id) and not table.find(o, d.id) then o[#o + 1] = d.id end end end
-	local pk = Data.trailById("trickpark") if pk and not table.find(o, "trickpark") and Play.assets:FindFirstChild("trail_trickpark") then o[#o + 1] = "trickpark" end return o
+	local o = {} local data = RS:WaitForChild("PeaklineData") for _, t in { Data.TRAILS, Data.PARK } do for i = 0, (t.length or 0) - 1 do local d = t[i] if (data:FindFirstChild(d.id .. "_v_1") or Play.assets:FindFirstChild("trail_" .. d.id)) and data:FindFirstChild(d.id .. "_1") and not table.find(o, d.id) then o[#o + 1] = d.id end end end
+	local pk = Data.trailById("trickpark") if pk and not table.find(o, "trickpark") and data:FindFirstChild("trickpark_1") then o[#o + 1] = "trickpark" end return o
 end
 function Game.loadTrail(g: any, id: string, progress: any?)
 	local t = Data.trailById(id) local say = progress or none g.loadingTrail = true g.crowd:clear() if g.world then g.world:dispose() end say(0.08, "Rzeźba stoku") task.wait()
-	local D = Pack.load(RS.PeaklineData, id, false) say(0.3, "Budynki i skocznie") task.wait() local W = Stage.new(Play.assets, D, t, workspace, g.quality) W.fresh = true g.world = W g.crowd.world = W g.trail = t g.env.thin = 1 say(0.75, "Las") task.wait()
+	local D = Pack.load(RS.PeaklineData, id, false) say(0.2, "Budynki i skocznie") task.wait() Live.trail(id, D) say(0.7, "Las") task.wait() local W = Stage.new(Play.assets, D, t, workspace, g.quality) W.fresh = true g.world = W g.crowd.world = W g.trail = t g.env.thin = 1 task.wait()
 	g:fogLevel() W:setMode("freeride") g.modeSet = "freeride" if g.player then g.player.world = W else g.player = Player.new(W, g.skier, g:callbacks()) end g.player:spawn(0, 0) for i = 0, 1 do g.tracks[i]:clear() end W:trees(g.player.pos, true) say(0.95, "Śnieg") task.wait() g.loadingTrail = false g.camYaw = 0
 end
 function Game.start(g: any, cfg: any, progress: any?)
@@ -59,7 +59,7 @@ function Game.start(g: any, cfg: any, progress: any?)
 end
 --- Składa całą grę. `input`, `audio`, `ui`: moduły klienta.
 function Play.new(input: any, audio: any, ui: any): any
-	local home = Instance.new("Folder") home.Name = "PeaklineLive" home.Parent = workspace Play.home = home Fx.home = home Play.assets = RS:WaitForChild("PeaklineAssets") Rig.setup(Play.assets:WaitForChild("gear")) local S = profile.d.settings S.camera = "chase" S.camTp = "chase"
+	local home = Instance.new("Folder") home.Name = "PeaklineLive" home.Parent = workspace Play.home = home Fx.home = home Rig.setup(Play.assets:WaitForChild("gear")) local S = profile.d.settings S.camera = "chase" S.camTp = "chase"
 	local g = Game.new() :: any g.input = input g.audio = audio g.ui = ui g.quality = S.quality g.scene = THREE.Object3D.new() g.camera = camera() local V = THREE.Vector3.new
 	g.state = "boot" g.time = 0 g.feel = { a = 0, l = 0, sp = 0, yaw = 0 } g.passed = { m = setmetatable({}, { __mode = "k" }), get = function(s, k) return s.m[k] or 0 end, set = function(s, k, v) s.m[k] = v end } g.drop = nil g.camYaw = 0 g.camPos = V() g.camLook = V() g.shake = 0 g.menuView = "main" g.spin = 0 g.fps = 60 g.slow = 0 g.fast = 0 g.ts = 1 g.vo = { x = 0, y = 0 } g.orb = { y = 0, p = 0, t = 0 } g.punch = 0 g.rig = Cam.CameraRig.new(g)
 	g.view = view(g) g.view.size() g.prt = arr({ length = 2 }) g.prb = arr({ length = 0 }) local low, mid = g.quality == "low", g.quality == "medium"

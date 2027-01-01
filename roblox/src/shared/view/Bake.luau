@@ -8,9 +8,13 @@ local function srgb(v: number): number return if v <= 0.0031308 then v * 12.92 e
 local function sm(a: number, b: number, x: number): number local t = clamp((x - a) / (b - a), 0, 1) return t * t * (3 - 2 * t) end
 local function folder(n: string, p: Instance): Instance local f = Instance.new("Folder") f.Name = n f.Parent = p return f end
 Bake.folder = folder
+--- Wtapia w kolor cień wypukłości oświetlonych z boku (w grze nie ma map normalnych).
+local function relief(c: buffer, n: buffer, k: number)
+	for i = 0, buffer.len(c) - 4, 4 do local x, y, z = buffer.readu8(n, i) / 127.5 - 1, buffer.readu8(n, i + 1) / 127.5 - 1, buffer.readu8(n, i + 2) / 127.5 - 1 local f = clamp(1 + (x * 0.62 + y * 0.5 + (z - 1) * 0.6) * k, 0.55, 1.3) for j = i, i + 2 do buffer.writeu8(c, j, min(255, buffer.readu8(c, j) * f)) end end
+end
 --- Kafelki powierzchni wspólne dla wszystkich tras: sztruks, puch, skała, szorstkość i siatka ochronna.
 function Bake.surfaces(data: any): any
-	local S: any = {} for k, t in data.meta.surf do S[k] = { W = t.W, H = t.H, c = Mesh.image(k .. "_c", t.w, t.h, Blob.bytes(data.blob, t.c)), n = Mesh.image(k .. "_n", t.w, t.h, Blob.bytes(data.blob, t.n)) } end
+	local S: any = {} for k, t in data.meta.surf do local c, n = Blob.bytes(data.blob, t.c), Blob.bytes(data.blob, t.n) if Mesh.live then relief(c, n, if k == "rock" then 0.9 else 0.75) end S[k] = { W = t.W, H = t.H, c = Mesh.image(k .. "_c", t.w, t.h, c), n = if Mesh.live then nil else Mesh.image(k .. "_n", t.w, t.h, n) } end
 	local function flat(name: string, w: number, h: number, f: (number, number) -> (number, number, number, number)) local b = buffer.create(w * h * 4) for y = 0, h - 1 do for x = 0, w - 1 do local r, g, bl, a = f(x, y) buffer.writeu32(b, (y * w + x) * 4, r + g * 256 + bl * 65536 + a * 16777216) end end return Mesh.image(name, w, h, b) end
 	S.r78 = flat("rough78", 16, 16, function() return 200, 200, 200, 255 end) S.r92 = flat("rough92", 16, 16, function() return 235, 235, 235, 255 end)
 	S.net = flat("net", 64, 64, function(x, y) local a, b = (x + y) % 16, (x - y) % 16 local on = a < 2 or b < 2 return 255, 255, 255, if on then 255 else 0 end) return S
@@ -101,22 +105,33 @@ end
 function Bake.forest(D: any, kinds: any): any
 	local v = Blob.get(D.blob, D.meta.trees.v) local cells, all = {}, {} for i = 0, D.meta.trees.n - 1 do local a = i * 9 local x, y, z, h, fat, kind, rot, tint, warm = v[a + 1], v[a + 2], v[a + 3], v[a + 4], v[a + 5], v[a + 6], v[a + 7], v[a + 8], v[a + 9] local G = kinds[kind + 1] local key = `{floor(-z / 60)}_{floor(x / 90)}` local C = cells[key] if not C then local near, far = Instance.new("Folder"), Instance.new("Folder") near.Name = "near" .. key far.Name = "far" .. key C = { near = near, far = far, x = (floor(x / 90) + 0.5) * 90, z = -(floor(-z / 60) + 0.5) * 60, y = y, mode = 0 } cells[key] = C all[#all + 1] = C end
 		local R, s, o = CFrame.Angles(0, rot, 0), V3(h * fat, h, h * fat) * K, V3(x, y - 0.25, z) * K local col = Color3.new(min(1, srgb(tint * (1 + warm * 0.1))), min(1, srgb(tint)), min(1, srgb(tint * (1.01 - warm * 0.12))))
-		for _, q in { { "near", G.near, G.c, G.s }, { "far", G.far, G.fc, G.fs } } do local p = q[2]:Clone() p.Size = q[4] * s p.CFrame = R * CFrame.new(q[3] * s) + o p.Color = col p:FindFirstChildOfClass("SurfaceAppearance").Color = col p.Parent = C[q[1]] end if i % 400 == 399 then task.wait() end end return all
+		for _, q in { { "near", G.near, G.c, G.s }, { "far", G.far, G.fc, G.fs } } do local p = q[2]:Clone() p.Size = q[4] * s p.CFrame = R * CFrame.new(q[3] * s) + o p.Color = col local sa = p:FindFirstChildOfClass("SurfaceAppearance") if sa then sa.Color = col end p.Parent = C[q[1]] end if i % 400 == 399 then task.wait() end end return all
 end
 
---- Alpy na horyzoncie: prawdziwa rzeźba w kilku kawałkach z kolorem wypalonym z gry. Duże kawałki rysuje powiększona siatka.
+--- Alpy na horyzoncie: prawdziwa rzeźba z kolorem wypalonym z gry. Siatka Robloxa ma najwyżej 2048 studs, więc daleko za trasą odległości są zagęszczone
+--- (kierunek i wysokość nad horyzontem zostają), a pierścień jest pocięty na kawałki, które się w tym mieszczą.
+local NEAR, SOFT, LIMIT = 900, 2300, 1950
 function Bake.far(D: any, parent: Instance)
 	local f = D.meta.far if not f then return end local p, A = Blob.get(D.blob, f.p), f.A for i = 1, #p do p[i] *= f.k end
-	local function pt(r, a) local i = (r * A + a % A) * 3 return V3(p[i + 1], p[i + 2], p[i + 3]) end
-	for _, t in f.tex do local P, N, U, I, ids, n = {}, {}, {}, {}, {}, 0 local r0, r1, a0 = t.r0, t.r1, t.s * 85 local a1 = min(a0 + 85, A - 1) local lo, hi = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9) for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) lo = lo:Min(q) hi = hi:Max(q) end end local c, e = (lo + hi) / 2, hi - lo local k = 1000 / max(e.X, e.Y, e.Z)
-		for r = r0, r1 do for a = a0, a1 do n += 1 ids[r * 1000 + a] = n local q = (pt(r, a) - c) * k P[n * 3 - 2] = q.X P[n * 3 - 1] = q.Y P[n * 3] = q.Z local u, v = pt(r, (a + 1) % (A - 1)) - pt(r, (a - 1) % (A - 1)), pt(min(r + 1, f.R - 1), a) - pt(max(r - 1, 0), a) local m = u:Cross(v) if m.Y < 0 then m = -m end m = m.Unit N[n * 3 - 2] = m.X N[n * 3 - 1] = m.Y N[n * 3] = m.Z U[n * 2 - 1] = (a - a0) / 85 U[n * 2] = (r - r0) / (r1 - r0) end end
-		local q = pt(r0, a0) local up = (pt(r0, a0 + 1) - q):Cross(pt(r0 + 1, a0) - q).Y > 0 for r = r0, r1 - 1 do for a = a0, a1 - 1 do local i, j, l, m = ids[r * 1000 + a], ids[r * 1000 + a + 1], ids[r * 1000 + 1000 + a], ids[r * 1000 + 1001 + a] for _, w in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = w end end end
-		local im = Mesh.image(`{D.meta.id}_far{r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) local o = Mesh.build(`{D.meta.id}_far{r0}_{t.s}`, { P = P, N = N, U = U, I = I }) local h = Instance.new("Part") :: any h.Name = o.Name Mesh.still(h) h.CastShadow = false h.Size = V3(4, 4, 4) h.CFrame = CFrame.new(c * K + o.Position / k * K) local s = Instance.new("SpecialMesh") :: any s.MeshType = Enum.MeshType.FileMesh s.MeshContent = o.MeshContent s.TextureContent = im.content s.Scale = V3(1, 1, 1) * (K / k) s.Parent = h h:SetAttribute("mesh", o.Name) h:SetAttribute("tex", im.name) h.Color = Color3.new(1, 1, 1) h.Parent = parent o:Destroy() end
+	local x0, x1, z0, z1, y0 = 1e9, -1e9, 1e9, -1e9, 0 for a = 1, A * 3, 3 do x0 = min(x0, p[a]) x1 = max(x1, p[a]) z0 = min(z0, p[a + 2]) z1 = max(z1, p[a + 2]) y0 += p[a + 1] / A end local mid = V3((x0 + x1) / 2, y0, (z0 + z1) / 2)
+	local function raw(r, a) local i = (r * A + a % A) * 3 return V3(p[i + 1], p[i + 2], p[i + 3]) end
+	local pos = table.create(f.R * A) for r = 0, f.R - 1 do for a = 0, A - 1 do local q = raw(r, a) - mid local d = math.sqrt(q.X * q.X + q.Z * q.Z) local e = if d > NEAR then (NEAR + SOFT * (1 - math.exp((NEAR - d) / SOFT))) / d else 1 pos[r * A + a + 1] = (q * e + mid) * K end end
+	local function pt(r, a) return pos[r * A + a % A + 1] end
+	for _, t in f.tex do local im = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) local n, s0 = 0, t.s * 85
+		local function cut(r0: number, r1: number, a0: number, a1: number)
+			local lo, hi = V3(1e9, 1e9, 1e9), V3(-1e9, -1e9, -1e9) for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) lo = lo:Min(q) hi = hi:Max(q) end end local e = hi - lo
+			if max(e.X, e.Y, e.Z) > LIMIT and (r1 - r0 > 1 or a1 - a0 > 1) then local w, h = (pt(r1, a1) - pt(r1, a0)).Magnitude, (pt(r1, a0) - pt(r0, a0)).Magnitude if (w > h and a1 - a0 > 1) or r1 - r0 < 2 then local m = (a0 + a1) // 2 cut(r0, r1, a0, m) cut(r0, r1, m, a1) else local m = (r0 + r1) // 2 cut(r0, m, a0, a1) cut(m, r1, a0, a1) end return end
+			local P, N, U, I, c = {}, {}, {}, {}, 0 local w = a1 - a0 + 1
+			for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) P[c * 3 + 1] = q.X P[c * 3 + 2] = q.Y P[c * 3 + 3] = q.Z local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit N[c * 3 + 1] = m.X N[c * 3 + 2] = m.Y N[c * 3 + 3] = m.Z U[c * 2 + 1] = (a - s0) / 85 U[c * 2 + 2] = (r - t.r0) / (t.r1 - t.r0) c += 1 end end
+			local q = pt(r0, a0) local up = (pt(r0, a0 + 1) - q):Cross(pt(r0 + 1, a0) - q).Y > 0 for r = 0, r1 - r0 - 1 do for a = 1, w - 1 do local i = r * w + a local j, l, m = i + 1, i + w, i + w + 1 for _, v in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = v end end end
+			n += 1 local o = Mesh.build(`{D.meta.id}_far{t.r0}_{t.s}_{n}`, { P = P, N = N, U = U, I = I }) Mesh.paint(o, im) o.CastShadow = false o.Parent = parent
+		end
+		cut(t.r0, t.r1, s0, s0 + 85) end
 end
 
 --- Cała trasa w jednym folderze. `D`: dane fizyki, `V`: dane obrazu. Drzewa stawia dopiero gra (Bake.forest), bo to same kopie.
 function Bake.trail(D: any, V: any, S: any, parent: Instance, log: any?): Instance
-	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick") local function step(n: string, f: (Instance) -> ()) local t = os.clock() f(folder(n, F)) if log then log(`{n} {math.floor((os.clock() - t) * 1000)} ms`) end end
+	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick") local function step(n: string, f: (Instance) -> ()) local t = os.clock() f(folder(n, F)) Mesh.breathe() if log then log(`{n} {math.floor((os.clock() - t) * 1000)} ms`) end end
 	step("terrain", function(f) Bake.terrain(W, S, f) end) step("props", function(f) Bake.props(V, S, f) end) step("cable", function(f) Bake.cable(D.meta.lift.loop, f) end) step("far", function(f) Bake.far(V, f) end) return F
 end
 --- Grafiki interfejsu: logo, ikony, mapki i rysunki na wspólnych arkuszach.

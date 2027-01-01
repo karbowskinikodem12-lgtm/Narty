@@ -14,6 +14,8 @@ function Loader.on(s: any, name: string)
 	p.Selectable = false Kit.grad(p, 90, { { 0, 1 }, { 1, 1 } }, ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(7, 9, 13)), ColorSequenceKeypoint.new(0.45, Color3.fromRGB(11, 15, 21)), ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 42, 56)) })) p.Parent = s.gui s.p = p
 end
 function Loader.set(s: any, k: number, t: string?) if s.bar and s.bar.Parent then Kit.tween(s.bar.fill, 0.2, { Size = UDim2.fromScale(k, 1) }) if t then s.txt.Text = t end end end
+--- Zamiast paska pokazuje wiadomość, co trzeba zrobić.
+function Loader.stop(s: any, title: string, body: string) s:on(title) s.txt.TextSize = Kit.S * 26 s.txt.TextColor3 = C.w local b = text(body, 19, { c = C.g2, x = 0.5, w = 620, wrap = true }) b.LayoutOrder = 99 b.Parent = s.bar.Parent s.bar.Visible = false end
 function Loader.off(s: any) if not s.up then return end s.up = false local p = s.p for _, o in p:GetDescendants() do if o:IsA("TextLabel") then Kit.tween(o, 0.3, { TextTransparency = 1 }) elseif o:IsA("ImageLabel") then Kit.tween(o, 0.3, { ImageTransparency = 1 }) elseif o:IsA("Frame") then Kit.tween(o, 0.3, { BackgroundTransparency = 1 }) end end Kit.tween(p, 0.5, { BackgroundTransparency = 1 }) task.delay(0.52, function() if not s.up then s.gui.Enabled = false s.gui:ClearAllChildren() end end) end
 Ui.Loader = Loader
 

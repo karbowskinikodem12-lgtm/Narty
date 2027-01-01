@@ -1,0 +1,5 @@
+-- Podgląd w uruchomionej grze bez przełącznika „Allow Mesh / Image APIs": narzędzie Studio buduje te same części co Live, a gra je przejmuje.
+local opt = ... local RS = game:GetService("ReplicatedStorage") local t0 = os.clock() local o = {}
+local function copy() local P = RS.Peakline:Clone() P.Name = "PeaklineBudowa" P.Parent = RS return P end local P = RS:FindFirstChild("PeaklineBudowa") or copy()
+local Live, Data, Mesh = require(P.view.Live), require(P.view.Data), require(P.view.Mesh) local A = Live.base(function(_, t) o[#o + 1] = string.format("%.2f s %s", os.clock() - t0, t) end, function() o[#o + 1] = string.format("%.2f s grafiki menu", os.clock() - t0) end)
+o[#o + 1] = string.format("%.2f s wspólne", os.clock() - t0) for _, id in opt.trails do Mesh.scope = {} local t = os.clock() Live.last = nil Live.trail(id, Data.load(RS.PeaklineData, id)) o[#o + 1] = string.format("%.2f s trasa %s", os.clock() - t, id) end _G.PODGLAD = { Live, Mesh } A:SetAttribute("gotowe", true) return table.concat(o, "\n")

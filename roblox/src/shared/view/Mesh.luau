@@ -3,15 +3,21 @@
 -- Budowa siatek i obrazów z danych gry. Każda siatka powstaje raz; kopie to zwykłe klony części, więc Roblox rysuje je razem.
 local A = game:GetService("AssetService")
 local Blob = require(script.Parent.Parent.phys.Blob)
-local Mesh = { K = 3, meshes = {} :: { any }, images = {} :: { any }, tris = 0 }
+-- `live`: budowa w trakcie gry (oddaje czas ekranowi i nie używa pełnych materiałów, bo Roblox pozwala na nie tylko w edycji). `scope`: lista, do której trafiają nowe siatki i obrazy.
+local Mesh = { K = 3, scope = {} :: { any }, tris = 0, live = false }
 local K = Mesh.K
 local V3 = Vector3.new
 
+local last = 0
+--- Oddaje sterowanie, gdy budowa trwa dłużej niż jedna klatka ekranu wczytywania.
+function Mesh.breathe() if Mesh.live and os.clock() - last > 0.045 then task.wait() last = os.clock() end end
+--- Zwalnia pamięć siatek i obrazów z listy.
+function Mesh.free(L: { any }) for _, o in L do pcall(function() o:Destroy() end) end table.clear(L) end
 local function still(p: any) p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.Massless = true p.Locked = true end
 Mesh.still = still
 --- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
 function Mesh.build(name: string, o: any): any
-	local m = A:CreateEditableMesh() if not m then error("Brak pamięci na siatkę " .. name) end
+	Mesh.breathe() local m = A:CreateEditableMesh() if not m then error("Brak pamięci na siatkę " .. name) end
 	local P, N, C, U, I = o.P, o.N, o.C, o.U, o.I local n = #P // 3 local lx, ly, lz, hx, hy, hz = 1e9, 1e9, 1e9, -1e9, -1e9, -1e9
 	local used = table.create(n, false) for i = 1, #I do used[I[i]] = true end
 	local v, nn, c, u = table.create(n), table.create(n), C and table.create(n), U and table.create(n)
@@ -25,7 +31,7 @@ function Mesh.build(name: string, o: any): any
 		if back then f = m:AddTriangle(v[i], v[k], v[j]) m:SetFaceNormals(f, { back[i], back[k], back[j] }) if C then m:SetFaceColors(f, { c[i], c[k], c[j] }) end if U then m:SetFaceUVs(f, { u[i], u[k], u[j] }) end end end
 	Mesh.tris += #I // 3 * (if back then 2 else 1)
 	local p = A:CreateMeshPartAsync(Content.fromObject(m), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = if o.lod then Enum.RenderFidelity.Automatic else Enum.RenderFidelity.Precise })
-	p.Name = name p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CFrame = CFrame.new(cx, cy, cz) still(p) p:SetAttribute("mesh", name) Mesh.meshes[#Mesh.meshes + 1] = { name = name, mesh = m, size = p.Size } return p
+	p.Name = name p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CFrame = CFrame.new(cx, cy, cz) still(p) p:SetAttribute("mesh", name) Mesh.scope[#Mesh.scope + 1] = m return p
 end
 --- Siatka z pakietu: wierzchołki 16-bitowe w pudełku, normalne i kolory w bajtach.
 function Mesh.read(blob: buffer, d: any, k: number?): any
@@ -35,12 +41,13 @@ function Mesh.read(blob: buffer, d: any, k: number?): any
 end
 --- Obraz z bufora RGBA.
 function Mesh.image(name: string, w: number, h: number, data: buffer): any
-	local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data) local o = { name = name, image = im, content = Content.fromObject(im) } Mesh.images[#Mesh.images + 1] = o return o
+	Mesh.breathe() local im = A:CreateEditableImage({ Size = Vector2.new(w, h) }) if not im then error("Brak pamięci na obraz " .. name) end im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data) local o = { name = name, image = im, content = Content.fromObject(im) } Mesh.scope[#Mesh.scope + 1] = im return o
 end
 --- Nakłada obraz na część (`TextureContent`) i zapamiętuje jego nazwę, żeby dało się go potem podmienić na wgrany plik.
 function Mesh.paint(p: any, im: any) p.TextureContent = im.content p:SetAttribute("tex", im.name) end
---- Pełny materiał: kolor, wypukłości, szorstkość.
+--- Pełny materiał: kolor, wypukłości, szorstkość. W grze zostaje sam kolor, w który `Bake.surfaces` wtapia cień wypukłości.
 function Mesh.surface(p: any, col: any, nor: any, rough: any, alpha: boolean?): any
+	if Mesh.live then Mesh.paint(p, col) if alpha then p.Transparency = 0.02 end return nil end
 	local s = Instance.new("SurfaceAppearance") :: any if alpha then s.AlphaMode = Enum.AlphaMode.Transparency end if col then s.ColorMapContent = col.content s:SetAttribute("col", col.name) end if nor then s.NormalMapContent = nor.content s:SetAttribute("nor", nor.name) end if rough then s.RoughnessMapContent = rough.content s:SetAttribute("rough", rough.name) end s.Parent = p return s
 end
 return Mesh

@@ -1,1 +1,0 @@
-[{"file":"look.luau","args":"{ trail = \"trickpark\" }"},{"sleep":1500},{"name":"screen_capture","arguments":{"capture_id":"Park_1","datamodel_type":"Edit","camera_position":[0,40,60],"look_at_position":[0,-40,-260]}},{"name":"get_permissions","arguments":{}}]

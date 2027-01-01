@@ -2,9 +2,13 @@
 -- Start gry u gracza: zapis, grafiki, świat, menu i główna pętla.
 local Players, RS, Run, Http = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("RunService"), game:GetService("HttpService") local me = Players.LocalPlayer local pg = me:WaitForChild("PlayerGui")
 pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.All, false) end) pcall(function() (pg :: any).ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor end) task.spawn(function() for _ = 1, 20 do if pcall(function() game:GetService("StarterGui"):SetCore("ResetButtonCallback", false) end) then break end task.wait(0.5) end end)
-local P = RS:WaitForChild("Peakline") local A = RS:WaitForChild("PeaklineAssets") local Dir = script.Parent local Kit, Ui = require(Dir:WaitForChild("Kit")) :: any, require(Dir:WaitForChild("Ui")) :: any Kit.fit(workspace.CurrentCamera.ViewportSize)
-local ui = A:WaitForChild("ui") local J = Http:JSONDecode((ui:WaitForChild("map") :: any).Value) Kit.map = J.map or J Kit.drop = J.drop or {} Kit.sheet = function(p: any, m: any) local d = ui:FindFirstChild("ui" .. m[1]) :: any if d then p.ImageContent = d.TextureContent p.ImageRectOffset = Vector2.new(m[2], m[3]) p.ImageRectSize = Vector2.new(m[4], m[5]) end end
-local loader = Ui.Loader.new(pg) loader:on("Wczytywanie")
+local P = RS:WaitForChild("Peakline") local Dir = script.Parent local Kit, Ui = require(Dir:WaitForChild("Kit")) :: any, require(Dir:WaitForChild("Ui")) :: any Kit.fit(workspace.CurrentCamera.ViewportSize)
+local Live = require(P:WaitForChild("view"):WaitForChild("Live")) :: any
+local function sheets(ui: any) local J = Http:JSONDecode((ui:WaitForChild("map") :: any).Value) Kit.map = J.map or J Kit.drop = J.drop or {} Kit.sheet = function(p: any, m: any) local d = ui:FindFirstChild("ui" .. m[1]) :: any if d then p.ImageContent = d.TextureContent p.ImageRectOffset = Vector2.new(m[2], m[3]) p.ImageRectSize = Vector2.new(m[4], m[5]) end end end
+Kit.map = {} Kit.drop = {} local loader = Ui.Loader.new(pg) loader:on("Wczytywanie") task.wait()
+-- bez zgody na siatki gra nie ma z czego zbudować gór: zamiast białych klocków pokazujemy, co włączyć
+local A = Live.found() if not A and not Live.allowed() then loader:stop("Gra potrzebuje jednej zgody", "W Roblox Studio otwórz: File → Experience Settings → Security, włącz „Allow Mesh / Image APIs”, zapisz i uruchom grę jeszcze raz.") repeat task.wait(0.5) A = Live.found() until A or Live.allowed() loader:on("Wczytywanie") end
+if A then sheets(A:WaitForChild("ui")) else A = Live.base(function(k, t) loader:set(k * 0.6, t) end, function(ui) sheets(ui) loader:on("Wczytywanie") end) end
 local save, JS = require(P.phys.save) :: any, require(P.phys.JS) :: any local profile = save.profile
 
 -------------------------------------------------------------------- ZAPIS POSTĘPU
@@ -17,6 +21,6 @@ local dirty = false profile.sink = function() dirty = true end task.spawn(functi
 
 -------------------------------------------------------------------- ŚWIAT I MENU
 local Play, Controls, Sound = require(Dir.Play) :: any, require(Dir.Controls) :: any, require(Dir.Sound) :: any local input, audio = Controls.new(), Sound.new() audio:setVolume({ master = profile.d.settings.master, sfx = profile.d.settings.sfx }) Play.assets = A local trails = Play.trails()
-local menu = Ui.new(pg, input, audio, trails, loader) local g = Play.new(input, audio, menu) menu.g = g menu:quality(g.quality) g:loadTrail(trails[1], function(k, t) loader:set(k, t) end) g:applyInput() menu.h:sticks() g:showMenu("main") menu:show("title") menu.ready = true loader:off()
+local menu = Ui.new(pg, input, audio, trails, loader) local g = Play.new(input, audio, menu) menu.g = g menu:quality(g.quality) g:loadTrail(trails[1], function(k, t) loader:set(0.3 + k * 0.7, t) end) g:applyInput() menu.h:sticks() g:showMenu("main") menu:show("title") menu.ready = true loader:off()
 local acc, n = 0, 0 local bad = 0
 Run:BindToRenderStep("Peakline", Enum.RenderPriority.Camera.Value + 1, function(dt) local ok, e = xpcall(function() g:update(math.min(dt, 0.1)) end, debug.traceback) if not ok then bad += 1 if bad <= 5 then warn("PEAKLINE: " .. tostring(e)) end end acc += dt n += 1 if acc >= 0.5 then if profile.d.settings.fps then menu.h.fps.Text = `{math.round(n / acc)} kl./s` end acc = 0 n = 0 end end)

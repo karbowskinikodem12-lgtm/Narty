@@ -1,0 +1,2 @@
+-- Usuwa z projektu siatki zbudowane wcześniej w edycji (nie przechodzą do gry) i stare miejsce danych. Dotyka tylko folderów PEAKLINE.
+local o = {} for _, q in { { game.ReplicatedStorage, "PeaklineAssets" }, { game.ReplicatedStorage, "PeaklineBudowa" }, { game.ServerStorage, "PeaklineBake" }, { workspace, "PEAKLINE_PODGLAD" } } do local f = q[1]:FindFirstChild(q[2]) if f then o[#o + 1] = `{q[2]}: {#f:GetDescendants()}` f:Destroy() end end _G.PK = nil return "usunięto " .. table.concat(o, ", ")
