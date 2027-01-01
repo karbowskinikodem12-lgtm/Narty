@@ -9,7 +9,9 @@ local function sheets(ui: any) local J = Http:JSONDecode((ui:WaitForChild("map")
 Kit.map = {} Kit.drop = {} local loader = Ui.Loader.new(pg) loader:on("Wczytywanie") task.wait()
 -- bez zgody na siatki gra nie ma z czego zbudować gór: zamiast białych klocków pokazujemy, co włączyć
 local A = Live.found() if not A and not Live.allowed() then loader:stop("Gra potrzebuje jednej zgody", "W Roblox Studio otwórz: File → Experience Settings → Security, włącz „Allow Mesh / Image APIs”, zapisz i uruchom grę jeszcze raz.") repeat task.wait(15) A = Live.found() until A or Live.allowed() loader:on("Wczytywanie") end
-if A then sheets(A:WaitForChild("ui")) else A = Live.base(function(k, t) loader:set(k * 0.6, t) end, function(ui) sheets(ui) loader:on("Wczytywanie") end) end
+-- gdy budowa się nie uda, ekran wczytywania mówi o tym wprost, a pełny błąd trafia do konsoli
+local function try(f: () -> ()) local ok, e = xpcall(f, debug.traceback) if not ok then loader:stop("Nie udało się wczytać gry", "Zatrzymaj grę i uruchom ją jeszcze raz. Jeśli to się powtarza, treść błędu jest w oknie Output.") error(e, 0) end end
+if A then sheets(A:WaitForChild("ui")) else try(function() A = Live.base(function(k, t) loader:set(k * 0.6, t) end, function(ui) sheets(ui) loader:on("Wczytywanie") end) end) end
 -- przyciemnienie rogów pod napisami: okrąg, który od środka do brzegu znika
 do local n = 64 local b = buffer.create(n * n * 4) for y = 0, n - 1 do for x = 0, n - 1 do local r = math.sqrt((x + 0.5 - n / 2) ^ 2 + (y + 0.5 - n / 2) ^ 2) / (n / 2) buffer.writeu32(b, (y * n + x) * 4, 0x00ffffff + math.floor(math.clamp(1 - r, 0, 1) * 255) * 0x1000000) end end local ok, im = pcall(function() return (require(P.view.Mesh) :: any).image("vig", n, n, b) end) if ok then Kit.vig = im.content end end
 local save, JS = require(P.phys.save) :: any, require(P.phys.JS) :: any local profile = save.profile
@@ -24,6 +26,6 @@ local dirty = false profile.sink = function() dirty = true end task.spawn(functi
 
 -------------------------------------------------------------------- ŚWIAT I MENU
 local Play, Controls, Sound = require(Dir.Play) :: any, require(Dir.Controls) :: any, require(Dir.Sound) :: any local input, audio = Controls.new(), Sound.new() audio:setVolume({ master = profile.d.settings.master, sfx = profile.d.settings.sfx }) Play.assets = A local trails = Play.trails()
-local menu = Ui.new(pg, input, audio, trails, loader) local g = Play.new(input, audio, menu) menu.g = g menu:quality(g.quality) g:loadTrail(trails[1], function(k, t) loader:set(0.3 + k * 0.7, t) end) g:applyInput() menu.h:sticks() g:showMenu("main") menu:show("title") menu.ready = true while not Live.idle() do task.wait() end loader:off() print(string.format("PEAKLINE: gotowe po %.1f s (%s)", os.clock() - t0, table.concat(Live.times, ", ")))
+local menu = Ui.new(pg, input, audio, trails, loader) local g = Play.new(input, audio, menu) menu.g = g menu:quality(g.quality) try(function() g:loadTrail(trails[1], function(k, t) loader:set(0.6 + k * 0.4, t) end) end) g:applyInput() menu.h:sticks() g:showMenu("main") menu:show("title") menu.ready = true while not Live.idle() do task.wait() end loader:off() print(string.format("PEAKLINE: gotowe po %.1f s (%s)", os.clock() - t0, table.concat(Live.times, ", ")))
 local acc, n = 0, 0 local bad = 0
 Run:BindToRenderStep("Peakline", Enum.RenderPriority.Camera.Value + 1, function(dt) local ok, e = xpcall(function() g:update(math.min(dt, 0.1)) end, debug.traceback) if not ok then bad += 1 if bad <= 5 then warn("PEAKLINE: " .. tostring(e)) end end acc += dt n += 1 if acc >= 0.5 then if profile.d.settings.fps then menu.h.fps.Text = `{math.round(n / acc)} kl./s` end acc = 0 n = 0 end end)

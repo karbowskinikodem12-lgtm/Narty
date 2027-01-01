@@ -3,7 +3,7 @@
  "src/client/Guide.luau": "5b3c38d1447d52baf96520aed42a7402b37604831ed4e63fc5d8098dc9cb49de",
  "src/client/Hud.luau": "bc085578b1aff1683ccdb7e2ff20bb6bfd93d81bc6cbe1f2028b4902dd0d1424",
  "src/client/Kit.luau": "9174bd4674d2d51d5027fe414efcb90e4fc6e9c9237bfd521727891267b90f17",
- "src/client/Main.client.luau": "fa4533804a77683aad96ac7349d6f0eade2bc2683fb57db76af90347738c76d8",
+ "src/client/Main.client.luau": "0ad1baf19f9e3afa70d10b499e91fed3c4d32773fe5f528f372935e20b986316",
  "src/client/Play.luau": "7811561eedaebe4975ca61844a4ddb212bdb935b84db6ff5d9174ac45776fc26",
  "src/client/Screens.luau": "51b797c05d874476f2a80a7a19d419ba6dd03fbdd2839543dc3b501cf7efd078",
  "src/client/Sound.luau": "1932b8897a90e8a17c7de6b5c7598958eb658e8c75eb12fa7d66f1e8d3a02fc4",
