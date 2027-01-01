@@ -2,6 +2,7 @@
 // node tools/studio.mjs list                     – lista narzędzi
 // node tools/studio.mjs wywołania.json [katalog] – kolejne wywołania: [{"name": "...", "arguments": {...}}], obrazy trafiają do katalogu
 // {"push": true}              – wysyła src/ do projektu: shared → ReplicatedStorage.Peakline, server → ServerScriptService, client → StarterPlayerScripts.Peakline
+// {"need": "Edit"}            – przerywa, gdy Studio jest w innym trybie (nie zatrzymujemy gry, którą włączył ktoś inny)
 // {"data": ["a"], "to": "…"}  – wysyła data/a.pk jako moduły do folderu (PeaklineData w ReplicatedStorage albo PeaklineBake w ServerStorage)
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
@@ -53,6 +54,7 @@ try {
     for (const c of JSON.parse(readFileSync(file, 'utf8'))) {
       const t0 = Date.now();
       if (c.sleep) { await new Promise((r) => setTimeout(r, c.sleep)); continue; }
+      if (c.need) { const L = JSON.parse((await call('tools/call', { name: 'list_roblox_studios', arguments: {} })).content?.[0]?.text || '{}').studios || []; if (L[0]?.mode !== c.need) throw new Error(`Studio jest w trybie ${L[0]?.mode}, a potrzebny jest ${c.need}: nic nie ruszam, bo w grę może teraz grać właściciel`); continue; }
       if (c.push) {
         const L = [], walk = (d, where) => { if (existsSync(d)) for (const f of readdirSync(d)) { const q = join(d, f); if (statSync(q).isDirectory()) walk(q, `dir(${where}, '${f}')`); else if (f.endsWith('.luau')) L.push([where, f.endsWith('.server.luau') ? 'Script' : f.endsWith('.client.luau') ? 'LocalScript' : 'ModuleScript', f.replace(/(\.server|\.client)?\.luau$/, ''), readFileSync(q, 'utf8')]); } };
         walk(join(ROOT, 'src/shared'), "dir(game:GetService('ReplicatedStorage'), 'Peakline')"); if (c.push !== 'shared') { walk(join(ROOT, 'src/server'), "game:GetService('ServerScriptService')"); walk(join(ROOT, 'src/client'), "dir(game:GetService('StarterPlayer').StarterPlayerScripts, 'Peakline')"); }
