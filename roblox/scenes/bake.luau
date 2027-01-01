@@ -1,14 +1,14 @@
--- Podgląd w trybie edycji: buduje trasę z danych i zostawia ją w workspace.PEAKLINE_PODGLAD (nie zapisuje się z projektem).
-local opt = ... 
-local RS, SS = game:GetService("ReplicatedStorage"), game:GetService("ServerStorage")
-local t0 = os.clock() local function ms() local t = math.floor((os.clock() - t0) * 1000) t0 = os.clock() return t .. " ms" end local out = {}
-for _, n in { "PROBA", "PEAKLINE_PODGLAD" } do local o = workspace:FindFirstChild(n) if o then o:Destroy() end end
-local P = RS.Peakline:Clone() P.Name = "PeaklinePodglad" local old = RS:FindFirstChild("PeaklinePodglad") if old then old:Destroy() end P.Archivable = false P.Parent = RS
-local Data, Mesh, Bake = require(P.view.Data), require(P.view.Mesh), require(P.view.Bake)
-local F = Instance.new("Folder") F.Name = "PEAKLINE_PODGLAD" F.Archivable = false F.Parent = workspace
-local D, V, lib, surf = Data.load(RS.PeaklineData, opt.trail), Data.load(SS.PeaklineBake, opt.trail .. "_v"), Data.load(SS.PeaklineBake, "lib"), Data.load(SS.PeaklineBake, "surf") table.insert(out, "dane " .. ms())
-local S = Bake.surfaces(surf) table.insert(out, "powierzchnie " .. ms()) local kinds = Bake.trees(lib) table.insert(out, "drzewa " .. ms())
-local G = Instance.new("Folder") G.Name = "trail" G.Parent = F local W = require(P.phys.World).new(D.meta, D.blob, "trick") table.insert(out, "świat " .. ms())
-for _, q in { { "terrain", function(f) Bake.terrain(W, S, f) end }, { "props", function(f) Bake.props(V, S, f) end }, { "forest", function(f) Bake.forest(V, kinds, f) end }, { "far", function(f) Bake.far(V, f) end } } do local f = Bake.folder(q[1], G) local ok, e = xpcall(function() q[2](f) end, debug.traceback) table.insert(out, q[1] .. " " .. ms() .. (if ok then "" else " BŁĄD " .. tostring(e)) .. " części " .. #f:GetDescendants()) end
-_G.PK = { P = P, Mesh = Mesh, Bake = Bake, W = W, F = F, S = S, D = D, V = V } table.insert(out, `siatek {#Mesh.meshes}, obrazów {#Mesh.images}, trójkątów {Mesh.tris}`)
-return table.concat(out, "\n")
+-- Tryb edycji: buduje z danych siatki i obrazy gry i zostawia je w ReplicatedStorage.PeaklineAssets. `what`: lista części do zbudowania od nowa (surf, trees, models, gear, ui albo identyfikatory tras).
+local opt = ...
+local RS, SS = game:GetService("ReplicatedStorage"), game:GetService("ServerStorage") local out = {}
+local A = RS:FindFirstChild("PeaklineAssets") or Instance.new("Folder") A.Name = "PeaklineAssets" A.Parent = RS
+local P = RS.Peakline:Clone() P.Name = "PeaklineBudowa" P.Archivable = false local old = RS:FindFirstChild("PeaklineBudowa") if old then old:Destroy() end P.Parent = RS
+local Data, Mesh, Bake, Rig = require(P.view.Data), require(P.view.Mesh), require(P.view.Bake), require(P.view.Rig) _G.PK = _G.PK or {} local keep = _G.PK
+local function clear(n: string) local o = A:FindFirstChild(n) if o then o:Destroy() end end local function load(n: string): any return Data.load(SS.PeaklineBake, n) end
+for _, w in opt.what do
+	local t = os.clock() local ok, e = xpcall(function()
+		if w == "trees" then clear(w) Bake.trees(load("lib"), Bake.folder(w, A)) elseif w == "models" then clear(w) Bake.models(load("lib"), Bake.folder(w, A)) elseif w == "gear" then clear(w) Rig.bake(load("gear"), A) elseif w == "ui" then clear(w) Bake.ui(load("ui"), A)
+		else clear("trail_" .. w) keep.surf = keep.surf or Bake.surfaces(load("surf")) Bake.trail(Data.load(RS.PeaklineData, w), load(w .. "_v"), keep.surf, A, function(s) out[#out + 1] = "  " .. s end) end
+	end, debug.traceback) out[#out + 1] = `{w}: {math.floor((os.clock() - t) * 1000)} ms{if ok then "" else " BŁĄD " .. tostring(e)}`
+end
+keep[#keep + 1] = { Mesh.meshes, Mesh.images } out[#out + 1] = `siatek {#Mesh.meshes}, obrazów {#Mesh.images}, trójkątów {Mesh.tris}` P:Destroy() return table.concat(out, "\n")

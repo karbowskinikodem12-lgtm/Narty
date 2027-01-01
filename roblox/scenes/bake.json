@@ -1,1 +1,1 @@
-[{"push":"shared"},{"file":"bake.luau","args":"{ trail = \"trickpark\" }"}]
+[{"push":true},{"file":"bake.luau","args":"{ what = { \"trees\", \"models\", \"ui\" } }"},{"file":"bake.luau","args":"{ what = { \"gear\" } }"},{"file":"bake.luau","args":"{ what = { \"trickpark\" } }"}]

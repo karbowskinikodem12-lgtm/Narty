@@ -70,26 +70,38 @@ local function hexC(h: number): Color3 return Color3.fromRGB(bit32.rshift(h, 16)
 --- Nieruchome siatki trasy i modele ustawione wiele razy.
 function Bake.props(D: any, S: any, parent: Instance)
 	local V, b = D.meta, D.blob local tex = {} for i, t in V.tex do tex[i] = Mesh.image(`{V.id}_t{i}`, t.w, t.h, Blob.bytes(b, t.d)) end local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
-	for i, s in V.stat do local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = dir(s.mode) end
+	local twin = {} for _, s in V.stat do if s.mode == "freeride" then twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] = s end end local same, all = 0, 0 for _, s in V.stat do if s.mode == "trick" then all += 1 end if s.mode == "trick" and twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] then twin[s] = true same += 1 end end if same < all then twin = {} same = 0 end
+	local iseen = {} for _, q in V.inst do if q.mode == "freeride" then iseen[q.g * 1000 + q.n] = true end end
+	for i, s in V.stat do if twin[s] then continue end local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = dir(s.mode) end if same > 0 then parent:SetAttribute("same", same) end
 	local protos = {} for i, g in V.geos do local o = Mesh.read(b, g) o.lod = g.t > 400 local p = Mesh.build(`{V.id}_g{i}_{g.kind}`, o) dress(p, g.kind, g, S, tex) protos[i] = { p = p, c = p.Position, s = p.Size } end
-	local flipped = 0 for _, q in V.inst do local G = protos[q.g + 1] local m = Blob.get(b, q.m) for i = 0, q.n - 1 do local a = i * 12 local X, Y, Z = V3(m[a + 1], m[a + 2], m[a + 3]), V3(m[a + 4], m[a + 5], m[a + 6]), V3(m[a + 7], m[a + 8], m[a + 9]) local sx, sy, sz = X.Magnitude, Y.Magnitude, Z.Magnitude if X:Cross(Y):Dot(Z) < 0 then flipped += 1 X = -X end
+	local flipped = 0 for _, q in V.inst do if same > 0 and q.mode == "trick" and iseen[q.g * 1000 + q.n] then continue end local G = protos[q.g + 1] local m = Blob.get(b, q.m) for i = 0, q.n - 1 do local a = i * 12 local X, Y, Z = V3(m[a + 1], m[a + 2], m[a + 3]), V3(m[a + 4], m[a + 5], m[a + 6]), V3(m[a + 7], m[a + 8], m[a + 9]) local sx, sy, sz = X.Magnitude, Y.Magnitude, Z.Magnitude if X:Cross(Y):Dot(Z) < 0 then flipped += 1 X = -X end
 			local R = CFrame.fromMatrix(Vector3.zero, X / sx, Y / sy, Z / sz) local p = G.p:Clone() local s = V3(sx, sy, sz) p.Size = G.s * s p.CFrame = R * CFrame.new(G.c * s) + V3(m[a + 10], m[a + 11], m[a + 12]) * K if q.c then p.Color = hexC(q.c[i + 1]) end p.Parent = dir(q.mode) end end
 	if flipped > 0 then warn("odbicia lustrzane: " .. flipped) end return modes
 end
 
 --- Gatunki drzew: model z bliska i dwa skrzyżowane obrazki z daleka.
-function Bake.trees(lib: any): any
+function Bake.trees(lib: any, parent: Instance)
 	local L, b = lib.meta, lib.blob local A = L.tex[L.atlas + 1] local atlas, imp = Mesh.image("boughs", A.w, A.h, Blob.bytes(b, A.d)), Mesh.image("impostor", L.imp.w, L.imp.h, Blob.bytes(b, L.imp.d)) local out = {}
 	for i, t in L.trees do local o = Mesh.read(b, t, 1) o.two = true for j = 1, #o.N, 3 do o.N[j + 1] += 0.35 local l = 1 / math.sqrt(o.N[j] ^ 2 + o.N[j + 1] ^ 2 + o.N[j + 2] ^ 2) o.N[j] *= l o.N[j + 1] *= l o.N[j + 2] *= l end o.lod = true local p = Mesh.build("tree" .. i, o) Mesh.surface(p, atlas, nil, nil, true)
 		local P, N, U, I, n, w = {}, {}, {}, {}, #L.trees, 0.5 / 1.5 for q, a in { 0.3, 0.3 + math.pi / 2 } do local x, z, v = math.cos(a) * w, math.sin(a) * w, (q - 1) * 4 for j, e in { { -x, 0, -z, 0, 1 }, { x, 0, z, 1, 1 }, { -x, 1, -z, 0, 0 }, { x, 1, z, 1, 0 } } do P[#P + 1] = e[1] P[#P + 1] = e[2] P[#P + 1] = e[3] local s = if j % 2 == 1 then -1 else 1 local nn = V3(x / w * s * 0.6, if j < 3 then 0.75 else 1, z / w * s * 0.6).Unit N[#N + 1] = nn.X N[#N + 1] = nn.Y N[#N + 1] = nn.Z U[#U + 1] = (i - 1 + e[4] * 0.98 + 0.01) / n U[#U + 1] = e[5] end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end
-		local f = Mesh.build("far" .. i, { P = P, N = N, U = U, I = I, two = true }) Mesh.surface(f, imp, nil, nil, true) f.CastShadow = false out[i] = { near = p, far = f, c = p.Position, s = p.Size, fc = f.Position, fs = f.Size } end
-	return out
+		local f = Mesh.build("far" .. i, { P = P, N = N, U = U, I = I, two = true }) Mesh.surface(f, imp, nil, nil, true) f.CastShadow = false p.Name = "near" .. i f.Name = "far" .. i for _, q in { p, f } do q:SetAttribute("c", q.Position) q.Parent = parent end end
 end
---- Las trasy: pola 60 × 90 m jak w grze; w każdym folderze `near` i `far`.
-function Bake.forest(D: any, kinds: any, parent: Instance)
-	local v = Blob.get(D.blob, D.meta.trees.v) local cells = {} for i = 0, D.meta.trees.n - 1 do local a = i * 9 local x, y, z, h, fat, kind, rot, tint, warm = v[a + 1], v[a + 2], v[a + 3], v[a + 4], v[a + 5], v[a + 6], v[a + 7], v[a + 8], v[a + 9] local G = kinds[kind + 1] local key = `{floor(-z / 60)}_{floor(x / 90)}` local C = cells[key] if not C then local f = folder(key, parent) C = { near = folder("near", f), far = folder("far", f) } cells[key] = C end
+--- Szablony drzew odczytane z folderu (w grze siatki są już wgrane).
+function Bake.kinds(dir: any): any local o = {} local i = 1 while dir:FindFirstChild("near" .. i) do local n, f = dir["near" .. i], dir["far" .. i] o[i] = { near = n, far = f, c = n:GetAttribute("c"), s = n.Size, fc = f:GetAttribute("c"), fs = f.Size } i += 1 end return o end
+--- Modele wyciągu: krzesełko, pasażer i koło, każdy jako jedna siatka (kurtka pasażera osobno, bo ma różne kolory).
+function Bake.models(lib: any, parent: Instance)
+	for name, list in lib.meta.models do if name == "person_stand" or name == "person_cheer" then continue end local groups = {} for _, d in list do local k = if d.mat == "carpaint" then "tint" else "body" local G = groups[k] if not G then G = { P = {}, N = {}, C = {}, I = {} } groups[k] = G end local o = Mesh.read(lib.blob, d) local n = #G.P // 3 for i = 1, #o.P do G.P[#G.P + 1] = o.P[i] G.N[#G.N + 1] = o.N[i] G.C[#G.C + 1] = if k == "tint" then 1 elseif o.C then o.C[i] else 0.9 end for i = 1, #o.I do G.I[#G.I + 1] = o.I[i] + n end end
+		for k, G in groups do local p = Mesh.build(`{name}_{k}`, G) p.Material = Enum.Material.Plastic p:SetAttribute("c", p.Position) p.Parent = parent end end
+end
+--- Lina wyciągu: cienka wstęga w dwóch płaszczyznach, pocięta na odcinki.
+function Bake.cable(loop: { { number } }, parent: Instance)
+	local n, w = #loop, 0.035 local i0 = 1 while i0 <= n do local P, N, I, C = {}, {}, {}, {} for i = i0, min(n, i0 + 23) do local a, b = loop[i], loop[i % n + 1] for _, q in { { w, 0 }, { 0, w } } do local v = #P // 3 for _, e in { { a, 1 }, { a, -1 }, { b, 1 }, { b, -1 } } do P[#P + 1] = (e[1][1] + q[1] * e[2]) * K P[#P + 1] = (e[1][2] + q[2] * e[2]) * K P[#P + 1] = e[1][3] * K N[#N + 1] = 0 N[#N + 1] = 1 N[#N + 1] = 0 C[#C + 1] = 0.12 C[#C + 1] = 0.13 C[#C + 1] = 0.15 end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end end local p = Mesh.build("cable" .. i0, { P = P, N = N, I = I, C = C, two = true }) p.CastShadow = false p.Parent = parent i0 += 24 end
+end
+--- Las trasy: pola 60 × 90 m jak w grze; każde ma drzewa `near` (bryły) i `far` (obrazki), a scena pokazuje jedne albo drugie.
+function Bake.forest(D: any, kinds: any): any
+	local v = Blob.get(D.blob, D.meta.trees.v) local cells, all = {}, {} for i = 0, D.meta.trees.n - 1 do local a = i * 9 local x, y, z, h, fat, kind, rot, tint, warm = v[a + 1], v[a + 2], v[a + 3], v[a + 4], v[a + 5], v[a + 6], v[a + 7], v[a + 8], v[a + 9] local G = kinds[kind + 1] local key = `{floor(-z / 60)}_{floor(x / 90)}` local C = cells[key] if not C then local near, far = Instance.new("Folder"), Instance.new("Folder") near.Name = "near" .. key far.Name = "far" .. key C = { near = near, far = far, x = (floor(x / 90) + 0.5) * 90, z = -(floor(-z / 60) + 0.5) * 60, y = y, mode = 0 } cells[key] = C all[#all + 1] = C end
 		local R, s, o = CFrame.Angles(0, rot, 0), V3(h * fat, h, h * fat) * K, V3(x, y - 0.25, z) * K local col = Color3.new(min(1, srgb(tint * (1 + warm * 0.1))), min(1, srgb(tint)), min(1, srgb(tint * (1.01 - warm * 0.12))))
-		for _, q in { { "near", G.near, G.c, G.s }, { "far", G.far, G.fc, G.fs } } do local p = q[2]:Clone() p.Size = q[4] * s p.CFrame = R * CFrame.new(q[3] * s) + o p.Color = col p:FindFirstChildOfClass("SurfaceAppearance").Color = col p.Parent = C[q[1]] end end
+		for _, q in { { "near", G.near, G.c, G.s }, { "far", G.far, G.fc, G.fs } } do local p = q[2]:Clone() p.Size = q[4] * s p.CFrame = R * CFrame.new(q[3] * s) + o p.Color = col p:FindFirstChildOfClass("SurfaceAppearance").Color = col p.Parent = C[q[1]] end if i % 400 == 399 then task.wait() end end return all
 end
 
 --- Alpy na horyzoncie: prawdziwa rzeźba w kilku kawałkach z kolorem wypalonym z gry. Duże kawałki rysuje powiększona siatka.
@@ -102,9 +114,14 @@ function Bake.far(D: any, parent: Instance)
 		local im = Mesh.image(`{D.meta.id}_far{r0}_{t.s}`, t.w, t.h, Blob.bytes(D.blob, t.d)) local o = Mesh.build(`{D.meta.id}_far{r0}_{t.s}`, { P = P, N = N, U = U, I = I }) local h = Instance.new("Part") :: any h.Name = o.Name Mesh.still(h) h.CastShadow = false h.Size = V3(4, 4, 4) h.CFrame = CFrame.new(c * K + o.Position / k * K) local s = Instance.new("SpecialMesh") :: any s.MeshType = Enum.MeshType.FileMesh s.MeshContent = o.MeshContent s.TextureContent = im.content s.Scale = V3(1, 1, 1) * (K / k) s.Parent = h h:SetAttribute("mesh", o.Name) h:SetAttribute("tex", im.name) h.Color = Color3.new(1, 1, 1) h.Parent = parent o:Destroy() end
 end
 
---- Cała trasa w jednym folderze. `D`: dane fizyki, `V`: dane obrazu.
-function Bake.trail(D: any, V: any, S: any, kinds: any, parent: Instance): Instance
-	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick")
-	Bake.terrain(W, S, folder("terrain", F)) Bake.props(V, S, folder("props", F)) Bake.forest(V, kinds, folder("forest", F)) Bake.far(V, folder("far", F)) return F
+--- Cała trasa w jednym folderze. `D`: dane fizyki, `V`: dane obrazu. Drzewa stawia dopiero gra (Bake.forest), bo to same kopie.
+function Bake.trail(D: any, V: any, S: any, parent: Instance, log: any?): Instance
+	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick") local function step(n: string, f: (Instance) -> ()) local t = os.clock() f(folder(n, F)) if log then log(`{n} {math.floor((os.clock() - t) * 1000)} ms`) end end
+	step("terrain", function(f) Bake.terrain(W, S, f) end) step("props", function(f) Bake.props(V, S, f) end) step("cable", function(f) Bake.cable(D.meta.lift.loop, f) end) step("far", function(f) Bake.far(V, f) end) return F
+end
+--- Grafiki interfejsu: logo, ikony, mapki i rysunki na wspólnych arkuszach.
+function Bake.ui(data: any, parent: Instance)
+	local F = folder("ui", parent) for i, d in data.meta.sheets do local im = Mesh.image("ui" .. i, 1024, 1024, Blob.bytes(data.blob, d)) local t = Instance.new("Decal") :: any t.Name = "ui" .. i pcall(function() t.TextureContent = im.content end) t:SetAttribute("tex", im.name) t.Parent = F end
+	local v = Instance.new("StringValue") v.Name = "map" v.Value = game:GetService("HttpService"):JSONEncode({ map = data.meta.map, drop = data.meta.drop }) v.Parent = F return F
 end
 return Bake

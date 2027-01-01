@@ -30,7 +30,7 @@ end
 --- Siatka z pakietu: wierzchołki 16-bitowe w pudełku, normalne i kolory w bajtach.
 function Mesh.read(blob: buffer, d: any, k: number?): any
 	local s = k or K local p, q, I = Blob.get(blob, d.p), Blob.get(blob, d.q), Blob.get(blob, d.i) local lo, st = d.lo, d.st for i = 1, #p, 3 do p[i] = (p[i] * st[1] + lo[1]) * s p[i + 1] = (p[i + 1] * st[2] + lo[2]) * s p[i + 2] = (p[i + 2] * st[3] + lo[3]) * s end for i = 1, #q do q[i] /= 120 end for i = 1, #I do I[i] += 1 end
-	local c = d.c and Blob.get(blob, d.c) if c then for i = 1, #c do c[i] /= 255 end end local u = d.u and Blob.get(blob, d.u) if u then for i = 1, #u, 2 do u[i] = u[i] * d.us[1] + d.ul[1] u[i + 1] = u[i + 1] * d.us[2] + d.ul[2] end end
+	local c = d.c and Blob.get(blob, d.c) if c then for i = 1, #c do c[i] /= 255 end end local u = d.us and d.u and Blob.get(blob, d.u) if u then for i = 1, #u, 2 do u[i] = u[i] * d.us[1] + d.ul[1] u[i + 1] = u[i + 1] * d.us[2] + d.ul[2] end end
 	return { P = p, N = q, C = c, U = u, I = I }
 end
 --- Obraz z bufora RGBA.

@@ -6,8 +6,8 @@ const KW = new Set('and break do else elseif end false for function if in local 
 const MATH = { abs: 'math.abs', sin: 'math.sin', cos: 'math.cos', tan: 'math.tan', asin: 'math.asin', acos: 'math.acos', atan: 'math.atan', atan2: 'math.atan2', sqrt: 'math.sqrt', exp: 'math.exp', floor: 'math.floor', ceil: 'math.ceil', sign: 'math.sign', max: 'math.max', min: 'math.min', hypot: '_hypot', round: '_round', log: 'math.log', trunc: '_trunc', random: 'math.random', imul: 'JS.imul', log2: 'JS.log2', log10: 'math.log10', cbrt: 'JS.cbrt', fround: '' };
 const BOOLCALL = new Set(['has', 'some', 'every', 'includes', 'isFinite', 'isArray', 'startsWith', 'endsWith']);
 
-export function translate(src, { file = '?', req = (m) => m, patch = [], only = null, head = false, skip = [], natives = {} } = {}) {
-  for (const [a, b] of patch) { if (!src.includes(a)) throw new Error(`${file}: brak miejsca do poprawki: ${a.slice(0, 80)}`); src = src.replace(a, () => b); }
+export function translate(src, { file = '?', req = (m) => m, patch = [], only = null, head = false, skip = [], natives = {}, drop = {} } = {}) {
+  for (const [a, b] of patch) { if (!(a instanceof RegExp ? a.test(src) : src.includes(a))) throw new Error(`${file}: brak miejsca do poprawki: ${String(a).slice(0, 80)}`); src = src.replace(a, () => b); }
   const ast = parse(src, { ecmaVersion: 'latest', sourceType: 'module', locations: true }); let out = [], ind = 0, tmp = 0; const hoisted = [], exportsL = [], used = new Set();
   const fail = (n, m) => { throw new Error(`${file}:${n.loc?.start.line}: ${m} (${n.type})\n${src.slice(n.start, Math.min(n.end, n.start + 160))}`); };
   const emit = (s) => out.push('\t'.repeat(ind) + s), t = () => `_${++tmp}`;
@@ -170,6 +170,7 @@ export function translate(src, { file = '?', req = (m) => m, patch = [], only = 
   }
   function method(n, name, pre = ['self']) { const [names, late] = params(n.params, pre); emit(`function ${name}(${names})`); ind++; late.forEach((f) => f()); block(n.body.body); ind--; emit('end'); }
   function klass(n, name) {
+    if (drop[name]) n.body.body = n.body.body.filter((m) => !drop[name].includes(m.kind === 'constructor' ? 'constructor' : m.key.name));
     const get = n.body.body.filter((m) => m.kind === 'get'), sup = n.superClass ? expr(n.superClass) : null, was = superName; superName = sup; emit(`${name}${sup ? ` = setmetatable({}, {__index = ${sup}})` : ' = {}'}`); if (get.length) { emit(`${name}._get = {}`); emit(`${name}.__index = function(o, k) local g = ${name}._get[k] if g then return g(o) end return ${name}[k] end`); } else emit(`${name}.__index = ${name}`);
     const fields = n.body.body.filter((m) => m.type === 'PropertyDefinition' && !m.static), ctor = n.body.body.find((m) => m.kind === 'constructor'); const [names, late] = ctor ? params(ctor.value.params, ['self']) : ['self, ...', []]; emit(`function ${name}.ctor(${names})`); ind++; late.forEach((f) => f()); for (const f of fields) emit(`self${key(f.key.name)} = ${f.value ? expr(f.value) : 'nil'}`); if (ctor) block(ctor.value.body.body); else if (sup) emit(`${sup}.ctor(self, ...)`); ind--; emit('end');
     emit(`function ${name}.new(...) local o = setmetatable({}, ${name}) ${name}.ctor(o, ...) return o end`); for (const m of n.body.body) { if (m.kind === 'get') method(m.value, `${name}._get.${m.key.name}`); else if (m.kind === 'method') method(m.value, `${name}${m.static ? '.' : '.'}${id(m.key.name)}`, m.static ? ['_cls'] : ['self']); else if (m.type === 'PropertyDefinition' && m.static) emit(`${name}${key(m.key.name)} = ${expr(m.value)}`); } superName = was;

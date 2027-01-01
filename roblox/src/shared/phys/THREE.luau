@@ -100,6 +100,26 @@ function M.compose(m, p, q, s) local x, y, z, w, e = q.x, q.y, q.z, q.w, m.e e[1
 local V4 = {} V4.__index = V4 THREE.Vector4 = V4
 function V4.new(x, y, z, w) return setmetatable({ x = x or 0, y = y or 0, z = z or 0, w = w or 1 }, V4) end
 V4.set = Q.set V4.copy = Q.copy V4.clone = function(a) return V4.new(a.x, a.y, a.z, a.w) end
-local O = {} O.__index = O THREE.Object3D = O
-function O.new() return setmetatable({ position = V.new(), quaternion = Q.new() }, O) end
+function V.distanceToSquared(a, b) local x, y, z = a.x - b.x, a.y - b.y, a.z - b.z return x * x + y * y + z * z end
+function V.setY(a, y) a.y = y return a end
+function V.setX(a, x) a.x = x return a end
+--- Macierz, której −Z patrzy z `p` na `t` (jak kamera w three.js).
+function M.lookAt(m, p, t, up) local z = V.new():subVectors(p, t) if z:lengthSq() == 0 then z.z = 1 end z:normalize() local x = V.new():crossVectors(up, z) if x:lengthSq() < 1e-12 then z.z += 1e-4 z:normalize() x:crossVectors(up, z) end x:normalize() return m:makeBasis(x, V.new():crossVectors(z, x), z) end
+local function none() end
+--- Węzeł sceny: położenie, obrót i rodzic. Bez skali, bo gra używa jej tylko przy głowie.
+local O = {} O.__index = O THREE.Object3D = O THREE.Group = O THREE.Bone = O THREE.Scene = O
+function O.new() local o = setmetatable({ position = V.new(), quaternion = Q.new(), scale = V.new(1, 1, 1), up = V.new(0, 1, 0), visible = true, matrixWorld = M.new(), parent = nil, kids = {} }, O) o.rotation = { set = function(_, x, y, z, order) o.quaternion:setFromEuler(E.new(x, y, z, order or "XYZ")) end } return o end
+function O.add(o, ...) for i = 1, select("#", ...) do local k = select(i, ...) if type(k) == "table" then k.parent = o table.insert(o.kids, k) end end return o end
+function O.removeFromParent(o) local p = o.parent if p then local i = table.find(p.kids, o) if i then table.remove(p.kids, i) end o.parent = nil end return o end
+local ONE = V.new(1, 1, 1)
+--- Położenie i obrót w świecie.
+function O.world(o, p, q) p:copy(o.position) q:copy(o.quaternion) local a = o.parent while a do p:applyQuaternion(a.quaternion):add(a.position) q:premultiply(a.quaternion) a = a.parent end return p, q end
+local wp, wq = V.new(), Q.new()
+function O.getWorldPosition(o, out) O.world(o, wp, wq) return out:copy(wp) end
+function O.updateMatrixWorld(o) O.world(o, wp, wq) o.matrixWorld:compose(wp, wq, ONE) for _, k in o.kids do if k.updateMatrixWorld then k:updateMatrixWorld() end end end
+O.updateMatrix = none
+function O.lookAt(o, t) o.quaternion:setFromRotationMatrix(M.new():lookAt(o.position, t, o.up)) end
+local C = {} C.__index = C THREE.Color = C
+function C.new(r, g, b) return setmetatable({ r = r or 1, g = g or 1, b = b or 1 }, C) end
+function C.setScalar(c, v) c.r = v c.g = v c.b = v return c end
 return THREE

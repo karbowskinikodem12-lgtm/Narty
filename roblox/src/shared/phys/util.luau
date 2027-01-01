@@ -138,4 +138,6 @@ local Rng = { __call = function(r) local a = bit32.band(r.a + 0x6d2b79f5, 0xffff
 Rng.__index = Rng
 function Rng.range(r, lo, hi) return lo + r() * (hi - lo) end function Rng.int(r, lo, hi) return math.floor(lo + r() * (hi - lo + 1)) end function Rng.pick(r, a) return a[math.floor(r() * a.length)] end function Rng.sign(r) return if r() < 0.5 then -1 else 1 end
 rng = function(seed) return setmetatable({ a = bit32.band(seed, 0xffffffff) }, Rng) end
-return {clamp = clamp, sat = sat, lerp = lerp, smooth = smooth, damp = damp, wrapPi = wrapPi, DEG = DEG, rng = rng, hashStr = hashStr, Noise = Noise}
+local function fmtTime(s) if s == nil or s ~= s or math.abs(s) == math.huge then return "--:--.--" end local m = math.floor(s / 60) return string.format("%d:%05.2f", m, s - m * 60) end
+local function fmtInt(n) local v = math.floor((n or 0) + 0.5) local q = string.format("%d", math.abs(v)):reverse():gsub("(%d%d%d)", "%1\xA0\xC2"):reverse() q = q:gsub("^\xC2\xA0", "") return (if v < 0 then "-" else "") .. q end
+return {fmtTime = fmtTime, fmtInt = fmtInt, clamp = clamp, sat = sat, lerp = lerp, smooth = smooth, damp = damp, wrapPi = wrapPi, DEG = DEG, rng = rng, hashStr = hashStr, Noise = Noise}
