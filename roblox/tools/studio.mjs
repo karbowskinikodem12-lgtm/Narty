@@ -30,7 +30,7 @@ const call = (method, params, ms = 110000) => new Promise((resolve, reject) => {
   const n = ++id; const t = setTimeout(() => { wait.delete(n); reject(new Error('Brak odpowiedzi: ' + method)); }, ms);
   wait.set(n, { resolve: (v) => { clearTimeout(t); resolve(v); }, reject: (e) => { clearTimeout(t); reject(e); } }); send({ id: n, method, params });
 });
-const quote = (s) => `[=====[\n${s.replace(/\r/g, '')}]=====]`, HEAD = `local function dir(p, n) local f = p:FindFirstChild(n) or Instance.new('Folder') f.Name = n f.Parent = p return f end\nlocal k = 0\nlocal function put(p, c, n, s) local o = p:FindFirstChild(n) if not o or o.ClassName ~= c then o = Instance.new(c) o.Name = n end o.Source = s o.Parent = p k += 1 end\n`;
+const quote = (s) => `[=====[\n${s.replace(/\r/g, '')}]=====]`, HEAD = `local function dir(p, n) local f = p:FindFirstChild(n) or Instance.new('Folder') f.Name = n f.Parent = p return f end\nlocal k = 0\nlocal function put(p, c, n, s) local o = p:FindFirstChild(n) if o then o:Destroy() end o = Instance.new(c) o.Name = n o.Source = s o.Parent = p k += 1 end\n`;
 
 let code = 0;
 try {
