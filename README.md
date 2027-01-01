@@ -52,7 +52,7 @@ Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progi
 
 **Pressy i buttery** robi ta sama prawa gałka, bez osobnych przycisków. Na równym śniegu, od około 15 km/h:
 
-- **Press:** przysiad i gałka trzymana w przód (Nose Press) albo w tył (Tail Press). Bez przysiadu wychodzi lżejszy Manual.
+- **Press:** przysiad i gałka trzymana w przód (Nose Press) albo w tył (Tail Press). Bez przysiadu, a na telefonie z gałką wychyloną trochę ponad połowę, wychodzi lżejszy Manual.
 - **Butter:** z pressu wychyl gałkę po skosie. Obracasz się, dopóki ją trzymasz, a po puszczeniu narty same wracają na tor, przodem albo tyłem do jazdy.
 - **Wybicie:** puść przysiad, trzymając gałkę. Ugięte narty oddają energię (Nollie, Ollie), a wychylenie w bok przechodzi w obrót w locie.
 
