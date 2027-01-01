@@ -7,7 +7,7 @@ local Mesh = require(script.Parent.Mesh) local Look = require(script.Parent.Look
 local K = Mesh.K local V3, V2, CF, C3 = Vector3.new, Vector2.new, CFrame.new, Color3.new local min, max, abs, sqrt, clamp = math.min, math.max, math.abs, math.sqrt, math.clamp
 local srgb, sm = Look.srgb, Look.sm
 local Cut = {} Cut.__index = Cut
-local PTS, SEC, CHUNKS, STEP, AHEAD, BACK = 17, 48, 10, 0.24, 0.95, 0.6
+local PTS, SEC, CHUNKS, STEP, AHEAD, BACK = 17, 28, 16, 0.24, 0.95, 0.6
 -- spód narty: dziób, środek i piętka z obu stron, w metrach (wzdłuż i połowa szerokości), jak w fizyce
 local EDGE = { { -0.88, 0.03, 0.026 }, { -0.74, 0.051, 0.006 }, { -0.5, 0.045, 0 }, { -0.12, 0.041, 0 }, { 0.3, 0.045, 0 }, { 0.64, 0.053, 0 } } local NE = #EDGE
 -- Punkty przekroju od lewej: 1–3 dojście do śniegu, 4 odsyp, 5–8 lewy rowek (krawędź, dno, dno, krawędź), 9 środek, 10–13 prawy rowek, 14 odsyp, 15–17 dojście.
@@ -39,7 +39,7 @@ local function wear(s: any, M: any, kind: number) if M.kind == kind then return 
 
 --- `surf`: kafelki śniegu, `home`: folder na części. Siatki powstają w tle.
 function Cut.new(surf: any, home: Instance): any
-	local s = setmetatable({ S = surf, list = {}, at = 0, live = {}, open = false, ready = false, dir = nil, old = {}, g = {}, left = 1, done = 0 }, Cut) :: any
+	local s = setmetatable({ S = surf, list = {}, at = 0, live = {}, past = {}, open = false, ready = false, dir = nil, old = {}, g = {}, left = 1, done = 0 }, Cut) :: any
 	task.spawn(function() local ok, e = pcall(function()
 		local X = pattern(false) if not X then return end local L = {} for i = 1, CHUNKS do L[i] = { copy(X, home, "cut") } end X.m:Destroy()
 		local Y = pattern(true) if not Y then return end for i = 1, CHUNKS do for j = 2, 3 do L[i][j] = copy(Y, home, "cut" .. j) end if L[i][1] and L[i][2] and L[i][3] then s.list[#s.list + 1] = { base = L[i][1], over = { L[i][2], L[i][3] }, k = 0, o = Vector3.zero, kind = 1 } end end Y.m:Destroy()
@@ -47,7 +47,7 @@ function Cut.new(surf: any, home: Instance): any
 end
 function Cut.dispose(s) s.dead = true for _, C in s.list do for _, M in { C.base, C.over[1], C.over[2] } do M.p:Destroy() M.m:Destroy() end end table.clear(s.list) s.ready = false end
 --- Usuwa wszystkie ślady.
-function Cut.clear(s) s.open = false table.clear(s.live) s.old = {} s.dir = nil for _, C in s.list do for _, M in { C.base, C.over[1], C.over[2] } do M.p.CFrame = AWAY end C.k = 0 C.wiped = nil end end
+function Cut.clear(s) s.open = false table.clear(s.live) s.old = {} s.past = {} s.dir = nil for _, C in s.list do for _, M in { C.base, C.over[1], C.over[2] } do M.p.CFrame = AWAY end C.k = 0 C.wiped = nil end end
 
 -------------------------------------------------------------------- PRZEKRÓJ
 --- Powierzchnia śniegu i narysowany stok w punkcie. Na skoczni stokiem jest jej wierzch.
@@ -61,7 +61,7 @@ local function shape(s: any, q: any): boolean
 	local c, U, D = q.c, q.u, q.d local l, r = s.left, 3 - s.left if c[1] and c[2] then l = if c[1].a + c[1].b <= c[2].a + c[2].b then 1 else 2 r = 3 - l q.l = l elseif q.l then l = q.l r = 3 - l end
 	local P, Q = c[l], c[r] local gl, gr = q.guess[l], q.guess[r] local a1, b1, x1, y1 = if P then P.a else gl - 0.04, if P then P.b else gl + 0.04, if P then P.x else 0, if P then P.y else 0 local a2, b2, x2, y2 = if Q then Q.a else gr - 0.04, if Q then Q.b else gr + 0.04, if Q then Q.x else 0, if Q then Q.y else 0
 	if not P and b1 > a2 - 0.05 then b1 = a2 - 0.05 a1 = min(a1, b1 - 0.03) elseif not Q and a2 < b1 + 0.05 then a2 = b1 + 0.05 b2 = max(b2, a2 + 0.03) end
-	local one = false if a2 - b1 < 0.035 then one = true local lo, hi = min(a1, a2), max(b1, b2) local m = clamp((b1 + a2) / 2, lo + 0.02, hi - 0.02) a1 = lo b2 = hi b1 = m a2 = m end
+	local one = false if a2 - b1 < 0.035 then one = true local lo, hi = min(a1, a2), max(b1, b2) if hi - lo < 0.06 then local o = (0.06 - hi + lo) / 2 lo -= o hi += o end local m = clamp((b1 + a2) / 2, lo + 0.02, hi - 0.02) a1 = lo b2 = hi b1 = m a2 = m end
 	local dl, dr = max(x1, y1), max(x2, y2) local pw = q.pw local flat, slope = 0.2 + 0.12 * pw, 0.5 + 0.7 * pw
 	local e1, e2 = min((b1 - a1) * 0.3, 0.008 + dl * 0.22), min((b2 - a2) * 0.3, 0.008 + dr * 0.22) local wide = max(0, max(b1 - a1, b2 - a2) - 0.16) local h1, h2 = min(0.05, dl * 0.34 + wide * 0.03) * q.r1, min(0.05, dr * 0.34 + wide * 0.03) * q.r2 local w1, w2 = 0.03 + h1 * 1.6, 0.03 + h2 * 1.6
 	local moved = abs(a1 - q.a1) + abs(b2 - q.b2) + abs(b1 - q.b1) + abs(a2 - q.a2) > 0.03 if moved then q.a1 = a1 q.b1 = b1 q.a2 = a2 q.b2 = b2 end
@@ -96,17 +96,18 @@ end
 
 -------------------------------------------------------------------- PAS
 local LOW = V3(0, -0.9, 0)
---- Zwija rzędy od `a` do `b` w punkt, czyli chowa je.
-local function blank(C: any, a: number, b: number) for _, M in { C.base, C.over[1], C.over[2] } do for i = (a - 1) * M.np + 1, b * M.np do M.m:SetPosition(M.v[i], LOW) end end end
---- Najstarszy odcinek zwija się po kilka rzędów na klatkę, zanim będzie znowu potrzebny.
-local function wipe(s: any, n: number) local C = s.list[s.at % #s.list + 1] local a = C.wiped or 0 if a >= SEC then return end if a == 0 then for _, M in { C.base, C.over[1], C.over[2] } do M.p.CFrame = AWAY end C.age = (C.age or 0) + 1 end local b = min(SEC, a + n) blank(C, a + 1, b) C.wiped = b end
+--- Najstarszy odcinek zwija się w punkt, zanim będzie znowu potrzebny: po jednej siatce na klatkę, bo Roblox po każdej zmianie przesyła całą siatkę na kartę graficzną.
+local function wipe(s: any, all: boolean?)
+	local C = s.list[s.at % #s.list + 1] local a = C.wiped or 0 if a >= 3 then return end local L = { C.base, C.over[1], C.over[2] } if a == 0 then for _, M in L do M.p.CFrame = AWAY end C.age = (C.age or 0) + 1 end
+	repeat a += 1 local M = L[a] if M.used ~= false then for i = 1, SEC * M.np do M.m:SetPosition(M.v[i], LOW) end M.used = false end until not all or a == 3 C.wiped = a
+end
 --- Zaczyna (albo odnawia najstarszy) odcinek pasa. `kind`: sztruks albo puch.
 local function fresh(s: any, q: any, kind: number): any
-	wipe(s, SEC) s.at = s.at % #s.list + 1 local C = s.list[s.at] C.k = 0 C.wiped = nil C.kind = kind C.o = V3(q.x, q.y, q.z) * K
-	wear(s, C.base, kind) C.base.p.CFrame = CF(C.o) for _, M in C.over do M.from = 1e9 M.p.CFrame = AWAY end return C
+	wipe(s, true) s.at = s.at % #s.list + 1 local C = s.list[s.at] C.k = 0 C.wiped = nil C.kind = kind C.o = V3(q.x, q.y, q.z) * K
+	wear(s, C.base, kind) C.base.used = true C.base.p.CFrame = CF(C.o) for _, M in C.over do M.from = 1e9 M.p.CFrame = AWAY end return C
 end
 --- Włącza nakładkę (ślady innych, lód, świeży śnieg…) od podanego przekroju.
-local function arm(s: any, C: any, j: number, kind: number, q: any, i: number) local M = C.over[j] wear(s, M, kind) if i > 1 then local p = V3(q.x, q.hv[9] - 0.12, q.z) * K - C.o for k = 1, #TOP do M.m:SetPosition(M.v[(i - 2) * #TOP + k], p) end end M.from = i M.p.CFrame = CF(C.o) end
+local function arm(s: any, C: any, j: number, kind: number, q: any, i: number) local M = C.over[j] wear(s, M, kind) if i > 1 then local p = V3(q.x, q.hv[9] - 0.12, q.z) * K - C.o for k = 1, #TOP do M.m:SetPosition(M.v[(i - 2) * #TOP + k], p) end end M.from = i M.used = true M.p.CFrame = CF(C.o) end
 --- Jakie nakładki są potrzebne w przekroju: najmocniejsza z każdej grupy.
 local function wants(s: any, q: any, kind: number): (number, number)
 	if q.ramp then return 0, 0 end local b1, b2, k2 = 0, 0.04, 0 for _, k in { 1, 5, 9, 13, 17 } do local u = q.u[k] local r, c = s.look:cell(q.x + q.sx * u, q.z + q.sz * u) local Q = s.look:kinds(r, c) b1 = max(b1, Q[if kind == 1 then 1 else 2]) for e = 3, 5 do if e == 5 and kind == 2 then continue end if Q[e] > b2 then b2 = Q[e] k2 = e + 3 end end end
@@ -115,7 +116,7 @@ end
 --- Dokłada przekrój na końcu pasa.
 local function push(s: any, q: any, prev: any)
 	local o = abs(q.off) - q.hw local C = s.list[s.at] if prev and C then o += if C.kind == 1 then -0.4 else 0.4 end local kind = if q.ramp or o > 0 then 2 else 1 local k1, k2 = wants(s, q, kind)
-	if not prev or not C or C.k >= SEC or C.kind ~= kind or (k2 ~= 0 and C.over[2].from < 1e9 and C.over[2].kind ~= k2 and C.k >= 20) then C = fresh(s, prev or q, kind) if prev then C.k = 1 prev.at[#prev.at + 1] = { C, 1, C.age } local a, b = wants(s, prev, kind) if a ~= 0 then arm(s, C, 1, a, prev, 1) end if b ~= 0 then arm(s, C, 2, b, prev, 1) end place(s, prev) paint(s, prev) end end
+	if not prev or not C or C.k >= SEC or C.kind ~= kind or (k2 ~= 0 and C.over[2].from < 1e9 and C.over[2].kind ~= k2 and C.k >= 14) then C = fresh(s, prev or q, kind) if prev then C.k = 1 prev.at[#prev.at + 1] = { C, 1, C.age } local a, b = wants(s, prev, kind) if a ~= 0 then arm(s, C, 1, a, prev, 1) end if b ~= 0 then arm(s, C, 2, b, prev, 1) end place(s, prev) paint(s, prev) end end
 	C.k += 1 q.at = { { C, C.k, C.age } } if k1 ~= 0 and C.over[1].from > SEC then arm(s, C, 1, k1, q, C.k) end if k2 ~= 0 and C.over[2].from > SEC then arm(s, C, 2, k2, q, C.k) end
 	place(s, q) paint(s, q)
 	-- następny, jeszcze pusty rząd zwija się pod śniegiem przy bieżącym, żeby nic się nie rozciągało
@@ -141,8 +142,17 @@ local function slice(s: any, q: any, e: number, P: { any }): boolean
 	local big = false if ua < c.a - 0.002 then c.a = ua big = true end if ub > c.b + 0.002 then c.b = ub big = true end if da > c.x + 0.003 then c.x = da big = true end if db > c.y + 0.003 then c.y = db big = true end return big
 end
 
+--- Wygładza krawędź przekroju, z którego narta już zjechała: przy jeździe bokiem kolejne przekroje kończą się skokami, więc każdy brzeg staje się ważoną średnią z dwóch sąsiadów z każdej strony.
+local TAPS = { 0.0625, 0.25, 0.375, 0.25, 0.0625 }
+local function smooth(s: any, q: any, n1: any, n2: any)
+	local past = s.past local raw = { q.c[1], q.c[2], l = q.l } local R = { past[2] or raw, past[1] or raw, raw, n1 and n1.c or raw, n2 and n2.c or raw } past[2] = past[1] past[1] = raw if not q.cut then return end
+	local out, moved = {}, 0 for e = 1, 2 do local c = raw[e] if not c then continue end local a, b, x, y = 0, 0, 0, 0 for i, w in TAPS do local o = R[i][e] or c if abs(o.a - c.a) > 0.6 or abs(o.b - c.b) > 0.6 then o = c end a += o.a * w b += o.b * w x += o.x * w y += o.y * w end
+		moved = max(moved, abs(a - c.a), abs(b - c.b)) out[e] = { a = a, b = b, x = x, y = y } end
+	if moved > 0.012 then q.c = out shape(s, q) place(s, q) paint(s, q) end
+end
+
 --- Kończy bieżący ślad. To, co wycięte, zostaje na stoku, a nieprzecięty śnieg sprzed nart wraca do poziomu stoku, żeby nie zakrył ich przy lądowaniu.
-function Cut.close(s) for _, q in s.live do if not q.cut and q.r > 0 then q.r = 0 place(s, q) end end s.open = false table.clear(s.live) s.old = {} end
+function Cut.close(s) for _, q in s.live do if not q.cut and q.r > 0 then q.r = 0 place(s, q) end end s.open = false table.clear(s.live) s.old = {} s.past = {} end
 --- Jedna klatka: `g` to gra po przeliczeniu postaci.
 function Cut.update(s, g: any)
 	if not s.ready then return end local P, W = g.player, g.world if not P or not W or g.loadingTrail or P.seat or P.still or P.crashed or not P.rider then if s.open then s:close() end return end
@@ -164,9 +174,9 @@ function Cut.update(s, g: any)
 	local old = s.old local step = if old.x then sqrt((x0 - old.x) ^ 2 + (z0 - old.z) ^ 2) else 0 local parts = if step > 3 then 1 else clamp(math.ceil(step / max(0.08, thin * 0.7)), 1, 6)
 	for i = 1, #live do local q = live[i] local f = (q.x - x0) * dx + (q.z - z0) * dz if f < lo - 0.4 - step then continue end local big = false
 		if f < hi + 0.3 + step then for e = 1, 2 do local B = now[e] if not B then continue end local A0 = old[e] for j = 1, parts do local R = B if j < parts and A0 then R = table.create(#B) for v = 1, #B do R[v] = A0[v]:Lerp(B[v], j / parts) end elseif j < parts then continue end if slice(s, q, e, R) then big = true end end end end
-		local r = min(q.r0, 1 - sm(0.05, AHEAD - 0.1, f - hi)) if q.c[1] or q.c[2] then r = max(r, min(1, q.r0 + 0.5)) end local up = r > q.r + 0.01 if up then q.r = r end
+		local r = min(q.r0, 1 - sm(0.05, AHEAD - 0.1, f - hi)) if q.c[1] or q.c[2] then r = max(r, min(1, q.r0 + 0.5)) end local up = r > q.r + 0.05 or (r > q.r and r == 1) if up then q.r = r end
 		if up and not big then place(s, q) elseif big then q.cut = true local m = shape(s, q) place(s, q) if m or not q.done then borders(q) paint(s, q) q.done = q.cut end end end
-	while live[1] and #live > 1 and (live[1].x - x0) * dx + (live[1].z - z0) * dz < lo - 0.5 do table.remove(live, 1) end
-	wipe(s, 4) old[1] = now[1] old[2] = now[2] old.x = x0 old.z = z0
+	while live[1] and #live > 1 and (live[1].x - x0) * dx + (live[1].z - z0) * dz < lo - 0.5 do local q = table.remove(live, 1) smooth(s, q, live[1], live[2]) end
+	wipe(s) old[1] = now[1] old[2] = now[2] old.x = x0 old.z = z0
 end
 return Cut

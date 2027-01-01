@@ -40,9 +40,9 @@ function Track.light() end
 --- Ślad pozostałych narciarzy: prosta wstęga, która znika po 20 sekundach, bo tyle pozwala Roblox.
 function Track.new(_, n: number?): any
 	if (n or 0) >= 900 then return setmetatable({}, Own) end
-	local p = host("track") local a, b = Instance.new("Attachment"), Instance.new("Attachment") a.Parent = p b.Parent = p local t = Instance.new("Trail") :: any t.Attachment0 = a t.Attachment1 = b t.Enabled = false t.Lifetime = 20 t.MinLength = 0.5 t.FaceCamera = false t.LightInfluence = 1 t.LightEmission = 0 t.Color = ColorSequence.new(Color3.fromRGB(148, 170, 200)) t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(0.8, 0.55), NumberSequenceKeypoint.new(1, 1) }) t.Parent = p return setmetatable({ p = p, a = a, b = b, t = t, on = false }, Track)
+	local p = host("track") local a, b = Instance.new("Attachment"), Instance.new("Attachment") a.Parent = p b.Parent = p local t = Instance.new("Trail") :: any t.Attachment0 = a t.Attachment1 = b t.Enabled = false t.Lifetime = 20 t.MinLength = 0.5 t.FaceCamera = false t.LightInfluence = 1 t.LightEmission = 0 t.Color = ColorSequence.new(Color3.fromRGB(148, 170, 200)) t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.74), NumberSequenceKeypoint.new(0.8, 0.8), NumberSequenceKeypoint.new(1, 1) }) t.Parent = p return setmetatable({ p = p, a = a, b = b, t = t, on = false }, Track)
 end
-function Track.add(s, x, y, z, sx, sy, sz, w, alpha) local L = Fx.look local c, d = V3(x, (if L then min(y, L:base(x, z) + 0.02) else y) + 0.012, z) * K, V3(sx, sy, sz) * (w * 0.5 * K) s.a.Position = c - d s.b.Position = c + d if not s.on then s.on = true s.t.Enabled = true end end
+function Track.add(s, x, y, z, sx, sy, sz, w, alpha) local L = Fx.look local c, d = V3(x, (if L then min(y, L:base(x, z) + 0.02) else y) + 0.012, z) * K, V3(sx, sy, sz) * (min(w, 0.5) * 0.5 * K) s.a.Position = c - d s.b.Position = c + d if not s.on then s.on = true s.t.Enabled = true end end
 function Track.lift(s) if s.on then s.on = false s.t.Enabled = false end end
 function Track.clear(s) s:lift() s.t:Clear() end
 function Track.imprint() end function Track.own() end
