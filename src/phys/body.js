@@ -78,6 +78,8 @@ export class RiderPhysics {
   keep() { for (let i = 0; i < NP; i++) { this.pp[i].copy(this.p[i]); this.pq[i].copy(this.q[i]); } }
   mass(i) { return MASS[i][0]; }
   force(i, F, at) { if (this.log) this.log.push({ i, step: this.k, tag: this.tag, f: F.clone(), at: at ? at.clone() : null }); const O = this.O; at ? this.b[i].applyImpulseAtPoint({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, { x: at.x - O.x, y: at.y - O.y, z: at.z - O.z }, true) : this.b[i].applyImpulse({ x: F.x * DT, y: F.y * DT, z: F.z * DT }, true); }
+  /** Zmienia prędkość całego ciała o `d` razy `k`, nie ruszając go w stawach. */
+  nudge(d, k) { for (let i = 0; i < MASS.length; i++) this.force(i, _sh.copy(d).multiplyScalar((k * MASS[i][0]) / DT)); }
   /** Jednakowe przyspieszenie w poziomie dla całego ciała, bez obracania go. */
   shove(x, z) { for (let i = 0; i < MASS.length; i++) { _sh.set(x * MASS[i][0], 0, z * MASS[i][0]); this.force(i, _sh); } }
   torque(i, T, k = 1) { if (this.log) this.log.push({ i, step: this.k, tag: this.tag, t: T.clone().multiplyScalar(k) }); const s = DT * k; this.b[i].applyTorqueImpulse({ x: T.x * s, y: T.y * s, z: T.z * s }, true); }
@@ -101,7 +103,7 @@ export class RiderPhysics {
 
   /** Przeszkody w zasięgu ręki stają się prawdziwymi, nieruchomymi bryłami. */
   obstacles(list) {
-    const O = this.O, seen = _seen; seen.clear(); for (const o of list) { if (Math.hypot(o.x - this.p[0].x, o.z - this.p[0].z) > o.r + 4) continue; seen.add(o); if (this.obs.has(o)) continue; const h = 6; this.obs.set(o, this.w.createCollider(RAPIER.ColliderDesc.cylinder(h, o.r).setTranslation(o.x - O.x, o.top - h - O.y, o.z - O.z).setFriction(0.4).setRestitution(0.15).setCollisionGroups(0x00020001))); }
+    const O = this.O, seen = _seen; seen.clear(); for (const o of list) { if (Math.hypot(o.x - this.p[0].x, o.z - this.p[0].z) > o.r + 4) continue; seen.add(o); if (this.obs.has(o)) continue; const h = 6; this.obs.set(o, this.w.createCollider(RAPIER.ColliderDesc.cylinder(h, o.r).setTranslation(o.x - O.x, o.top - h - O.y, o.z - O.z).setFriction(0.6).setRestitution(0).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min).setCollisionGroups(0x00020001))); }
     for (const [o, c] of this.obs) if (!seen.has(o)) { this.w.removeCollider(c, false); this.obs.delete(o); }
   }
   clearObs() { for (const c of this.obs.values()) this.w.removeCollider(c, false); this.obs.clear(); }

@@ -57,14 +57,12 @@ export class Player {
     // lądowanie liczy się dopiero wtedy, gdy narciarz naprawdę je ustoi
     const p = this.pend; if (p) { p.t += h; p.err = Math.max(p.err, Math.abs(R.err), Math.abs(R.th) * 0.8); if (p.err > 0.55 && !p.told && p.air > 0.5) { p.told = true; this.unsteady = 0.8; this.cb.unsteady?.(); } if (p.t > (p.err > 0.4 ? 0.75 : 0.45) || (this.air && this.airT > 0.3)) this.settle(); }
     const box = R.ski[0].box || R.ski[1].box; if (box && !R.air) { const u = R.g0.ramp === box ? R.g0.u : this.u1; if (this.grind <= 0) { this.u0 = u; this.slideR = box; } this.u1 = u; this.grind += h; this.lostBox = 0; if (this.grind > 0.25) this.cb.grind?.(this.grind); } else if (this.grind > 0 && (this.lostBox = (this.lostBox || 0) + h) > 0.07) this.endGrind();
-    if (this.safeT <= 0) { const wall = Math.max(R.ski[0].wall, R.ski[1].wall); if (wall > 0.8 && R.sp > 7) return this.crash('Uderzenie w skocznię!'); this.obstacles(B, R); }
+    if (this.safeT <= 0) { const wall = Math.max(R.ski[0].wall, R.ski[1].wall); const side = Math.max(R.ski[0].wallV, R.ski[1].wallV) / (lerp(4.5, 2.6, clamp((R.sp - 5) / 11, 0, 1)) * R.k.stab); const r = R.g0.ramp, beside = !r || Math.abs(R.g0.v) > r.W / 2; /* wjazd w bok skoczni albo boksu z zewnątrz */ if ((wall > 0.8 && R.sp > 7) || (beside && (wall > 0.3 ? side > 1 : side > 1.3 && R.gndT > 0.15))) return this.crash('Uderzenie w skocznię!'); } this.obstacles(B, R);
   }
-  /** Uderzenie w drzewo, skałę czy słup; samo odbicie i bezwład liczy symulacja zderzeń. */
+  /** Uderzenie w drzewo, skałę czy słup (phys/impact.js) i przejazd tuż obok drzewa. */
   obstacles(B, R) {
-    const p = B.com, v = B.cv; for (const o of this.world.near(p.x, p.z)) {
-      if (p.y - 0.5 > o.top) continue; const dx = p.x - o.x, dz = p.z - o.z, q = Math.hypot(dx, dz), lim = o.r + 0.36;
-      if (q < lim) { if (-(v.x * dx + v.z * dz) / (q || 1) > 5.5 * R.k.stab) return this.crash(o.msg || 'Drzewo!'); } else if (o.tree && q < lim + 1.4 && R.sp > 14) { const t = this.near.get(o); if (!t || performance.now() - t > 5000) { this.near.set(o, performance.now()); this.cb.nearMiss?.(); } }
-    }
+    const p = B.com, L = this.world.near(p.x, p.z), o = R.impact.check(L); if (o && (this.safeT <= 0 || R.sp > 5)) { R.impact.crash(); return this.crash(o.msg || 'Drzewo!', true); } if (R.impact.on && R.impact.sev > 0.5) this.unsteady = 0.6;
+    if (R.sp > 14 && !R.impact.hit) for (const o of L) { if (!o.tree || p.y - 0.5 > o.top) continue; const q = Math.hypot(p.x - o.x, p.z - o.z); if (q > o.r + 1.76) continue; const t = this.near.get(o); if (!t || performance.now() - t > 5000) { this.near.set(o, performance.now()); this.cb.nearMiss?.(); } }
   }
 
   // ---------------------------------------------------------------- LOT: pomiar tego, co robi ciało
@@ -142,8 +140,8 @@ export class Player {
     }
     return (this.bumpT > 0 && !this.pend && R.lost !== 'front' && R.lost !== 'back' ? 'Uderzenie w skocznię!' : LOST[R.lost]) || LOST.side;
   }
-  crash(why) {
-    if (this.crashed) return; const R = this.rider, sp = R.B.cv.length(), air = this.pend?.air || (this.air ? this.airT : 0); if (!R.limp) { R.lost = 'hit'; R.fall(); } if (air) this.cb.air?.(air, 0, 0);
+  crash(why, hit = false) {
+    if (this.crashed) return; const R = this.rider, sp = R.B.cv.length(), air = this.pend?.air || (this.air ? this.airT : 0); if (!R.limp) { R.lost = 'hit'; R.fall(hit); } if (air) this.cb.air?.(air, 0, 0);
     const C = this.chain, lost = C ? Math.round((C.pot * this.combo) / 10) * 10 : 0; Object.assign(this, { crashed: true, crashT: 0, air: false, airT: 0, grind: 0, pend: null, unsteady: 0, trickLive: false, chain: null, combo: 1, comboT: 0, last: [], flipV: 0, spinV: 0 }); this.cb.crash?.(why, sp, lost);
   }
   /** Narciarz wstaje tam, gdzie leży. `force`: ostatnia deska ratunku, gdy jest zaklinowany i sam nie wstał; dopiero wtedy gra odstawia go na trasę. */

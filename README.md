@@ -60,7 +60,8 @@ Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progi
 - **Równowaga:** gra liczy środek masy, środek nacisku, obszar podparcia i zapas do jego krawędzi. Pochylenie w łuku utrzymuje siła odśrodkowa, a przód–tył nacisk na dzioby i piętki. Każda stopa przenosi go osobno i tak narciarz pilnuje kierunku, także w pługu. Gdy tracisz równowagę w bok, wychyl lewą gałkę w stronę, w którą lecisz: narty podjadą pod ciało.
 - **Rodzaje śniegu:** puch niesie nartę głębiej i hamuje, ubity trzyma krawędź, lód puszcza ją łatwo, jedzie szybciej i wydłuża hamowanie, a rozjeżdżony stok trzęsie i zwalnia. Leżą na trasie tam, gdzie powinny: puch po bokach, lód częściej na stromych odcinkach, nierówności częściej w dole i przy krawędziach.
 - **Stawy i kolizje:** kostki, kolana, biodra, barki i szyja mają granice ruchu. Narty zderzają się ze sobą i z nogami, a ręce i nogi opierają się o tułów i o siebie nawzajem, zamiast przez nie przechodzić. Nic nie jest przestawiane na siłę.
-- **Skocznie i siatki:** bok skoczni to ściana, która zatrzymuje, a siatka ochronna ugina się i wyhamowuje narciarza.
+- **Skały, drzewa i słupy:** liczy się prędkość sprzed zderzenia i miejsce trafienia. Im szybciej jedziesz, tym lżejsze zahaczenie nartą albo ciałem kończy się upadkiem; powyżej około 45 km/h przewraca niemal każde. Ciało pochłania uderzenie, więc narciarz nie odskakuje: o kamyk się potyka i sunie dalej, a na skale zostaje. Przy bardzo małej prędkości lekkie otarcie da się ustać.
+- **Skocznie i siatki:** bok skoczni to ściana, która zatrzymuje (szybki wjazd w nią to upadek), a siatka ochronna ugina się i wyhamowuje narciarza.
 - **Upadek i wstawanie:** kto traci równowagę na stojąco, ugina kolana i kładzie się na bok, a potem mięśnie wiotczeją. Narciarz wstaje tam, gdzie leży, siłami własnego ciała. Gra odstawia go na trasę tylko wtedy, gdy utknie, i wtedy o tym mówi.
 - **Zmiana krawędzi:** nogi miękną i uginają się pod ciałem, więc narty przechodzą na drugą stronę, nie wybijając ciała w górę. Przy bardzo szybkiej zmianie na około 0,1 s prawie tracą nacisk, jak u prawdziwego narciarza.
 - **Wybicie:** nogi prostują się tym mocniej, im głębszy był przysiad, a narty odrywają się od śniegu około 0,14 s po puszczeniu. Na zwykłym śniegu tułów rusza się w mniejszym zakresie, żeby nie przewrócić narciarza; pełny zamach pojawia się w ostatniej chwili przed progiem albo przy puszczeniu przysiadu.
@@ -68,7 +69,8 @@ Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progi
 - **Asysta:** cztery poziomy na tym samym silniku. OFF nie dodaje żadnej siły. LOW, MEDIUM i HIGH dokładają coraz silniejszy, ale ograniczony moment: na śniegu przy utracie równowagi, w locie przy hamowaniu obrotu i ustawieniu do lądowania. Asysta nie skręca, nie robi trików i ustępuje, gdy sam pracujesz gałką. Mając takie oparcie, narciarz może położyć się głębiej i szybciej, a narty zaczynają łuk, jeszcze zanim ciało zdąży się pochylić. Ta sama gałka daje więc z asystą szybszy i ciaśniejszy skręt. OFF jest wyraźnie trudniejszy: najpierw trzeba przechylić ciało, a na muldach, w głębokim puchu i na lodzie trzeba prowadzić go delikatnie.
 - **Ubranie:** tułów, rękawy i nogawki to tkanina z 672 cząstek (Verlet) połączonych więzami rozciągania, ścinania i zginania. Działają na nią pęd powietrza, bezwładność i grawitacja, a zderza się z ciałem, udami, butami i śniegiem. Ściągacze, paski plecaka i karnet to osobne sznurki, kołyszą się też pompon i włosy.
 - **Chwyty:** dłoń sięga do wybranego miejsca na narcie i zaciska się na nim prawdziwym stawem. Pozy mieszczą się w zakresie ruchu buta, kolan i bioder.
-- **Kamera:** ma bezwładność w pionie, więc garby i lądowania nie szarpią obrazem, ale nie opóźnia skrętu.
+- **Kamera:** jedzie po wygładzonej linii stoku policzonej z terenu przed nartami i za nimi, więc nierówności przy dużej prędkości nie trzęsą obrazem, a skręt i skok nie są opóźnione. Kadr drga tylko po twardym lądowaniu i upadku (można to wyłączyć).
+- **Nogi przy dużej prędkości:** od około 60 km/h cała noga składa się nad garbem na czas, według nachylenia, jakie czują narty, więc ciało jedzie spokojniej.
 - **Szczegółowość ubrań:** im dalej kamera, tym rzadziej liczona jest tkanina, a powyżej 48 m wcale. Inni narciarze mają ją tylko z bliska.
 - **Krok:** stały, 240 razy na sekundę, niezależny od liczby klatek, z interpolacją obrazu.
 - **Podgląd fizyki** (`F` albo SETTINGS): bryły kolizji, stawy i ich osie, środek masy i nacisku, obszar podparcia, punkty kontaktu, siły nacisku i tarcia, prędkości, krawędzie, ugięcie i skręcenie każdej narty oraz siły na ciele. Każdą warstwę można wyłączyć osobno.
@@ -126,7 +128,7 @@ Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym u
 | `src/phys/controller.js`, `lower.js`, `upper.js`, `edge.js` | gałki, nogi, tułów, kąt krawędzi |
 | `src/phys/balance.js`, `legs.js`, `pose.js` | równowaga, siła nóg, poza docelowa |
 | `src/phys/ski.js`, `skigeo.js`, `contact.js`, `snowsurface.js` | narta, jej wymiary, kontakt ze śniegiem, własności śniegu |
-| `src/phys/air.js`, `landing.js`, `assist.js`, `fall.js` | lot, lądowanie, asysta, upadek i wstawanie |
+| `src/phys/air.js`, `landing.js`, `assist.js`, `impact.js`, `fall.js` | lot, lądowanie, asysta, uderzenia w przeszkody, upadek i wstawanie |
 | `src/phys/tune.js` | wszystkie parametry: sterowanie, gałki, lot |
 | `src/debug.js` | podgląd fizyki |
 | `src/player.js` | rozpoznawanie trików, ocena lądowania, upadki |
@@ -167,6 +169,8 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 - **lot:** wybicie, obroty od 180 do 1080, backflip, frontflip, kombinacje, chwyty, ruch nóg, zachowanie momentu pędu,
 - **lądowania:** ugięcie nóg, odbicie, poprawianie małych błędów, upadki po złym ustawieniu,
 - **ciało klatka po klatce:** stawy, przenikanie rąk, nóg i tułowia, przeskoki, upadki na każdym śniegu, wstawanie na miejscu, bok skoczni, siatka,
+- **uderzenia (`impact.test.mjs`):** kamienie, skały, drzewa i boki skoczni przy różnych prędkościach: upadek, brak odbicia, czysty przejazd obok i wstawanie przy przeszkodzie,
+- **kamerę (`camera.test.mjs`):** spokój obrazu na falach śniegu przy 90–130 km/h i brak opóźnienia na równym stoku,
 - **śnieg:** przyczepność, opór i nierówności każdego rodzaju,
 - **narty klatka po klatce:** połączenie z butem, wbijanie w śnieg, zderzenia, przeskoki, drgania,
 - **Alpy (`massif.test.mjs`):** miejsca startu, wysokości prawdziwych szczytów, ciągłość terenu, udział terenu poza trasami, przejazdy trzema stromymi trasami (także z Mont Blanc), elementy wszystkich parków i halfpipe,

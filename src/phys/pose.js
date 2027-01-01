@@ -16,7 +16,7 @@ export function stance(r, o) {
   for (const e of [0, 1]) { const s = e ? 1 : -1, F = tp[11 + e]; F.set(s * o.w + (o.foot?.[e][0] || 0), o.foot?.[e][1] || 0, o.foot?.[e][2] || 0); euler(tq[11 + e], o.pit?.[e] || 0, o.yaw[e], o.edge[e]); tp[14 + e].copy(F); tq[14 + e].copy(tq[11 + e]); }
   // wysokość bioder wynika z długości nogi zewnętrznej (przy jeździe na wprost obie są równe)
   let y = 9; for (const e of [0, 1]) { if (o.free === e) continue; const s = e ? 1 : -1, A = _d.set(s * DIM.hip[0], DIM.hip[1], 0).applyQuaternion(tq[0]), K = _e.fromArray(DIM.ankle).applyQuaternion(tq[11 + e]).add(tp[11 + e]), dx = (o.hx0 ?? o.hx) + A.x - K.x, dz = r.offZ + A.z - K.z; y = Math.min(y, K.y - A.y + Math.sqrt(Math.max(0.04, o.leg * o.leg - dx * dx - dz * dz))); }
-  r.yLeg = y; r.reachY = y + 0.8 - o.leg; r.hipT = o.y ? Math.min(y, o.y) : y; hip.set(o.hx, r.hipT, r.offZ);
+  r.yLeg = y; r.reachY = y + 0.8 - o.leg; r.hipT = (o.y ? Math.min(y, o.y) : y) - (o.dip || 0); hip.set(o.hx, r.hipT, r.offZ);
   // kręgosłup dzieli zgięcie po połowie między odcinek lędźwiowy a piersiowy
   tq[13].slerpQuaternions(tq[0], tq[1], 0.5); tp[13].fromArray(DIM.lumP).applyQuaternion(tq[0]).add(hip); _v.fromArray(DIM.thoS).applyQuaternion(tq[13]).add(tp[13]); tp[1].fromArray(DIM.thoC).negate().applyQuaternion(tq[1]).add(_v); _v.fromArray(DIM.neckC).applyQuaternion(tq[1]).add(tp[1]); tp[2].fromArray(DIM.neckH).negate().applyQuaternion(tq[2]).add(_v);
   for (const e of [0, 1]) {

@@ -30,7 +30,7 @@ export const TUNE = {
   // Nogi (legs.js): długość `L0`, `Lc`, `Lv`, `Ls`, sprężyna i tłumienie `legW`, `legZ`, granice siły `legA`, `nMin`, wysokość ciała `y*`, `rise*`,
   // wybieranie muld `lk*`
   L0: 0.75, Lc: 0.44, Lv: 0.03, Ls: 0.03081, tkL: 0.58, knF: 0.04, legW: 6.319, legZ: 1.383, legA: 137.1, nMin: -0.3, yW: 16.01, yAd: 6.583, yAu: 4.407,
-  yFA: 0.811, yFF: 0.6, yLg: 0.05765, rise: 1.284, riseT: 0.8, lkT: 0.1618, lkP: 1, lkK: 0.9976, lkY: 0.08813, xA: 0.3306,
+  yFA: 0.811, yFF: 0.6, yLg: 0.05765, rise: 1.284, riseT: 0.8, lkT: 0.1618, lkL: 0.027, lkA: 16, lkB: 23, lkP: 1, lkK: 0.9976, lkY: 0.08813, xA: 0.3306,
   // Podział ciężaru między narty: `share`, `shareD`, `sh*`, mocniej na wprost `stS`; utrzymanie rozstawu i równoległości nart `p*`
   share: 3.736, shareD: 0.9214, sh0: 0.00523, shF: 0.3938, shM: 0.5, stS: 1.607, pS: 26, pSm: 700, pF: 22, pFm: 400, pN: 32, pNm: 700, pY: 30, pYm: 180,
   pP: 22,

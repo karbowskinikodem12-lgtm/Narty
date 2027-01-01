@@ -25,7 +25,7 @@ const floated = (snow, k) => { snow.k *= 1 + snow.pow * (k - 1); return snow; };
 export class SkiContactSolver {
   float = 1;
   /** Układ narty `S` w tym kroku; od nowa liczy sumę sił (F) i momentów (T) względem środka układu buta. */
-  begin(S, B) { const i = S.i, q = B.q[i]; this.q = q; this.p = B.p[i]; this.V0 = B.v[i]; this.W = B.o[i]; X.set(1, 0, 0).applyQuaternion(q); Y.set(0, 1, 0).applyQuaternion(q); Z.set(0, 0, 1).applyQuaternion(q); F.set(0, 0, 0); T.set(0, 0, 0); S.box = null; S.wall = 0; S.side = false; S.sink = 0; }
+  begin(S, B) { const i = S.i, q = B.q[i]; this.q = q; this.p = B.p[i]; this.V0 = B.v[i]; this.W = B.o[i]; X.set(1, 0, 0).applyQuaternion(q); Y.set(0, 1, 0).applyQuaternion(q); Z.set(0, 0, 1).applyQuaternion(q); F.set(0, 0, 0); T.set(0, 0, 0); S.box = null; S.wall = S.wallV = 0; S.side = false; S.sink = 0; }
   push() { F.add(f); T.add(_t.crossVectors(r, f)); }
 
   /** 1. Gdzie narta dotyka śniegu: zagłębienie obu krawędzi, prędkość względna i nacisk bez uwzględnienia ruchu belki. */
@@ -35,7 +35,7 @@ export class SkiContactSolver {
       let gap = (g.h - c.y) * g.ny, bx = g.ramp?.box ? g.ramp : null; S.pt[s].copy(c); S.nn[s].copy(n);
       // bok boksu albo poręczy to ścianka: narta, która w nią wjedzie, jest odpychana w bok i dalej jedzie po śniegu obok
       if (bx && gap > 0.13) { _t.set(Math.cos(bx.yaw), 0, -Math.sin(bx.yaw)).multiplyScalar(g.v < 0 ? -1 : 1); f.copy(_t).multiplyScalar(clamp(16000 * (bx.W / 2 - Math.abs(g.v)) - 160 * v.dot(_t), 0, 1500)); this.push(); S.side = true; gap -= g.add * g.ny; bx = null; }
-      const wp = bx || !g.ramp ? 0 : wallOf(g, c.y, 0, _t); if (wp) { S.wall = Math.max(S.wall, g.h - c.y); f.copy(_t).multiplyScalar(clamp(16000 * Math.min(wp, 0.12) - 160 * v.dot(_t), 0, 2500)); this.push(); S.side = true; continue; }
+      const wp = bx || !g.ramp ? 0 : wallOf(g, c.y, 0, _t); if (wp) { S.wall = Math.max(S.wall, g.h - c.y); if (_t.y > 0) S.wallV = Math.max(S.wallV, -v.dot(_t)); /* tylko boki: czoło progu muskają piętki przy wybiciu */ f.copy(_t).multiplyScalar(clamp(16000 * Math.min(wp, 0.12) - 160 * v.dot(_t), 0, 2500)); this.push(); S.side = true; continue; }
       if (s === 3) S.alt = clamp(-gap, -0.1, 3); if (gap < -0.12) continue; if (g.h - c.y > 0.42 && Y.y > 0.3) S.wall = Math.max(S.wall, g.h - c.y);
       const cy = Y.dot(n), tilt = clamp(X.dot(n) + S.twist[s] * cy, -1, 1), snow = floated(snowAt(g, bx, sp, P.snow), this.float), vb = v.dot(n) - S.bv[s] * cy, h = HW[s] * tilt; pressure(snow, gap + h, vb, P1); pressure(snow, gap - h, vb, P2); // lewa i prawa krawędź
       if (P1.N + P2.N <= 0 && gap < -0.03) continue; if (bx) S.box = bx;

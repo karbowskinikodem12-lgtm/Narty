@@ -19,6 +19,7 @@ import { LegPhysics } from './legs.js';
 import { JointController } from './joints.js';
 import { AirPhysics } from './air.js';
 import { LandingController } from './landing.js';
+import { ImpactPhysics } from './impact.js';
 import { AssistanceController } from './assist.js';
 import { FallController } from './fall.js';
 
@@ -30,7 +31,7 @@ export class Rider {
     this.tp = Array.from({ length: NP }, V); this.tq = Array.from({ length: NP }, Q); this.tcom = V(); this.n = V(); this.f = V(); this.s = V(); this.t = V(); this.sup = V(); this.Fs = V(); this.g = {}; this.g0 = {}; this.air3 = { u: V(), f: V(), s: V(), w: V(), want: V(), q: Q(), I: 12, left: 0, goal: V(), set: false };
     this.cmd = {}; this.aim = {}; // zamiar kroku i poza docelowa, wspólne dla części
     this.stick = new RiderController(this); this.balance = new RiderBalance(this); this.lower = new LowerBodyPhysics(this); this.upper = new UpperBodyPhysics(this); this.edges = new SkiEdgeController(this); this.legs = new LegPhysics(this); this.joints = new JointController(this);
-    this.flight = new AirPhysics(this); this.landing = new LandingController(this); this.aid = new AssistanceController(this); this.down = new FallController(this); this.reset();
+    this.flight = new AirPhysics(this); this.landing = new LandingController(this); this.aid = new AssistanceController(this); this.down = new FallController(this); this.impact = new ImpactPhysics(this); this.reset();
   }
   reset() {
     Object.assign(this, {
@@ -47,7 +48,7 @@ export class Rider {
       actT: 0, shift: 0, legA: 0, spread: 0, crossA: 0, tuckA: 0, rollC: 0, footZ: 0, ppC: 0.05, gk: null,
       // upadek
       limp: false, lost: null, lostT: 0, rise: null, tum: null });
-    this.n.set(0, 1, 0); this.f.set(0, 0, -1); this.Fs.set(0, 1, 0); for (const s of this.ski) s.reset(); this.balance.reset(); this.legs.reset(); this.landing.reset(); this.joints.look = null; this.B.setTone(1);
+    this.n.set(0, 1, 0); this.f.set(0, 0, -1); this.Fs.set(0, 1, 0); for (const s of this.ski) s.reset(); this.balance.reset(); this.legs.reset(); this.landing.reset(); this.impact.reset(); this.joints.look = null; this.B.setTone(1);
   }
   /** Stawia narciarza na śniegu w pozycji zjazdowej. */
   place(x, z, yaw, speed = 0) {
@@ -61,15 +62,16 @@ export class Rider {
     const B = this.B; B.tag = 'mięśnie'; const [A, D] = this.ski, W = this.world; this.balance.sense(this.landing.contact()); this.balance.curve(); this.stick.read(inp);
     if (this.rise) this.down.rising(); else if (this.tum) this.down.tumble(); else if (!this.limp) { if (this.air) { this.flight.pose(); this.aid.air(this.land); } else this.ground(inp); this.joints.drive(); }
     B.tag = 'mięśnie'; this.legs.pair(); this.flight.grips(); B.tag = 'śnieg'; this.k.heap = this.air ? 0 : 0.36 * this.plow * smooth(6, 15, this.sp); /* w pługu narty zgarniają przed sobą śnieg: im szybciej, tym mocniej to hamuje */ this.load = A.apply(B, W, this.k, this.sp) + D.apply(B, W, this.k, this.sp);
-    B.tag = 'upadek'; bodyContact(B, W, this.hit); this.netIn = netContact(B, W, this.hit, (this.net ||= new THREE.Vector4())) || 0; B.tag = 'powietrze'; this.drag(); B.obstacles(W.near(B.p[0].x, B.p[0].z)); B.step();
+    B.tag = 'upadek'; bodyContact(B, W, this.hit); this.netIn = netContact(B, W, this.hit, (this.net ||= new THREE.Vector4())) || 0; B.tag = 'powietrze'; this.drag(); B.tag = 'zderzenie'; this.impact.absorb(); B.obstacles(W.near(B.p[0].x, B.p[0].z)); B.step();
   }
   ground(inp) {
-    const c = this.cmd, o = this.aim; this.lower.begin(c, inp); this.lower.brake(c); this.lower.lean(c); this.edges.solve(c); this.lower.steer(c); this.legs.height(c); this.lower.feet(c, o); this.upper.ground(c, o); stance(this, o);
+    const c = this.cmd, o = this.aim; this.lower.begin(c, inp); this.lower.brake(c); this.lower.lean(c); this.edges.solve(c); this.lower.steer(c); this.legs.height(c); this.lower.feet(c, o); this.upper.ground(c, o); o.dip = this.legs.dip(); stance(this, o); o.dip = 0;
     this.legs.anchor(c); this.legs.push(c); this.thr = this.upper.takeoff(clamp(this.load / 348, 0, 1)); this.balance.press(c, this.thr); this.aid.ground(c);
   }
   /** Opór powietrza: rośnie z kwadratem prędkości i zależy od sylwetki. Powyżej ok. 50 km/h narciarz składa się ciaśniej, więc szybka jazda jest naprawdę szybka. */
   drag() { const v = this.B.cv, s = v.length(); if (s < 0.5) return; const tall = clamp((this.H - 0.4) / 0.25, 0, 1), cda = this.limp ? 0.5 : lerp(0.2, 0.52, this.air ? 0.6 : tall) * (this.air ? 1 : 1 - 0.36 * smooth(13, 27, s)) * this.k.drag; _v.copy(v).multiplyScalar(-0.5 * 1.1 * cda * s * 0.5); this.B.force(1, _v); this.B.force(0, _v); }
 
   getUp(yaw) { this.down.getUp(yaw); }
-  fall() { this.down.start(); }
+  /** `hit`: uderzenie w przeszkodę – mięśnie puszczają od razu, bez układania się na śniegu. */
+  fall(hit = false) { this.down.start(hit); }
 }

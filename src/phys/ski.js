@@ -22,7 +22,7 @@ const V = () => new THREE.Vector3(), solver = new SkiContactSolver();
 export class SkiPhysics {
   /** `i`: numer bryły narty. Tablice opisują siedem przekrojów i służą też podglądowi fizyki, śladom na śniegu i wyglądowi narty. */
   constructor(i) { const A = () => new Float64Array(NS), L = () => Array.from({ length: NS }, V); Object.assign(this, { i, slipS: A(), bend: A(), bv: A(), twist: A(), dip: A(), FN: A(), FS: A(), FD: A(), psi: A(), on: A(), FD0: A(), FY: A(), g: Array.from({ length: NS }, () => ({})), pt: L(), nn: L(), ll: L(), tt: L(), n: V(), F: V() }); this.reset(); }
-  reset() { for (const a of [this.slipS, this.bend, this.bv, this.twist, this.FN, this.FS, this.FD, this.on, this.dip, this.FD0, this.FY]) a.fill(0); Object.assign(this, { load: 0, loadS: 0, edge: 0, lat: 0, vLat: 0, vLong: 0, cop: 0, wall: 0, sink: 0, alt: 0, pow: 0, box: null, side: false, front: 0, rear: 0, energy: 0 }); this.n.set(0, 1, 0); }
+  reset() { for (const a of [this.slipS, this.bend, this.bv, this.twist, this.FN, this.FS, this.FD, this.on, this.dip, this.FD0, this.FY]) a.fill(0); Object.assign(this, { load: 0, loadS: 0, edge: 0, lat: 0, vLat: 0, vLong: 0, cop: 0, wall: 0, wallV: 0, sink: 0, alt: 0, pow: 0, box: null, side: false, front: 0, rear: 0, energy: 0 }); this.n.set(0, 1, 0); }
 
   /** Jeden krok: kontakt w przekrojach, ruch belki i siły przekazane na but. `k`: cechy nart, `sp`: prędkość jazdy. */
   apply(B, world, k, sp) {

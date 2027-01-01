@@ -146,8 +146,8 @@ const FINAL = {
     vec3 tone(vec3 c){ c *= 0.98 + 0.02 * c; float m = min(c.r, min(c.g, c.b)), o = m < 0.08 ? m - 6.25 * m * m : 0.04; c -= o * 0.9; float p = max(c.r, max(c.g, c.b)), s = 0.70; if (p < s) return c; float d = 1.0 - s, n = 1.0 - d * d / (p + d - s); c *= n / p; float g = 1.0 - 1.0 / (0.20 * (p - n) + 1.0); return mix(c, vec3(n), g); }
     void main(){
       vec2 d = vUv - uCenter; float r = length(d * vec2(uAspect, 1.0)); vec3 c = texture2D(tDiffuse, vUv).rgb;
-      if (uBlur > 0.004) { float k = uBlur * smoothstep(0.22, 0.95, r); float j = h2(vUv * 917.0 + uTime) * 0.6; vec3 s = c; for (int i = 1; i < 10; i++) s += texture2D(tDiffuse, vUv - d * k * (float(i) - j) / 9.0).rgb; c = s / 10.0; }
-      if (uFrost > 0.01) { float a = atan(d.y, d.x); float st = n2(vec2(a * 38.0, uTime * 9.0 + r * 1.5)); c += vec3(0.8, 0.88, 1.0) * smoothstep(0.86, 1.0, st) * smoothstep(0.38, 1.0, r) * uFrost * 0.35; }
+      if (uBlur > 0.004) { float k = uBlur * smoothstep(0.22, 0.95, r); float j = h2(vUv * 917.0) * 0.6; vec3 s = c; for (int i = 1; i < 10; i++) s += texture2D(tDiffuse, vUv - d * k * (float(i) - j) / 9.0).rgb; c = s / 10.0; }
+      if (uFrost > 0.01) { float a = atan(d.y, d.x); float st = n2(vec2(a * 38.0, uTime * 3.0 + r * 1.5)); c += vec3(0.8, 0.88, 1.0) * smoothstep(0.86, 1.0, st) * smoothstep(0.38, 1.0, r) * uFrost * 0.22; }
       c = tone(c * uExp);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, 1.06); c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
       c *= 1.0 - uVig * smoothstep(0.45, 1.25, r); c = mix(c, vec3(1.0), uHurt);

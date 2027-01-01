@@ -55,9 +55,9 @@ export function jump(world, stick, hold, { v = 17, crouch = 1, before = 0.4, ass
  * `y`, `p`: zamierzony obrót i salto w stopniach, `type`: rodzaj skoczni (bez niego największa na trasie). `skill: false` to gracz, który puszcza gałki po rozkręceniu i niczego nie poprawia.
  */
 export function pilot(world, v, { y = 0, p = 0 }, { assist = 0, skill = true, lag = 0.2, type = null } = {}) {
-  const ramp = world.ramps.filter((r) => !r.box && !r.mound && (!type || r.type === type)).sort((a, b) => b.H - a.H)[0], see = [], sy = Math.sign(y), sp = Math.sign(p), clip = (x, m) => Math.max(-m, Math.min(m, x)); let off = null, pu, doneY = false, doneP = false;
+  const ramp = world.ramps.filter((r) => !r.box && !r.mound && (!type || r.type === type)).sort((a, b) => b.H - a.H)[0], see = [], sy = Math.sign(y), sp = Math.sign(p), clip = (x, m) => Math.max(-m, Math.min(m, x)); let off = null, down = null, pu, doneY = false, doneP = false;
   const r = ride(world, { T: 9, assist, setup: (P) => { P.spawn(1, 0); for (let i = 0; i < 30; i++) P.update(FRAME, REST); P.place(ramp.x, -(ramp.d - 24), ramp.yaw, v); },
-    each: (t, P) => { if (off === null && P.rider.air && -P.pos.z - ramp.d > ramp.L - 2.5) off = t; if (P.crashed && off !== null) return false; },
+    each: (t, P) => { if (off === null && P.rider.air && -P.pos.z - ramp.d > ramp.L - 2.5) off = t; if (P.crashed && off !== null) return false; down = off !== null && !P.rider.air && t > off + 0.3 ? down ?? t : null; if (down !== null && t - down > 1.5) return false; }, // skok kończy się 1,5 s po lądowaniu: dalej na trasie stoją już następne skocznie
     input: (t, P) => {
       const R = P.rider, A = R.air3, u = -P.pos.z - ramp.d, tz = off !== null ? t - off : -(ramp.L + 0.5 - u) / Math.max(5, R.sp); if (off === null) return { crouch: tz < -0.14 && tz > -1.1 ? 1 : 0, rx: tz > -0.35 ? -sy : 0, ry: tz > -0.35 ? -sp : 0 };
       const n = R.land?.n || R.n, pe = Math.atan2(V().crossVectors(A.u, n).dot(A.s), A.u.dot(n)) * DEG; pu = pu === undefined ? pe : pu + ((((pe - pu + 540) % 360) + 360) % 360) - 180;

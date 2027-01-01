@@ -11,9 +11,9 @@ export class FallController {
   constructor(r) { this.r = r; }
   standing() { return _v.set(0, 1, 0).applyQuaternion(this.r.B.q[0]).dot(this.r.n) > 0.4; }
   /** Ciało, które jeszcze stoi, najpierw się kładzie (`tumble`), a potem mięśnie tylko lekko hamują stawy. */
-  start() {
+  start(hit) {
     const r = this.r, k = TUNE, side = Math.abs(r.phi) > 0.04 ? -Math.sign(r.phi) : Math.abs(r.lx) > 0.1 ? Math.sign(r.lx) : r.th * r.vs < 0 ? -1 : 1; r.limp = true; r.B.release(0); r.B.release(1);
-    r.tum = r.air || !this.standing() ? null : { t: 0, s: side, h: r.hipT, f: r.lost === 'front' ? k.tuF : r.lost === 'back' ? -k.tuB : 0 }; r.B.setTone(r.tum ? k.tuT : 0.05, r.tum ? k.tuL : 0.05);
+    r.tum = hit || r.air || !this.standing() ? null : { t: 0, s: side, h: r.hipT, f: r.lost === 'front' ? k.tuF : r.lost === 'back' ? -k.tuB : 0 }; r.B.setTone(r.tum ? k.tuT : 0.05, r.tum ? k.tuL : 0.05);
   }
   /**
    * Narciarz, który traci równowagę na stojąco, nie zawisa zgięty nad nartami: kolana się uginają, a biodra uciekają w bok poza narty, więc ciężar ciała je przewraca.

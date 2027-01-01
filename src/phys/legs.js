@@ -10,19 +10,24 @@ const _v = V(), _w = V(), _r = V(), _x = V(), _y = V(), _z = V(), _e = V(), _q =
 export class LegPhysics {
   constructor(r) { this.r = r; this.reset(); }
   /** `dh`: o ile śnieg pod narciarzem wystaje ponad wygładzoną linię terenu, `dv`: różnica prędkości pionowej względem niej. */
-  reset() { this.k = 0; this.ds = this.tds = this.dh = this.dv = this.am = this.tdh = this.tdv = this.tam = 0; this.g = {}; }
+  reset() { this.b = this.w = this.tb = this.tw = this.hi = this.tdv0 = 0; this.k = 0; this.ds = this.tds = this.dh = this.dv = this.am = this.tdh = this.tdv = this.tam = 0; this.g = {}; }
   /** Narciarz widzi teren przed sobą, więc nogi zbierają muldy, a ciało jedzie po linii wygładzonej z kilku punktów wzdłuż toru jazdy. */
   look() {
     const r = this.r, W = r.world, c = r.B.com, vx = r.B.cv.x, vz = r.B.cv.z, vh = Math.hypot(vx, vz), g = this.g;
     if (this.k++ % 4 === 0) {
-      let dh = 0, dv = 0, am = 0, ds = 0; if (vh > 3 && !r.air && !(r.g0.ramp && r.g0.u > -3)) {
-        const st = clamp(vh * TUNE.lkT, 1, 3), ux = (vx / vh) * st, uz = (vz / vh) * st; let S = 0, Sx = 0, h0 = 0, h1 = 0, hm = 0, off = 0; for (let i = -2; i <= 2; i++) { W.ground(c.x + ux * i, c.z + uz * i, g); if (g.ramp) off = 1; const h = g.h; S += h; Sx += h * i; if (i === 0) hm = h; if (i === -1) h0 = h; if (i === 1) h1 = h; }
-        const b = Sx / 10 / st, bl = (h1 - h0) / (2 * st), ny = r.n.y; dh = off ? 0 : (hm - S / 5) * ny; dv = off ? 0 : clamp((bl - b) * vh * ny, -2.5, 2.5); const w = 1 - smooth(0.16, 0.3, Math.abs(dh)); dh *= w; dv *= w; am = Math.abs(dh); ds = off ? 0 : (-(r.n.x * vx + r.n.z * vz) / vh / ny - b) * w;
+      let dh = 0, dv = 0, am = 0, ds = 0, b_ = 0, w_ = 0; if (vh > 3 && !r.air && !(r.g0.ramp && r.g0.u > -3)) {
+        const st = clamp(vh * TUNE.lkT, 1, 3), ux = (vx / vh) * st, uz = (vz / vh) * st; let S = 0, Sx = 0, h0 = 0, h1 = 0, hm = 0, off = 0; for (let i = -2; i <= 2; i++) { W.ground(c.x + vx * this.hi * TUNE.lkL + ux * i, c.z + vz * this.hi * TUNE.lkL + uz * i, g); if (g.ramp) off = 1; const h = g.h; S += h; Sx += h * i; if (i === 0) hm = h; if (i === -1) h0 = h; if (i === 1) h1 = h; }
+        const b = Sx / 10 / st, bl = (h1 - h0) / (2 * st), ny = r.n.y; dh = off ? 0 : (hm - S / 5) * ny; dv = off ? 0 : clamp((bl - b) * vh * ny, -2.5, 2.5); const w = 1 - smooth(0.16, 0.3, Math.abs(dh)); dh *= w; dv *= w; b_ = b; w_ = off ? 0 : w; am = Math.abs(dh); ds = off ? 0 : (-(r.n.x * vx + r.n.z * vz) / vh / ny - b) * w;
       }
-      this.tdh = dh; this.tdv = dv; this.tam = am; this.tds = ds; this.hx = vh > 1 ? vx / vh : 0; this.hz = vh > 1 ? vz / vh : 0;
+      this.tb = b_; this.tw = w_; this.tdh = dh; this.tdv0 = dv; this.tam = am; this.tds = ds; this.hx = vh > 1 ? vx / vh : 0; this.hz = vh > 1 ? vz / vh : 0;
     }
-    this.ds += (this.tds - this.ds) * 0.2; this.dh += (this.tdh - this.dh) * 0.2; this.dv += (this.tdv - this.dv) * 0.2; this.am += (this.tam - this.am) * (this.tam > this.am ? 0.05 : 0.006);
+    // przy dużej prędkości nachylenie pod nartami bierzemy wprost z nart (`r.n`), a nie z próbek co 3 m: spóźniona poprawka wzmacniałaby nierówności
+    this.hi = smooth(TUNE.lkA, TUNE.lkB, vh); this.w += (this.tw - this.w) * 0.2; this.b = this.w > 0.02 ? this.b + (this.tb - this.b) * 0.2 : this.tb; if (this.hi > 0) this.tdv = lerp(this.tdv0, clamp((-(r.n.x * vx + r.n.z * vz) / r.n.y - this.b * vh) * r.n.y, -2.5, 2.5) * this.w, this.hi); else this.tdv = this.tdv0;
+    this.ds += (this.tds - this.ds) * 0.2; this.dh += (this.tdh - this.dh) * 0.2; this.dv += (this.tdv - this.dv) * lerp(0.2, 1, this.hi); this.am += (this.tam - this.am) * (this.tam > this.am ? 0.05 : 0.006);
   }
+
+  /** O ile biodra mają zejść niżej nad garbem (m): cała noga, a nie tylko kolano, składa się na czas. */
+  dip() { return this.dh * this.hi; }
 
   /** Ciało trzyma się średniego nachylenia stoku, a za garbem obracają się tylko narty: o tyle ma być pochylone względem śniegu pod nartami. */
   level() { const n = this.r.n, f = this.r.f, a = this.ds * TUNE.lkP; if (!a) return 0; const x = n.x / n.y + a * this.hx, z = n.z / n.y + a * this.hz; return clamp(Math.atan2(x * f.x + f.y + z * f.z, x * n.x + n.y + z * n.z), -0.25, 0.25); }
