@@ -10,8 +10,8 @@ local Stage = {} Stage.__index = function(t, k) local v = Stage[k] if v ~= nil t
 
 -------------------------------------------------------------------- KRYSZTAŁY
 local Crystals = {} Crystals.__index = Crystals
-local function crystals(src: { any }, parent: Instance, world: any): any
-	local s = setmetatable({ list = src, parts = {}, far = {}, w = world }, Crystals) for i, c in src do local p = part(V3(0.63, 1.05, 0.63) * K, CF(c.x * K, c.y * K, c.z * K), Color3.fromRGB(70, 205, 255), Enum.Material.Neon, parent) local m = Instance.new("SpecialMesh") m.MeshType = Enum.MeshType.Sphere m.Parent = p p.CastShadow = false p.Transparency = 0.08 s.parts[i] = p end return s
+local function crystals(src: { any }, parent: Instance, world: any, model: any): any
+	local s = setmetatable({ list = src, parts = {}, far = {}, w = world }, Crystals) for i, c in src do local p = model:Clone() p.Size = V3(0.63, 1.05, 0.63) * K p.CFrame = CF(c.x * K, c.y * K, c.z * K) p.Color = Color3.fromRGB(95, 214, 255) p.Material = Enum.Material.SmoothPlastic p.Reflectance = 0.12 p.Transparency = 0.08 p.Parent = parent s.parts[i] = p end return s
 end
 function Crystals.reset(s) for i, c in s.list do c.got = false s.parts[i].Transparency = 0.08 end end
 function Crystals.collect(s, p): any local got = World.collect(s.w, p) for _, c in got do local i = table.find(s.list, c) if i then s.parts[i].Transparency = 1 end end return list(got) end
@@ -55,7 +55,7 @@ end
 -------------------------------------------------------------------- TRASA
 --- `assets`: gotowe części, `D`: dane fizyki, `def`: opis trasy z data.js. `q`: jakość grafiki.
 function Stage.new(assets: any, D: any, def: any, home: Instance, q: string?): any
-	local W = World.new(D.meta, D.blob, "freeride") :: any setmetatable(W, Stage) W.def = def W.course.def = def W.open = false W.t = 0 W.quality = q or "high" W.home = nil
+	local W = World.new(D.meta, D.blob, "freeride") :: any setmetatable(W, Stage) W.def = def W.gem = assets.models.crystal W.course.def = def W.open = false W.t = 0 W.quality = q or "high" W.home = nil
 	local src = assets["trail_" .. def.id] local F = Instance.new("Folder") F.Name = "trail" W.group = F W.src = src W.static = {} for _, n in { "terrain", "props", "cable", "far" } do local f = src:FindFirstChild(n) if f then local c = f:Clone() c.Parent = F W.static[n] = c end end
 	local kinds = Bake.kinds(assets.trees) local forest = Instance.new("Folder") forest.Name = "forest" forest.Parent = F W.forestDir = forest W.forest = Bake.forest(D, kinds) local live = Instance.new("Folder") live.Name = "live" live.Parent = F W.live = live
 	W.lift = lift(D.meta.lift, assets.models, live) local lamps = {} for i, l in D.meta.lamps do lamps[i] = { x = l[1], y = l[2], z = l[3] } end W.lampPos = lamps W.lit = {} for _, p in F:GetDescendants() do if p:GetAttribute("lit") then W.lit[#W.lit + 1] = p end end W.bulbs = {} for i = 1, 3 do local a = part(V3(0.2, 0.2, 0.2), CF(0, -5000, 0), Color3.new(1, 1, 1), SP, live) a.Transparency = 1 local l = Instance.new("PointLight") l.Range = 60 l.Color = Color3.fromRGB(255, 208, 154) l.Brightness = 0 l.Parent = a W.bulbs[i] = { a, l } end
@@ -65,7 +65,7 @@ local BASE = { race = "freeride", park = "freeride", freeride = "freeride", tric
 function Stage.setMode(W, mode: string)
 	local base = BASE[mode] World.setMode(W, base) W.mode = mode if mode == "race" then W.gates = nil end
 	local props = W.static.props local same = W.src.props:GetAttribute("same") if props then for _, f in props:GetChildren() do local m = string.match(f.Name, "^mode_(%w+)$") if m and m ~= "all" then W.modes = W.modes or {} W.modes[m] = f end end for m, f in W.modes or {} do local on = m == base or (same and base == "trick" and m == "freeride") f.Parent = if on then props else nil end end
-	if W.extra then W.extra:Destroy() end local X = Instance.new("Folder") X.Name = "extra" X.Parent = W.live W.extra = X local src = W.crystals W.crystals = crystals(src or {}, X, { crystals = src or {} }) W.gates = W.gates and gates(W.gates, X) or nil if mode == "race" then for i = 1, 3 do W:arch(W.course.len * i * 0.25, `MIĘDZYCZAS {i}`, X) end end
+	if W.extra then W.extra:Destroy() end local X = Instance.new("Folder") X.Name = "extra" X.Parent = W.live W.extra = X local src = W.crystals W.crystals = crystals(src or {}, X, { crystals = src or {} }, W.gem) W.gates = W.gates and gates(W.gates, X) or nil if mode == "race" then for i = 1, 3 do W:arch(W.course.len * i * 0.25, `MIĘDZYCZAS {i}`, X) end end
 end
 --- Łuk międzyczasu nad trasą.
 function Stage.arch(W, d: number, text: string, parent: Instance)

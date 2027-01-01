@@ -11,6 +11,11 @@ local V3 = Vector3.new
 local last = 0
 --- Oddaje sterowanie, gdy budowa trwa dłużej niż jedna klatka ekranu wczytywania.
 function Mesh.breathe() if Mesh.live and os.clock() - last > 0.045 then task.wait() last = os.clock() end end
+local busy, fail = 0, nil :: any
+--- W grze uruchamia budowę części obok innych (do sześciu naraz), bo na zamrożenie każdej siatki czeka się klatkę. W edycji buduje od razu.
+function Mesh.job(f: () -> ()) if not Mesh.live then f() return end while busy >= 6 do task.wait() end busy += 1 task.spawn(function() local ok, e = xpcall(f, debug.traceback) busy -= 1 if not ok then fail = e end end) end
+--- Czeka na wszystkie rozpoczęte części.
+function Mesh.wait() while busy > 0 do task.wait() end if fail then local e = fail fail = nil error(e, 0) end end
 --- Zwalnia pamięć siatek i obrazów z listy.
 function Mesh.free(L: { any }) for _, o in L do pcall(function() o:Destroy() end) end table.clear(L) end
 local function still(p: any) p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.Massless = true p.Locked = true end
@@ -26,7 +31,7 @@ function Mesh.build(name: string, o: any): any
 	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 local x, y, z = P[a], P[a + 1], P[a + 2] lx = math.min(lx, x) ly = math.min(ly, y) lz = math.min(lz, z) hx = math.max(hx, x) hy = math.max(hy, y) hz = math.max(hz, z) end
 	local cx, cy, cz = (lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2
 	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 v[i] = m:AddVertex(V3(P[a] - cx, P[a + 1] - cy, P[a + 2] - cz)) nn[i] = m:AddNormal(V3(N[a], N[a + 1], N[a + 2])) if C then c[i] = m:AddColor(Color3.new(C[a], C[a + 1], C[a + 2]), 1) end if U then u[i] = m:AddUV(Vector2.new(U[i * 2 - 1], U[i * 2])) end end
-	if o.bones then local id = {} for j, b in o.bones do id[j] = m:AddBone(b) end for i = 1, n do if used[i] then local q = o.B[i] local e = table.create(#q) for j = 1, #q do e[j] = id[q[j]] end m:SetVertexBones(v[i], e) m:SetVertexBoneWeights(v[i], o.W[i]) end end end
+	if o.bones then local id = {} for j, b in o.bones do local d = table.clone(b) d.CFrame = CFrame.new(-cx, -cy, -cz) * b.CFrame id[j] = m:AddBone(d) end for i = 1, n do if used[i] then local q = o.B[i] local e = table.create(#q) for j = 1, #q do e[j] = id[q[j]] end m:SetVertexBones(v[i], e) m:SetVertexBoneWeights(v[i], o.W[i]) end end end
 	local back = nil if o.two then back = {} for i = 1, n do if used[i] then local a = i * 3 - 2 back[i] = m:AddNormal(V3(-N[a], -N[a + 1], -N[a + 2])) end end end
 	for t = 1, #I, 3 do local i, j, k = I[t], I[t + 1], I[t + 2] if i == j or j == k or i == k then continue end
 		local f = m:AddTriangle(v[i], v[j], v[k]) m:SetFaceNormals(f, { nn[i], nn[j], nn[k] }) if C then m:SetFaceColors(f, { c[i], c[j], c[k] }) end if U then m:SetFaceUVs(f, { u[i], u[j], u[k] }) end

@@ -10,7 +10,7 @@ local function layer(name: string, order: number, parent: Instance): any local g
 local Loader = {} Loader.__index = Loader
 function Loader.new(parent: Instance): any local s = setmetatable({ gui = layer("PeaklineLoader", 60, parent) }, Loader) :: any return s end
 function Loader.on(s: any, name: string)
-	s.gui:ClearAllChildren() s.up = true s.gui.Enabled = true s.txt = text(name, 19, { f = "b", c = C.g2, x = 0.5 }) s.bar = Kit.bar(0, 3, { w = 300 }) local m = Kit.map.logomid local p = box({ name = "loader", w = "f", h = "f", btn = true, bg = C.w, a = 1, box({ col = true, ax = 0.5, gap = 22, pos = { 0.5, 0, 0.5, 0 }, at = { 0.5, 0.5 }, if m then Kit.pic("logomid", 190 * m[4] / m[5], 190) else text("PEAKLINE", 96, { f = "i", h = 110 }), s.bar, s.txt }) })
+	Kit.fit(workspace.CurrentCamera.ViewportSize) s.gui:ClearAllChildren() s.up = true s.gui.Enabled = true s.txt = text(name, 19, { f = "b", c = C.g2, x = 0.5 }) s.bar = Kit.bar(0, 3, { w = 300 }) local m = Kit.map.logomid local p = box({ name = "loader", w = "f", h = "f", btn = true, bg = C.w, a = 1, box({ col = true, ax = 0.5, gap = 22, pos = { 0.5, 0, 0.5, 0 }, at = { 0.5, 0.5 }, if m then Kit.pic("logomid", 190 * m[4] / m[5], 190) else text("PEAKLINE", 96, { f = "i", h = 110 }), s.bar, s.txt }) })
 	p.Selectable = false Kit.grad(p, 90, { { 0, 1 }, { 1, 1 } }, ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(7, 9, 13)), ColorSequenceKeypoint.new(0.45, Color3.fromRGB(11, 15, 21)), ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 42, 56)) })) p.Parent = s.gui s.p = p
 end
 function Loader.set(s: any, k: number, t: string?) if s.bar and s.bar.Parent then Kit.tween(s.bar.fill, 0.2, { Size = UDim2.fromScale(k, 1) }) if t then s.txt.Text = t end end end

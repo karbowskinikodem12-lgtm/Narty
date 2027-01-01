@@ -42,13 +42,16 @@ local function sheet(data: any, it: any, c: { number }): buffer
 	local w, h = c[3], c[4] local o = buffer.create(w * h * 4) for i = 0, w * h - 1 do buffer.writeu32(o, i * 4, 0xff1e1815) end for _, z in it.zones do local b = Blob.bytes(data.blob, z.d) local zx, zy = z.x - c[1], z.y - c[2] if zx < 0 or zy < 0 or zx + z.w > w or zy + z.h > h then continue end for y = 0, z.h - 1 do buffer.copy(o, ((y + zy) * w + zx) * 4, b, y * z.w * 4, z.w * 4) end end return o
 end
 local NPC = { { "s3", "j1", "p1", "h1", "g1" }, { "s5", "j3", "p3", "h3", "g3" }, { "s8", "j5", "p5", "h5", "g5" }, { "s11", "j7", "p7", "h7", "g7" }, { "s14", "j9", "p9", "h9", "g9" }, { "s17", "j11", "p11", "h2", "g2" } }
+local lazy: { [string]: any } = {} local made: any = nil -- przedmioty do zbudowania w grze na żądanie i opis gotowych
 --- Buduje części wszystkich przedmiotów. Opis, z czego składa się każdy z nich, trafia do wartości `map`.
 function Rig.bake(data: any, parent: Instance, log: any?)
-	local F = Instance.new("Folder") F.Name = "gear" F.Parent = parent local parts = Instance.new("Folder") parts.Name = "parts" parts.Parent = F local npc = Instance.new("Folder") npc.Name = "npc" npc.Parent = F local M, bind = data.meta, bindings(data.meta) local map, done = { items = {}, heads = {}, tones = M.tones, hairs = M.hairs }, {} local art = {}
+	local F = Instance.new("Folder") F.Name = "gear" F.Parent = parent local parts = Instance.new("Folder") parts.Name = "parts" parts.Parent = F local npc = Instance.new("Folder") npc.Name = "npc" npc.Parent = F local M, bind = data.meta, bindings(data.meta) local map, done = { items = {}, heads = {}, tones = M.tones, hairs = M.hairs }, {}
 	local function use(id: number, cat: string?, it: any, f: number): { any } -- części jednego kawałka: [nazwa, kolor albo "art"]
-		local crop = cat and cropOf(cat, it) local key = `{id}_{f}{if crop == SUIT then "s" else ""}` local L = done[key] if not L then L = {} done[key] = L for g, G in cut(data, id, crop, it and it.zones) do local p = weld(`gear_{key}_{g}`, { G }, bind, if cat == "jackets" or cat == "pants" then FIT[f] else nil) p.Parent = parts L[#L + 1] = { p.Name, g } end task.wait() end return L end
-	for cat, list in M.items do for _, it in list do local f = 1 if it.fit then local v = it.fit[1] f = if v < 0.004 then 1 elseif v < 0.0125 then 2 else 3 end local o = {} for _, id in it.hi do for _, q in use(id, cat, it, f) do local g = q[2] local c = if g == "art" then it.id elseif g == 29 then STEEL else it.pal[tostring(g)] or it.pal[g] or (cat == "skis" and 0x1a1d23) or 0x1a1d23 o[#o + 1] = { q[1], c, if g == "art" then M.pieces[id + 1].R else g } end end map.items[it.id] = o
-			local c = cropOf(cat, it) art[it.id] = Mesh.image("art_" .. it.id, c[3], c[4], sheet(data, it, c)) end end
+		local crop = cat and cropOf(cat, it) local key = `{id}_{f}{if crop == SUIT then "s" else ""}` local L = done[key] if not L then L = {} done[key] = L for g, G in cut(data, id, crop, it and it.zones) do local nm = `gear_{key}_{g}` L[#L + 1] = { nm, g } Mesh.job(function() local p = weld(nm, { G }, bind, if cat == "jackets" or cat == "pants" then FIT[f] else nil) p.Parent = parts end) end end return L end
+	local A = Instance.new("Folder") A.Name = "art" A.Parent = F local function decal(n: string, im: any) local t = Instance.new("Decal") :: any t.Name = n t.TextureContent = im.content t:SetAttribute("tex", im.name) t.Parent = A end
+	local function make(cat: string, it: any) local f = 1 if it.fit then local v = it.fit[1] f = if v < 0.004 then 1 elseif v < 0.0125 then 2 else 3 end local o = {} for _, id in it.hi do for _, q in use(id, cat, it, f) do local g = q[2] local c = if g == "art" then it.id elseif g == 29 then STEEL else it.pal[tostring(g)] or it.pal[g] or (cat == "skis" and 0x1a1d23) or 0x1a1d23 o[#o + 1] = { q[1], c, if g == "art" then M.pieces[id + 1].R else g } end end
+			local c = cropOf(cat, it) decal(it.id, Mesh.image("art_" .. it.id, c[3], c[4], sheet(data, it, c))) Mesh.wait() map.items[it.id] = o end
+	for cat, list in M.items do for _, it in list do if Mesh.live then lazy[it.id] = { make, cat, it } else make(cat, it) end end end
 	map.base = {} for _, id in M.base.skis.hi do for _, q in use(id, nil, nil, 1) do map.base[#map.base + 1] = { q[1], q[2], q[2] } end end for h, o in M.base.heads do local L = {} for _, id in o.hi do for _, q in use(id, nil, nil, 1) do L[#L + 1] = { q[1], q[2], q[2] } end end map.heads[h] = L end map.ski = {} for _, it in M.items.skis do map.ski[it.id] = it.pal end
 	-- pozostali narciarze: cały strój to jedna siatka i jeden obraz
 	local function find(cat: string, id: string): any for _, it in M.items[cat] do if it.id == id then return it end end return M.items[cat][1] end
@@ -56,17 +59,16 @@ function Rig.bake(data: any, parent: Instance, log: any?)
 		for cat, id in S do local it = find(cat, id) for R, c in it.pal do pal[tonumber(R) :: number] = c end for _, z in it.zones do local b = Blob.bytes(data.blob, z.d) for y = z.y // 2, (z.y + z.h) // 2 - 1 do for x = z.x // 2, (z.x + z.w) // 2 - 1 do local sx, sy = math.clamp(x * 2 - z.x, 0, z.w - 1), math.clamp(y * 2 - z.y, 0, z.h - 1) buffer.writeu32(o, (y * w + x) * 4, buffer.readu32(b, (sy * z.w + sx) * 4)) end end end for _, q in it.lo do for _, g in cut(data, q, nil, nil) do G[#G + 1] = g end end end
 		for _, q in M.base.skis.lo do for _, g in cut(data, q, nil, nil) do G[#G + 1] = g end end for _, q in M.base.heads[if n % 3 == 0 then "pony" else "none"].lo do for _, g in cut(data, q, nil, nil) do G[#G + 1] = g end end pal[29] = STEEL pal[3] = 0xe2b08c pal[20] = 0x6b4226
 		for R, s in M.sw do local c = pal[R - 1] or 0x1a1d23 local v = 0xff000000 + bit32.lshift(bit32.band(c, 255), 16) + bit32.band(c, 0xff00) + bit32.rshift(c, 16) for y = s[2] // 2 - 6, s[2] // 2 + 6 do for x = s[1] // 2 - 6, s[1] // 2 + 6 do if x >= 0 and y >= 0 and x < w and y < h then buffer.writeu32(o, (y * w + x) * 4, v) end end end end
-		local im = Mesh.image("npc" .. n, w, h, o) local p = weld("npc" .. n, G, bind, nil, true) Mesh.paint(p, im) p.Parent = npc task.wait() end
-	local A = Instance.new("Folder") A.Name = "art" A.Parent = F for id, im in art do local t = Instance.new("Decal") :: any t.Name = id pcall(function() t.TextureContent = im.content end) t:SetAttribute("tex", im.name) t.Parent = A end
+		Mesh.job(function() local im = Mesh.image("npc" .. n, w, h, o) local p = weld("npc" .. n, G, bind, nil, true) Mesh.paint(p, im) p.Parent = npc end) end Mesh.wait()
 	-- ikony sklepu na wspólnych arkuszach
-	local IW, IH, PER = 130, 90, 7 local L = {} for cat, list in M.items do for _, it in list do L[#L + 1] = it end end table.sort(L, function(a, b) return a.id < b.id end) local icons = {} for s = 0, (#L - 1) // 77 do local b = buffer.create(1024 * 1024 * 4) for i = s * 77 + 1, math.min(#L, s * 77 + 77) do local it = L[i] local k = i - s * 77 - 1 local X, Y = k % PER * 146, k // PER * 93 local q = Blob.bytes(data.blob, it.icon.d) for y = 0, it.icon.h - 1 do buffer.copy(b, ((Y + y) * 1024 + X) * 4, q, y * it.icon.w * 4, it.icon.w * 4) end icons[it.id] = { s + 1, X, Y, it.icon.w, it.icon.h } end local im = Mesh.image("icons" .. (s + 1), 1024, 1024, b) local t = Instance.new("Decal") :: any t.Name = "icons" .. (s + 1) pcall(function() t.TextureContent = im.content end) t:SetAttribute("tex", im.name) t.Parent = A end map.icons = icons
-	local v = Instance.new("StringValue") v.Name = "map" v.Value = Http:JSONEncode(map) v.Parent = F local bs = Instance.new("StringValue") bs.Name = "inv" bs.Value = Http:JSONEncode(M.inv) bs.Parent = F return F
+	local IW, IH, PER = 130, 90, 7 local L = {} for cat, list in M.items do for _, it in list do L[#L + 1] = it end end table.sort(L, function(a, b) return a.id < b.id end) local icons = {} for s = 0, (#L - 1) // 77 do local b = buffer.create(1024 * 1024 * 4) for i = s * 77 + 1, math.min(#L, s * 77 + 77) do local it = L[i] local k = i - s * 77 - 1 local X, Y = k % PER * 146, k // PER * 93 local q = Blob.bytes(data.blob, it.icon.d) for y = 0, it.icon.h - 1 do buffer.copy(b, ((Y + y) * 1024 + X) * 4, q, y * it.icon.w * 4, it.icon.w * 4) end icons[it.id] = { s + 1, X, Y, it.icon.w, it.icon.h } end decal("icons" .. (s + 1), Mesh.image("icons" .. (s + 1), 1024, 1024, b)) end map.icons = icons
+	local v = Instance.new("StringValue") v.Name = "map" v.Value = Http:JSONEncode(map) v.Parent = F local bs = Instance.new("StringValue") bs.Name = "inv" bs.Value = Http:JSONEncode(M.inv) bs.Parent = F made = if Mesh.live then map else nil return F
 end
 
 -------------------------------------------------------------------- W GRZE
 local src: any, map: any, binds: any, inverse: any
 --- Podłącza gotowe części (folder `gear`).
-function Rig.setup(folder: Instance) src = folder map = Http:JSONDecode((folder :: any).map.Value) binds = bindings({ inv = Http:JSONDecode((folder :: any).inv.Value) }) inverse = {} for k, c in binds do inverse[k] = c:Inverse() end Rig.map = map end
+function Rig.setup(folder: Instance) src = folder map = made or Http:JSONDecode((folder :: any).map.Value) binds = bindings({ inv = Http:JSONDecode((folder :: any).inv.Value) }) inverse = {} for k, c in binds do inverse[k] = c:Inverse() end Rig.map = map end
 function Rig.icon(id: string): any return map.icons[id] end
 function Rig.content(name: string): any local d = src.art:FindFirstChild(name) return d and d.TextureContent end
 local function hexC(h: any): Color3 if type(h) == "string" then return Color3.fromHex(h) end return Color3.fromRGB(bit32.rshift(h, 16), bit32.band(bit32.rshift(h, 8), 255), bit32.band(h, 255)) end
@@ -76,10 +78,21 @@ end
 function Rig.new(): any local o = setmetatable({ parts = {}, model = Instance.new("Model"), on = true, flexF = { { 0, 0, 0 }, { 0, 0, 0 } }, flexR = { { 0, 0 }, { 0, 0 } }, tw = { 0, 0, 0, 0 }, T = {} }, Rig) :: any o.model.Name = "skier" return o end
 function Rig.clear(s) for _, q in s.parts do q.p:Destroy() end table.clear(s.parts) end
 local function attach(s, p: any) p.Anchored = true p.Parent = s.model local bones = {} for _, b in p:GetChildren() do if b:IsA("Bone") then bones[#bones + 1] = b end end s.parts[#s.parts + 1] = { p = p, c = CF(p:GetAttribute("c")), b = bones } return p end
+-- przedmioty budują się dopiero, gdy ktoś je zakłada albo ogląda w sklepie; `late` to postacie czekające na swoje części
+local queue, late, working = {} :: { string }, {} :: { [any]: any }, false
+local CATS = { "skis", "jackets", "pants", "helmets", "goggles", "gloves", "boots" }
+local function missing(cfg: any): { string } local o = {} for _, cat in CATS do local id = cfg[cat] if id and lazy[id] then o[#o + 1] = id end end return o end
+local function work()
+	while #queue > 0 do local id = table.remove(queue, 1) :: string local q = lazy[id] if q then local ok, e = pcall(q[1], q[2], q[3]) lazy[id] = nil if not ok then warn("PEAKLINE: nie udało się zbudować " .. id .. ": " .. tostring(e)) end end
+		for s, cfg in table.clone(late) do if #missing(cfg) == 0 then late[s] = nil s:dress(cfg) end end end working = false
+end
+--- Czy wszystkie zamówione przedmioty są gotowe.
+function Rig.idle(): boolean return not working and #queue == 0 end
 --- Ubiera narciarza gracza. `cfg`: identyfikatory przedmiotów i `look`.
 function Rig.dress(s, cfg: any)
+	local M = missing(cfg) late[s] = nil if #M > 0 then late[s] = table.clone(cfg) for i, id in M do local k = table.find(queue, id) if k then table.remove(queue, k) end table.insert(queue, i, id) end if not working then working = true task.defer(work) end if #s.parts > 0 then return end end
 	s:clear() local look = cfg.look or {} local L = {} local function add(list: any, fix: any?) for _, q in list do local c = if fix then fix(q) else q[2] L[#L + 1] = { q[1], c, q[3] } end end local pal = map.ski[cfg.skis] or {}
-	for _, cat in { "skis", "jackets", "pants", "helmets", "goggles", "gloves", "boots" } do local I = map.items[cfg[cat]] if I then add(I, function(q) local R = q[3] if R == 17 and look.lens then return look.lens end if look.gear and (R == 5 or R == 7) then return look.gear end return q[2] end) end end
+	for _, cat in CATS do local I = map.items[cfg[cat]] if I then add(I, function(q) local R = q[3] if R == 17 and look.lens then return look.lens end if look.gear and (R == 5 or R == 7) then return look.gear end return q[2] end) end end
 	add(map.base, function(q) return if look.gear and (q[3] == 13 or q[3] == 11) then look.gear else pal[tostring(q[2])] or 0x15171c end) add(map.heads[look.hair or "none"] or map.heads.none, function(q) return if q[2] == 20 then map.hairs[(look.hairColor or 0) + 1] elseif q[2] == 3 then map.tones[(look.skin or 1) + 1] else 0x15171c end)
 	for _, q in L do local t = src.parts:FindFirstChild(q[1]) if not t then continue end local p = t:Clone() if type(q[2]) == "string" and string.sub(q[2], 1, 1) ~= "#" then p.Color = Color3.new(1, 1, 1) local d = src.art:FindFirstChild(q[2]) if d then p.TextureContent = d.TextureContent end else p.Color = hexC(q[2]) end shade(p, q[3]) attach(s, p) end
 end
@@ -97,5 +110,5 @@ function Rig.draw(s, skier: any)
 	local B = skier.bones for i = 0, 18 do local b = B[i] local o, r = b.position, b.quaternion local n = "b" .. i local W = R * CF(o.x * K, o.y * K, o.z * K, r.x, r.y, r.z, r.w) T[n] = inverse[n] * W if (i == 15 or i == 16) and not s.plain then local e = i - 15 for k, z in NODES do local f = `f{e}{k}` T[f] = inverse[f] * (W * inverse[n] * binds[f] * flexAt(s, e, z[1], z[2])) end end end
 	local base = CF(at) for _, P in s.parts do P.p.CFrame = base * P.c for _, b in P.b do local t = T[b.Name] if t then b.Transform = t end end end
 end
-function Rig.destroy(s) s:clear() s.model:Destroy() end
+function Rig.destroy(s) late[s] = nil s:clear() s.model:Destroy() end
 return Rig

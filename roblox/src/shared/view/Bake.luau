@@ -49,8 +49,8 @@ function Bake.terrain(W: any, S: any, parent: Instance)
 					local flip = (A[1] == c and B[1] == c + 1) or (A[2] == c and B[2] == c + 1)
 					if flip then tri(r, c, r, c + 1, r + 1, c + 1) tri(r, c, r + 1, c + 1, r + 1, c) else tri(r, c, r, c + 1, r + 1, c) tri(r, c + 1, r + 1, c + 1, r + 1, c) end
 				end end
-			for k, M in L do if #M.I == 0 then continue end local t = ({ "groom", "powder", "rock" })[k] local p = Mesh.build(`{t}_{z}_{r0}`, M) Mesh.surface(p, S[t].c, S[t].n, if k == 3 then S.r92 else S.r78) p.Parent = parent end
-			task.wait()
+			for k, M in L do if #M.I == 0 then continue end local t = ({ "groom", "powder", "rock" })[k] Mesh.job(function() local p = Mesh.build(`{t}_{z}_{r0}`, M) Mesh.surface(p, S[t].c, S[t].n, if k == 3 then S.r92 else S.r78) p.Parent = parent end) end
+			Mesh.breathe()
 		end end
 end
 
@@ -72,8 +72,8 @@ function Bake.props(D: any, S: any, parent: Instance)
 	local V, b = D.meta, D.blob local tex = {} for i, t in V.tex do tex[i] = Mesh.image(`{V.id}_t{i}`, t.w, t.h, Blob.bytes(b, t.d)) end local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
 	local twin = {} for _, s in V.stat do if s.mode == "freeride" then twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] = s end end local same, all = 0, 0 for _, s in V.stat do if s.mode == "trick" then all += 1 end if s.mode == "trick" and twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] then twin[s] = true same += 1 end end if same < all then twin = {} same = 0 end
 	local iseen = {} for _, q in V.inst do if q.mode == "freeride" then iseen[q.g * 1000 + q.n] = true end end
-	for i, s in V.stat do if twin[s] then continue end local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = dir(s.mode) end if same > 0 then parent:SetAttribute("same", same) end
-	local protos = {} for i, g in V.geos do local o = Mesh.read(b, g) o.lod = g.t > 400 local p = Mesh.build(`{V.id}_g{i}_{g.kind}`, o) dress(p, g.kind, g, S, tex) protos[i] = { p = p, c = p.Position, s = p.Size } end
+	for i, s in V.stat do if twin[s] then continue end local home = dir(s.mode) Mesh.job(function() local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = home end) end if same > 0 then parent:SetAttribute("same", same) end
+	local protos = {} for i, g in V.geos do Mesh.job(function() local o = Mesh.read(b, g) o.lod = g.t > 400 local p = Mesh.build(`{V.id}_g{i}_{g.kind}`, o) dress(p, g.kind, g, S, tex) protos[i] = { p = p, c = p.Position, s = p.Size } end) end Mesh.wait()
 	local flipped = 0 for _, q in V.inst do if same > 0 and q.mode == "trick" and iseen[q.g * 1000 + q.n] then continue end local G = protos[q.g + 1] local m = Blob.get(b, q.m) for i = 0, q.n - 1 do local a = i * 12 local X, Y, Z = V3(m[a + 1], m[a + 2], m[a + 3]), V3(m[a + 4], m[a + 5], m[a + 6]), V3(m[a + 7], m[a + 8], m[a + 9]) local sx, sy, sz = X.Magnitude, Y.Magnitude, Z.Magnitude if X:Cross(Y):Dot(Z) < 0 then flipped += 1 X = -X end
 			local R = CFrame.fromMatrix(Vector3.zero, X / sx, Y / sy, Z / sz) local p = G.p:Clone() local s = V3(sx, sy, sz) p.Size = G.s * s p.CFrame = R * CFrame.new(G.c * s) + V3(m[a + 10], m[a + 11], m[a + 12]) * K if q.c then p.Color = hexC(q.c[i + 1]) end p.Parent = dir(q.mode) end end
 	if flipped > 0 then warn("odbicia lustrzane: " .. flipped) end return modes
@@ -92,10 +92,13 @@ function Bake.kinds(dir: any): any local o = {} local i = 1 while dir:FindFirstC
 function Bake.models(lib: any, parent: Instance)
 	for name, list in lib.meta.models do if name == "person_stand" or name == "person_cheer" then continue end local groups = {} for _, d in list do local k = if d.mat == "carpaint" then "tint" else "body" local G = groups[k] if not G then G = { P = {}, N = {}, C = {}, I = {} } groups[k] = G end local o = Mesh.read(lib.blob, d) local n = #G.P // 3 for i = 1, #o.P do G.P[#G.P + 1] = o.P[i] G.N[#G.N + 1] = o.N[i] G.C[#G.C + 1] = if k == "tint" then 1 elseif o.C then o.C[i] else 0.9 end for i = 1, #o.I do G.I[#G.I + 1] = o.I[i] + n end end
 		for k, G in groups do local p = Mesh.build(`{name}_{k}`, G) p.Material = Enum.Material.Plastic p:SetAttribute("c", p.Position) p.Parent = parent end end
+	-- kryształ: ośmiościan z płaskimi ściankami
+	local P, N, I = {}, {}, {} for _, y in { 1, -1 } do for q = 0, 3 do local a, b = q * math.pi / 2, (q + 1) * math.pi / 2 local A, B, T = V3(math.cos(a) * 0.5, 0, math.sin(a) * 0.5), V3(math.cos(b) * 0.5, 0, math.sin(b) * 0.5), V3(0, y * 0.5, 0) local m = (A + B + T).Unit for _, v in if y > 0 then { A, T, B } else { A, B, T } do P[#P + 1] = v.X P[#P + 1] = v.Y P[#P + 1] = v.Z N[#N + 1] = m.X N[#N + 1] = m.Y N[#N + 1] = m.Z I[#I + 1] = #I + 1 end end end
+	local c = Mesh.build("crystal", { P = P, N = N, I = I }) c.CastShadow = false c.Parent = parent
 end
 --- Lina wyciągu: cienka wstęga w dwóch płaszczyznach, pocięta na odcinki.
 function Bake.cable(loop: { { number } }, parent: Instance)
-	local n, w = #loop, 0.035 local i0 = 1 while i0 <= n do local P, N, I, C = {}, {}, {}, {} for i = i0, min(n, i0 + 23) do local a, b = loop[i], loop[i % n + 1] for _, q in { { w, 0 }, { 0, w } } do local v = #P // 3 for _, e in { { a, 1 }, { a, -1 }, { b, 1 }, { b, -1 } } do P[#P + 1] = (e[1][1] + q[1] * e[2]) * K P[#P + 1] = (e[1][2] + q[2] * e[2]) * K P[#P + 1] = e[1][3] * K N[#N + 1] = 0 N[#N + 1] = 1 N[#N + 1] = 0 C[#C + 1] = 0.12 C[#C + 1] = 0.13 C[#C + 1] = 0.15 end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end end local p = Mesh.build("cable" .. i0, { P = P, N = N, I = I, C = C, two = true }) p.CastShadow = false p.Parent = parent i0 += 24 end
+	local n, w = #loop, 0.035 local i0 = 1 while i0 <= n do local P, N, I, C = {}, {}, {}, {} for i = i0, min(n, i0 + 23) do local a, b = loop[i], loop[i % n + 1] for _, q in { { w, 0 }, { 0, w } } do local v = #P // 3 for _, e in { { a, 1 }, { a, -1 }, { b, 1 }, { b, -1 } } do P[#P + 1] = (e[1][1] + q[1] * e[2]) * K P[#P + 1] = (e[1][2] + q[2] * e[2]) * K P[#P + 1] = e[1][3] * K N[#N + 1] = 0 N[#N + 1] = 1 N[#N + 1] = 0 C[#C + 1] = 0.12 C[#C + 1] = 0.13 C[#C + 1] = 0.15 end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end end local nm = "cable" .. i0 Mesh.job(function() local p = Mesh.build(nm, { P = P, N = N, I = I, C = C, two = true }) p.CastShadow = false p.Parent = parent end) i0 += 24 end
 end
 --- Las trasy: pola 60 × 90 m jak w grze; każde ma drzewa `near` (bryły) i `far` (obrazki), a scena pokazuje jedne albo drugie.
 function Bake.forest(D: any, kinds: any): any
@@ -120,14 +123,14 @@ function Bake.far(D: any, parent: Instance)
 			local P, N, U, I, c = {}, {}, {}, {}, 0 local w = a1 - a0 + 1
 			for r = r0, r1 do for a = a0, a1 do local q = pt(r, a) P[c * 3 + 1] = q.X P[c * 3 + 2] = q.Y P[c * 3 + 3] = q.Z local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit N[c * 3 + 1] = m.X N[c * 3 + 2] = m.Y N[c * 3 + 3] = m.Z U[c * 2 + 1] = (a - s0) / 85 U[c * 2 + 2] = (r - t.r0) / (t.r1 - t.r0) c += 1 end end
 			local q = pt(r0, a0) local up = (pt(r0, a0 + 1) - q):Cross(pt(r0 + 1, a0) - q).Y > 0 for r = 0, r1 - r0 - 1 do for a = 1, w - 1 do local i = r * w + a local j, l, m = i + 1, i + w, i + w + 1 for _, v in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = v end end end
-			n += 1 local o = Mesh.build(`{D.meta.id}_far{t.r0}_{t.s}_{n}`, { P = P, N = N, U = U, I = I }) Mesh.paint(o, im) o.CastShadow = false o.Parent = parent
+			n += 1 local nm = `{D.meta.id}_far{t.r0}_{t.s}_{n}` Mesh.job(function() local o = Mesh.build(nm, { P = P, N = N, U = U, I = I }) Mesh.paint(o, im) o.CastShadow = false o.Parent = parent end)
 		end
 		cut(t.r0, t.r1, s0, s0 + 85) end
 end
 
 --- Cała trasa w jednym folderze. `D`: dane fizyki, `V`: dane obrazu. Drzewa stawia dopiero gra (Bake.forest), bo to same kopie.
 function Bake.trail(D: any, V: any, S: any, parent: Instance, log: any?): Instance
-	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick") local function step(n: string, f: (Instance) -> ()) local t = os.clock() f(folder(n, F)) Mesh.breathe() if log then log(`{n} {math.floor((os.clock() - t) * 1000)} ms`) end end
+	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick") local function step(n: string, f: (Instance) -> ()) local t = os.clock() f(folder(n, F)) Mesh.wait() if log then log(`{n} {math.floor((os.clock() - t) * 1000)} ms`) end end
 	step("terrain", function(f) Bake.terrain(W, S, f) end) step("props", function(f) Bake.props(V, S, f) end) step("cable", function(f) Bake.cable(D.meta.lift.loop, f) end) step("far", function(f) Bake.far(V, f) end) return F
 end
 --- Grafiki interfejsu: logo, ikony, mapki i rysunki na wspólnych arkuszach.
