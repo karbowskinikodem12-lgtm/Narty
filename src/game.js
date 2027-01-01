@@ -10,28 +10,28 @@ import { Crowd } from './npc.js';
 import { Forest } from './flora.js';
 import { NET } from './props.js';
 import { Environment } from './sky.js';
-import { Spray, Snowfall, Track, View } from './effects.js';
+import { Spray, Snowfall, Gust, Track, View } from './effects.js';
 import { ASSIST, trailById, eventTarget, medalOf, medalTargets, WEATHERS, MISSIONS, MODES, PARK_ZONES } from './data.js';
 import { SnowField } from './snow.js';
 import { SkierShadow } from './shadow.js';
+import { CameraRig, viewOf } from './camera.js';
 import { profile } from './save.js';
 import { clamp, lerp, damp, sat, smooth, wrapPi, fmtTime, fmtInt } from './util.js';
 
 const _w = new THREE.Color(), V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _t = V(), _t0 = V(), _t1 = V(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _m0 = new THREE.Matrix4();
 const TRICK_TIME = 120, FREE = (m) => m === 'freeride' || m === 'park';
-export const CAMERAS = { chase: ['Pościgowa', 5.9, 2.25], far: ['Daleka', 9.6, 3.7], close: ['Bliska', 4.0, 1.7], low: ['Niska', 4.7, 0.85], fpp: ['Z oczu narciarza', 5.9, 2.25] };
 
 export class Game {
   constructor(canvas, input, audio, ui) {
     this.input = input; this.audio = audio; this.ui = ui; const S = profile.d.settings;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: S.quality === 'low', powerPreference: 'high-performance' }); this.renderer.debug.checkShaderErrors = /[?&]debug/.test(location.search); this.renderer.shadowMap.enabled = S.quality !== 'low'; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(60, 1, 0.35, 26000); this.view = new View(this.renderer, this.scene, this.camera);
-    this.state = 'boot'; this.time = 0; this.feel = { a: 0, l: 0, sp: 0, yaw: 0, pass: null }; this.passed = new WeakMap(); this.drop = null; this.camYaw = 0; this.camPos = V(); this.camLook = V(); this.shake = 0; this.menuView = 'main'; this.spin = 0; this.fps = 60; this.slow = 0; this.fast = 0; this.ts = 1; this.vo = { x: 0, y: 0 }; this.orb = { y: 0, p: 0, t: 0 }; this.cam = { d: 5.9, h: 2.25, fp: 0, sl: 0 }; this.punch = 0;
+    this.state = 'boot'; this.time = 0; this.feel = { a: 0, l: 0, sp: 0, yaw: 0, pass: null }; this.passed = new WeakMap(); this.drop = null; this.camYaw = 0; this.camPos = V(); this.camLook = V(); this.shake = 0; this.menuView = 'main'; this.spin = 0; this.fps = 60; this.slow = 0; this.fast = 0; this.ts = 1; this.vo = { x: 0, y: 0 }; this.orb = { y: 0, p: 0, t: 0 }; this.punch = 0; this.rig = new CameraRig(this);
     this.setup(S.quality);
   }
   setup(q) {
     this.quality = q; Skier.size = q === 'low' ? { me: 1024, npc: 512 } : { me: q === 'ultra' && this.renderer.capabilities.maxTextureSize >= 8192 ? 4096 : 2048, npc: q === 'medium' ? 512 : 1024 }; this.prt = [null, null]; this.prb = []; this.renderer.shadowMap.enabled = q !== 'low'; this.view.setQuality(q);
-    this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.alps = new World(this.scene, this.forest, q); this.massif = new Massif(this.scene, this.forest, q); this.world = this.alps; this.field = this.alps.field = this.massif.field = q === 'low' ? null : new SnowField(this.renderer, this.scene, q); this.shade = q === 'low' ? null : new SkierShadow(this.renderer, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000);
+    this.env = new Environment(this.scene, q); this.forest = new Forest(this.renderer, q); this.alps = new World(this.scene, this.forest, q); this.massif = new Massif(this.scene, this.forest, q); this.world = this.alps; this.field = this.alps.field = this.massif.field = q === 'low' ? null : new SnowField(this.renderer, this.scene, q); this.shade = q === 'low' ? null : new SkierShadow(this.renderer, q); this.spray = new Spray(this.scene, q === 'low' ? 700 : q === 'medium' ? 1500 : 3000); this.snow = new Snowfall(this.scene, q === 'low' ? 1500 : q === 'medium' ? 3500 : 7000); this.gust = new Gust(this.scene, q === 'low' ? 110 : q === 'medium' ? 200 : 300);
     this.tracks = [new Track(this.scene, 900), new Track(this.scene, 900)]; this.crowd = new Crowd(this.scene, this.world); this.skier = new Skier(this.outfit(), { cloth: true }); this.scene.add(this.skier.root); this.physics ||= new PhysicsView(this.scene, document.body);
     this.demo = new Demo(this); this.applyInput(); this.pl = q === 'low' ? [] : [0, 1].map(() => { const l = new THREE.PointLight(0xffd09a, 0, 42, 1.4); this.scene.add(l); return l; });
   }
@@ -96,8 +96,8 @@ export class Game {
   callbacks() {
     const menu = () => this.state === 'menu', st = profile.d.stats, live = () => (this.run && !this.run.over ? this.run : null);
     return {
-      jump: () => { this.spray.burst(this.player.pos, 14, 2.6, 0.35, this.player.g); if (!menu()) { this.audio.jump(); this.ui.grabTip(); } },
-      land: (v) => { this.spray.burst(this.player.pos, Math.min(90, 14 + v * 7), 2 + v * 0.36, 0.5, this.player.g); if (menu()) return; this.audio.land(v); if (profile.d.settings.shake) this.shake = Math.max(this.shake, sat((v - 5) / 12) * 0.6); },
+      jump: (pop) => { this.spray.burst(this.player.pos, 14, 2.6, 0.35, this.player.g); if (!menu()) { this.rig.jump(pop); this.audio.jump(); this.ui.grabTip(); } },
+      land: (v) => { this.spray.burst(this.player.pos, Math.min(90, 14 + v * 7), 2 + v * 0.36, 0.5, this.player.g); if (menu()) return; this.audio.land(v); this.rig.land(v); this.view.wet = Math.min(1, this.view.wet + sat((v - 3) / 9) * 0.7 * (this.player.g.pw || 0)); this.shake = Math.max(this.shake, sat((v - 5) / 12) * 0.6); },
       air: (t, dist, h) => { const r = live(); if (!r) return; r.airSum += t; r.bestJump = Math.max(r.bestJump, dist); r.bestHeight = Math.max(r.bestHeight, h); st.maxAir = Math.max(st.maxAir, t); this.ui.trickLive(null); if (dist > 40 && dist > st.bestJump) this.ui.toast('Rekord skoku', `${Math.round(dist)} m`); if (dist > st.bestJump) { st.bestJump = Math.round(dist * 10) / 10; st.bestHeight = Math.max(st.bestHeight, Math.round(h * 10) / 10); } },
       trickLive: (T) => { if (!menu()) this.ui.trickLive(T); },
       grind: (t) => { if (!menu()) this.ui.trickLive({ title: `${this.player.slideR?.label || 'Box'} Slide`, pts: 130 + t * 320 }); },
@@ -109,7 +109,7 @@ export class Game {
       bank: (b) => { const r = live(); if (!r) return; r.score += b.total; if (b.n > r.bestCombo) r.bestCombo = b.n; r.bestComboPts = Math.max(r.bestComboPts, b.total); if (b.n > st.bestCombo) st.bestCombo = b.n; if (b.total > st.bestComboPts) st.bestComboPts = b.total; if (b.n > 1) profile.top('combo', b.n, b.list.slice(-6).join(' → ')); this.ui.bank(b); if (b.n > 1) this.audio.bank?.(b.n); this.missions((m) => m.combo && b.n >= m.combo); },
       nearMiss: () => { const r = live(); if (!r) return; r.score += 50; this.ui.pop('Tuż obok drzewa', '+50'); },
       unsteady: () => { if (!menu()) this.ui.pop('Złap równowagę', 'Nie skręcaj ostro', 'warn'); },
-      crash: (why, sp, lost) => { this.spray.burst(this.player.pos, 100, 5, 0.75, this.player.g); if (menu()) return; this.audio.crash(); if (profile.d.settings.shake) this.shake = 1; this.view.hurt = 0.5; if (this.run) this.run.crashes++; this.ui.trickLive(null); this.ui.lost(why, lost); },
+      crash: (why, sp, lost) => { this.spray.burst(this.player.pos, 100, 5, 0.75, this.player.g); if (menu()) return; this.audio.crash(); this.shake = 1; this.rig.crash(); this.view.wet = 1; this.view.hurt = 0.5; if (this.run) this.run.crashes++; this.ui.trickLive(null); this.ui.lost(why, lost); },
       recover: (moved) => { for (const t of this.tracks) t.lift(); if (moved) { this.camSnap = true; this.ui.pop('Powrót na trasę', 'narciarz utknął i nie mógł wstać'); } },
     };
   }
@@ -124,12 +124,12 @@ export class Game {
       if (this.state === 'menu') { if (this.menuView === 'shop') { P.present(dt); } else { g = dt * this.ts; this.ts = damp(this.ts, this.demo.step(g), 7, dt); P.update(g, this.demo.input()); } this.crowd.update(g, 0, -P.pos.z, cam.position, this.spray, false); }
       else { this.ts = damp(this.ts, this.slowmo(dt) ? 0.4 : 1, 9, dt); if (this.ts > 0.985) this.ts = 1; g = dt * this.ts; this.ride(g, inp); }
       if (this.env.dynamic && this.state === 'ride') { const w = this.env.autoWeather(dt); if (w) this.ui.toast('Zmiana pogody', w); }
-      this.world.update(g, P.pos, this.spray, this.state === 'menu' ? undefined : cam.position); this.effects(g); if (this.field) { _a.subVectors(cam.position, P.pos).setY(0); const l = _a.length() || 1; this.field.update(P.pos.x, P.pos.z, _a.x / l * Math.min(1, l / 5), _a.z / l * Math.min(1, l / 5)); } this.env.update(g, P.pos, cam); this.spray.u.uUp.value.set(P.g?.nx || 0, P.g?.ny || 1, P.g?.nz || 0); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
+      this.world.update(g, P.pos, this.spray, this.state === 'menu' ? undefined : cam.position); this.effects(g); if (this.field) { _a.subVectors(cam.position, P.pos).setY(0); const l = _a.length() || 1; this.field.update(P.pos.x, P.pos.z, _a.x / l * Math.min(1, l / 5), _a.z / l * Math.min(1, l / 5)); } this.env.update(g, P.pos, cam); this.spray.u.uUp.value.set(P.g?.nx || 0, P.g?.ny || 1, P.g?.nz || 0); this.spray.update(g, this.env, this.view.px); this.snow.update(g, this.env, cam, this.view.px); this.gust.update(g, this.view.gust || 0, P.vel, this.env, cam, this.view.px); Track.light(this.env); this.skier.setLight(this.env.light); this.crowd.setLight(this.env.light); this.lights(); if (this.world.mist) this.world.mist.userData.mat.color.copy(this.scene.fog.color).lerp(_w.setScalar(this.env.light), 0.4);
     }
     this.input.look = inp.cam;
     this.moveCamera(this.state === 'paused' ? 0 : dt); this.view.hurt = damp(this.view.hurt, 0, 5, dt); this.view.exposure = lerp(1.1, 1.5, this.env.night);
     const riding = this.state === 'ride' || this.state === 'finish'; this.audio.update(raw, { riding: riding && !P.crashed, air: P.air, g: P.g, speed: this.state === 'paused' || this.state === 'menu' ? 0 : P.speed, edge: Math.abs(P.edge), slip: Math.min(1, Math.abs(P.slip)), brake: P.brakeK * sat(P.speed / 5), wind: this.env.w.wind, night: this.env.night, crowd: this.state === 'menu' || this.state === 'paused' ? 0 : smooth(170, 20, this.world.open ? Math.hypot(P.pos.x - this.world.lift.boardAt.x, P.pos.z - this.world.lift.boardAt.z) + 30 : Math.abs(-P.pos.z - this.trail.len)), accel: this.feel.a, turn: this.feel.l, pass: this.feel.pass }); this.feel.pass = null;
-    { const R = P.rider, H = NET.hit.value; if (R.netIn > 0.01) { const w = H.w; H.copy(R.net); H.w = lerp(w, R.netIn + 0.08, 0.6); } else H.w = damp(H.w, 0, 9, dt); } { const on = !!profile.d.settings.physView && (this.state === 'ride' || this.state === 'countdown' || this.state === 'paused' && !this.run?.over); if (on !== this.physics.on) this.physics.set(on, P); if (this.state !== 'paused') this.physics.update(P, dt); } this.field?.cull(cam); this.shadeSkier(); this.shadeWorld(); this.view.render(dt);
+    { const R = P.rider, H = NET.hit.value; if (R.netIn > 0.01) { const w = H.w; H.copy(R.net); H.w = lerp(w, R.netIn + 0.08, 0.6); } else H.w = damp(H.w, 0, 9, dt); } { const on = !!profile.d.settings.physView && (this.state === 'ride' || this.state === 'countdown' || this.state === 'paused' && !this.run?.over); if (on !== this.physics.on) this.physics.set(on, P); if (this.state !== 'paused') this.physics.update(P, dt); } this.field?.cull(cam); const head = this.skier.bones[BONE.head]; head.scale.setScalar(1); this.shadeSkier(); this.shadeWorld(); if (this.headless) head.scale.setScalar(0.001); this.view.render(dt);
   }
 
   /** Zwolnione tempo: duże triki w locie, najwyżej sekunda na skok, nigdy w wyścigu i slalomie. */
@@ -144,7 +144,7 @@ export class Game {
       if (this.count <= 0) { this.state = 'ride'; this.input.enabled = true; if (FREE(m)) this.ui.count(''); }
     }
     const go = (this.state !== 'countdown' || FREE(m)) && !this.drop; P.update(dt, go ? inp : { hold: 1, rx: inp.rx, ry: inp.ry, crouch: inp.crouch });
-    this.skier.view.dist = this.camera.position.distanceTo(P.pos) * (this.camera.fov / 60); this.skier.view.lo = this.quality === 'low';
+    this.skier.view.dist = this.camera.position.distanceTo(P.pos) * (this.camera.fov / 60); this.skier.view.lo = this.quality === 'low'; this.skier.view.pov = viewOf(profile.d.settings.camera) === 'pov' ? this.rig.T.fp : 0; this.skier.view.slim = innerHeight > innerWidth; /* wąski ekran telefonu: ręce bliżej środka */
     const T = this.world.track; T?.follow(P.pos.x, P.pos.z); this.crowd.focus = P.pos; this.crowd.update(dt, this.state === 'countdown' ? -1 : r.t + (r.over ? r.endT : 0), this.dist, this.camera.position, this.spray, go); this.bump();
     const d = this.dist; if (this.state === 'countdown') { this.ui.hud(this); return; }
     if (!r.over) {
@@ -257,7 +257,7 @@ export class Game {
     { const w = this.env.w.wind; if (w > 0.25 && Math.random() < (w - 0.2) * 34 * dt * low) { const a = this.camYaw + (Math.random() - 0.5) * 1.5, l = 4 + Math.random() * 26, x = P.pos.x - Math.sin(a) * l, z = P.pos.z - Math.cos(a) * l; this.spray.emit(x, this.world.height(x, z) + 0.08, z, 3 + w * 9, 0.15, w * 2.4, 0.9 + Math.random() * 1.4, 1.3 + Math.random(), 0.13 * Math.min(1, w)); } }
     this.dents(P); if (this.field && this.field.c) { const D = (this.trkD ||= (x, z) => { const g = this.world.ground(x, z, (this.gT ||= {})); return (0.009 + 0.085 * (g.pw || 0)) * (1 - 0.7 * (g.ic || 0)); }); for (const t of this.tracks) t.imprint(this.field, D, false); for (const n of this.crowd.list) n.tr?.imprint(this.field, D, true); for (const n of this.crowd.rivals) n.tr?.imprint(this.field, D, true); } if (P.crashed && sp > 2 && Math.random() < dt * 60) this.spray.burst(P.pos, 3, 3, 0.6, P.g);
     this.rush(dt, P, low);
-    const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); this.view.blur = damp(this.view.blur, F * (Math.pow(sat((sp - 11) / 27), 1.3) * 0.055 + this.punch * 0.05), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 21) / 18) * 0.5), 6, dt);
+    const F = profile.d.settings.speedFx && this.state !== 'menu' && this.state !== 'results' ? 1 : 0; this.punch = damp(this.punch, 0, 2.4, dt); const pv = this.view.pov; this.view.wet = Math.max(0, this.view.wet - dt * 0.15); /* śnieg na szkle obiektywu topnieje kilka sekund */ this.view.shut = F && !P.seat ? (pv ? 0.0105 : 0.006) : 0; this.view.blur = damp(this.view.blur, F * (Math.pow(sat((sp - 11) / 27), 1.3) * 0.016 + this.punch * 0.045), 5, dt); this.view.gust = damp(this.view.gust || 0, viewOf(profile.d.settings.camera) === 'film' || P.seat || P.crashed ? 0 : F * sat((sp - 15) / 15) * (pv ? 1 : 0.6), 5, dt); this.view.streak = damp(this.view.streak, F * (sat((sp - 19) / 18) * (pv ? 0.62 : 0.5)) * (viewOf(profile.d.settings.camera) === 'film' ? 0.4 : 1), 6, dt);
   }
   /** Otoczenie reaguje na prędkość: drobiny lodu w powietrzu dają odniesienie dla oka, zawieja idzie za nartami, a mijane drzewa sypią śniegiem i świszczą. */
   rush(dt, P, low) {
@@ -291,46 +291,27 @@ export class Game {
     const n = this.env.night, P = this.player;
     if (!this.pl.length) return; const L = this.world.lampPos; if (this.world.open) { let a = null, b = null, m = 6400, k = 6400; if (n > 0.02) for (const l of L) { const q = (l.x - P.pos.x) ** 2 + (l.z - P.pos.z) ** 2; if (q < m) { b = a; k = m; a = l; m = q; } else if (q < k) { b = l; k = q; } } [a, b].forEach((l, i) => { const p = this.pl[i]; p.intensity = l ? n * 60 : 0; if (l) p.position.set(l.x, l.y + 8.6, l.z); }); return; } let i = 0; const d = -P.pos.z + 12; while (i < L.length - 1 && -L[i].z < d) i++; [L[Math.max(0, i - 1)], L[i]].forEach((l, k) => { const p = this.pl[k]; p.intensity = n * 60; if (l) p.position.set(l.x, l.y + 8.6, l.z); });
   }
-  cycleCamera() { const L = Object.keys(CAMERAS), S = profile.d.settings; S.camera = L[(L.indexOf(S.camera) + 1) % L.length]; profile.save(); this.orb.y = this.orb.p = 0; this.ui.toast('Kamera', CAMERAS[S.camera][0]); }
-  /**
-   * Punkt, za którym jedzie kamera. Oko, tak jak u prawdziwego narciarza, nie skacze po każdej nierówności: z terenu przed nartami i za nimi liczymy
-   * wygładzoną linię stoku i zdejmujemy z położenia to, co wystaje ponad nią. Ruch po samym stoku, garbach i w locie zostaje bez opóźnienia.
-   */
-  anchor(dt, snap, hs) {
-    const P = this.player, A = (this.anc ||= new THREE.Vector3()), T = this.cam, W = this.world.tiles || this.world.terrain; let want = 0; // sam teren, bez skoczni: najazd i próg mają być czuć if (snap) T.dh = 0;
-    if (!P.crashed && !P.seat && P.airT < 0.06 && hs > 3) { const L = clamp(hs * 0.6, 3, 20), ux = (P.vel.x / hs) * L, uz = (P.vel.z / hs) * L, h0 = W.height(P.pos.x, P.pos.z); let S = 2 * h0, w = 2; for (let i = 1; i < 7; i++) { const q = 1 + Math.cos((Math.PI * i) / 7), u = i / 7; S += q * (W.height(P.pos.x + ux * u, P.pos.z + uz * u) + W.height(P.pos.x - ux * u, P.pos.z - uz * u)); w += 2 * q; } const r = P.pos.y - P.g.h; T.ride = snap || T.ride === undefined ? r : damp(T.ride, r, 2.5, dt); want = h0 - S / w + r - T.ride; /* razem z drobnym ruchem ciała nad śniegiem */ want *= 1 - smooth(0.5, 1.3, Math.abs(want)); } else T.ride = undefined;
-    const m = (P.airT > 0.06 || P.crashed ? 0.9 : 2.5) * dt; T.dh = (T.dh || 0) + clamp(want - (T.dh || 0), -m, m); A.copy(P.pos); A.y -= T.dh; return A;
-  }
+  /** Szybkie przełączanie: POV, zza pleców, filmowa (C albo 1, 2, 3); wariant widoku zmienia V. */
+  cycleCamera(v) { const to = this.rig.swap(v); this.ui.camPick(to); }
+  cameraVariant() { const n = this.rig.variant(); this.ui.camPick(viewOf(profile.d.settings.camera), n); }
   moveCamera(dt) {
-    const c = this.camera, P = this.player, S = profile.d.settings, W = innerWidth, H = innerHeight, asp = W / H, wide = asp > 1.05; let fov = 60, snap = this.camSnap, vx = 0, vy = 0, demo = false; this.camSnap = false; const T = this.cam;
+    const c = this.camera, P = this.player, S = profile.d.settings, W = innerWidth, H = innerHeight, asp = W / H, wide = asp > 1.05; let fov = 60, snap = this.camSnap, vx = 0, vy = 0, demo = false, ride = ''; this.camSnap = false; const rig = this.rig;
     if (this.state === 'menu') {
       if (this.menuView === 'shop') { const a = Math.PI + 1.95 + 0.45 + this.spin, [fy, fq, fc] = { skis: [0.3, 0.78, 1.35], jackets: [1.15, 0.72, 0.4], pants: [0.62, 0.72, 0.55], helmets: [1.6, 0.42, 0.2], goggles: [1.6, 0.36, 0.1], gloves: [1.02, 0.55, 0.35], boots: [0.22, 0.46, 0.55] }[this.gearView] || [0.93, 1, 0.37], q = (wide ? 3.7 : 5.6) * fq; fov = 40; vx = wide ? -0.2 : 0; vy = wide ? 0 : 0.165; _a.set(P.pos.x + Math.sin(a) * q, P.pos.y + fy + fc, P.pos.z + Math.cos(a) * q); _b.copy(P.pos); _b.y += fy; _a.y = Math.max(_a.y, this.world.height(_a.x, _a.z) + 0.6); if (snap) { this.camPos.copy(_a); this.camLook.copy(_b); } else { this.camPos.lerp(_a, 1 - Math.exp(-6 * dt)); this.camLook.lerp(_b, 1 - Math.exp(-6 * dt)); } }
       else { demo = true; this.demo.camera(dt); this.camPos.copy(this.demo.pos); this.camLook.copy(this.demo.look); fov = this.demo.fov; vx = wide ? -0.13 : 0; vy = wide ? 0.03 : 0.16; }
     } else if (this.state === 'results' || (this.run?.over && this.run.endT > 0.9)) {
       const a = P.yaw + Math.PI + 0.7 + this.time * 0.12; vx = this.state === 'results' && wide ? -0.2 : 0; vy = this.state === 'results' && !wide ? 0.2 : 0; _a.set(P.pos.x + Math.sin(a) * 6.5, P.pos.y + 2, P.pos.z + Math.cos(a) * 6.5); _a.y = Math.max(_a.y, this.world.height(_a.x, _a.z) + 0.9); _b.copy(P.pos); _b.y += 1; if (snap) { this.camPos.copy(_a); this.camLook.copy(_b); } this.camPos.lerp(_a, 1 - Math.exp(-2.2 * dt)); this.camLook.lerp(_b, 1 - Math.exp(-3 * dt)); fov = 52;
-    } else {
-      const sp = P.speed, seat = P.seat, hs = Math.hypot(P.vel.x, P.vel.z), A = this.anchor(dt, snap, hs), K = this.input.look, o = this.orb, M = CAMERAS[S.camera] || CAMERAS.chase, D = (k, v, r) => { T[k] = snap ? v : damp(T[k], v, r, dt); };
-      // obrót kamery palcem, myszą (PPM) albo prawą gałką; sam wraca za narciarza
-      if (K && (K.x || K.y || K.held)) { o.y -= K.x * 0.0052; o.p = clamp(o.p + K.y * 0.0035, -0.45, 0.75); o.t = 1.1; } else if ((o.t -= dt) < 0 && !seat) { o.y = damp(wrapPi(o.y), 0, 2.6, dt); o.p = damp(o.p, 0, 2.6, dt); } if (snap) o.y = o.p = 0;
-      const head = seat ? P.yaw + 2.45 : hs > 3 && !P.crashed ? Math.atan2(-P.vel.x, -P.vel.z) : P.crashed ? this.camYaw : P.yaw; this.camYaw = snap ? head : this.camYaw + wrapPi(head - this.camYaw) * (1 - Math.exp(-(P.air ? 1.8 : seat ? 1.6 : 6.8) * dt));
-      const sl = seat ? 0 : (this.world.open ? -this.world.pitch(P.pos.x, P.pos.z, this.camYaw) : -this.world.course.slope(-P.pos.z)) * 0.78; D('sl', sl, 2.5); D('air', P.air ? sat(P.airT * 1.6) : 0, P.air ? 5 : 2.2);
-      const fx = S.speedFx && !seat ? 1 : 0, Fe = this.feel; D('d', ((seat ? 4.6 : M[1]) * S.camDist + T.air * 0.35) * (1 - fx * 0.13 * sat(sp / 34)) + sp * (fx ? 0.01 : 0.018) + fx * clamp(Fe.a * 0.1, -0.45, 0.75), 4.5); D('roll', fx * !P.crashed * clamp(Fe.l * 0.0052, -0.062, 0.062), 3.2); D('lead', fx * clamp(-Fe.l * 0.07, -0.95, 0.95), 3); D('h', (seat ? 1.9 : M[2]) * S.camHeight + T.air * 0.5, 4.5); D('fp', S.camera === 'fpp' && !P.crashed && !seat && P.getup <= 0 ? 1 : 0, 6); if (S.camera !== 'fpp' && T.fp < 0.02) T.fp = 0; if (S.camera === 'fpp' && T.fp > 0.985) T.fp = 1;
-      const yaw = this.camYaw + o.y, pit = o.p, cp = Math.cos(pit); _c.set(-Math.sin(yaw) * cp, T.sl - Math.sin(pit), -Math.cos(yaw) * cp).normalize(); fov = 56 + (fx ? Math.pow(sat(sp / 36), 1.25) * 18 + clamp(Fe.a * 0.35, -1.5, 2.5) : sat(sp / 38) * 11) - this.punch * 5;
-      const dist = T.d; _a.copy(A).addScaledVector(_c, -dist); _a.y += T.h; _b.copy(A).addScaledVector(_c, (seat ? 0 : 4.2 + sp * 0.07) * (1 - T.air * 0.85) * Math.cos(o.y)); _b.x += Math.cos(yaw) * T.lead; _b.z -= Math.sin(yaw) * T.lead; _b.y += lerp(1.2, 0.95, T.air);
-      // teren między kamerą a narciarzem nie może go zasłonić
-      let up = 0; for (const k of [1, 0.75, 0.5]) { const x = lerp(A.x, _a.x, k), z = lerp(A.z, _a.z, k), y = lerp(A.y + 1, _a.y, k), g = this.world.height(x, z) + lerp(0.5, 1.0, k); if (g > y) up = Math.max(up, (g - y) / k); } _a.y += up;
-      for (const q of this.world.near(_a.x, _a.z)) if (!q.tree && (q.r > 1.4 || q.tall) && _a.y < q.top + 0.6) { const l = Math.hypot(q.x - _a.x, q.z - _a.z), m = q.r + 0.6; if (l >= m) continue; if (!q.tall || q.top - _a.y < 2) _a.y = q.top + 0.6; else { _a.x = q.x + (_a.x - q.x) * m / (l || 1); _a.z = q.z + (_a.z - q.z) * m / (l || 1); } }
-      if (snap || !this.camOff) { this.camOff = _a.clone().sub(A); this.camLO = _b.clone().sub(A); } else { const k = 1 - Math.exp(-9 * dt); this.camOff.lerp(_t.subVectors(_a, A), k); this.camLO.lerp(_t.subVectors(_b, A), k); }
-      // bezwładność w pionie: przy wybiciu narciarz wyskakuje w kadrze, a przy lądowaniu kamera siada za nim, zamiast stanąć w miejscu
-      const vy = dt > 0 && T.py !== undefined ? clamp((A.y - T.py) / dt, -60, 60) : P.vel.y; if (dt > 0) { T.py = A.y; if (snap || seat || P.crashed) { T.vy = vy; T.sag = snap ? 0 : (T.sag || 0) * Math.exp(-6 * dt); } else { T.vy = damp(T.vy, vy, 10, dt); T.sag = clamp((T.sag + (T.vy - vy) * dt) * Math.exp(-6 * dt), -0.4, 0.4); } }
-      this.camPos.addVectors(A, this.camOff); this.camLook.addVectors(A, this.camLO); if (T.sag) { this.camPos.y += T.sag; this.camLook.y += T.sag * 0.8; } const g2 = this.world.height(this.camPos.x, this.camPos.z), need = Math.max(0, g2 + 0.65 - this.camPos.y); T.lift = snap ? need : damp(T.lift || 0, need, need > (T.lift || 0) ? 18 : 4, dt); this.camPos.y = Math.max(this.camPos.y + T.lift, g2 + 0.4);
-      if (T.fp > 0) { const f = smooth(0, 1, T.fp); this.skier.bones[BONE.head].getWorldPosition(_a); _a.sub(A); const H = (this.camHd ||= _a.clone()); if (snap || T.fp < 0.02) H.copy(_a); else H.lerp(_a, 1 - Math.exp(-9 * dt)); _a.addVectors(A, H).addScaledVector(P.up, 0.12).addScaledVector(_c, 0.16); _b.copy(_a).addScaledVector(_c, 10); _b.y -= 0.6; this.camPos.lerp(_a, f); this.camLook.lerp(_b, f); fov += 12 * f; }
-    }
+    } else { ride = this.rig.ride(dt, snap); this.camPos.copy(this.rig.pos); fov = this.rig.fov; }
     if (asp < 1 && !demo) fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * Math.min(1.45, 1 / Math.pow(asp, 0.55))) * 180) / Math.PI; else if (demo && asp < 1) fov *= 1.12;
     const V = this.vo, kv = snap ? 1 : 1 - Math.exp(-5 * dt); V.x += (vx - V.x) * kv; V.y += (vy - V.y) * kv; if (Math.abs(V.x) + Math.abs(V.y) > 0.002) c.setViewOffset(W, H, V.x * W, V.y * H, W, H); else if (c.view?.enabled) c.clearViewOffset();
-    c.fov = snap || demo ? fov : damp(c.fov, fov, 4, dt); c.updateProjectionMatrix();
-    c.position.copy(this.camPos); this.shake = damp(this.shake, 0, 4.5, dt); const k = this.shake * 0.13, t = this.time * 21; /* tylko uderzenia: cały kadr przesuwa się razem, bez obracania */ if (k > 0.0005) { const x = Math.sin(t * 1.1) * k, y = Math.sin(t * 1.5 + 2) * k; c.position.x += x; c.position.y += y; this.camLook.x += x; this.camLook.y += y; } c.up.set(0, 1, 0); c.lookAt(this.camLook); if (T.roll && this.state !== 'menu' && this.state !== 'results') c.rotateZ(T.roll); if (this.drop) this.swoop(dt, c);
-    this.skier.bones[BONE.head].scale.setScalar(T.fp > 0.6 && (this.state === 'ride' || this.state === 'countdown') ? 0.001 : 1); c.updateMatrixWorld();
+    // POV widzi z bliska własne ręce, więc ma bliższą płaszczyznę obcinania; obiektyw zmienia tylko obraz, nie fizykę
+    const pov = ride === 'pov' || (ride && rig.T.fp > 0.5); c.near = ride ? rig.near : 0.35; if (snap || demo || (ride && rig.cut)) this.view.cut = true; if (ride !== this.lastRide) { if (!ride || !this.lastRide) snap = true; this.lastRide = ride; }
+    c.fov = snap || demo || (ride && rig.cut) ? fov : damp(c.fov, fov, ride === 'film' ? 9 : ride === 'pov' ? 6 : 4, dt); c.updateProjectionMatrix(); this.view.lens = ride ? rig.lens : 0; this.view.pov = pov ? 1 : 0;
+    c.position.copy(this.camPos); c.up.set(0, 1, 0); if (ride) { c.quaternion.copy(rig.q); rig.look.copy(c.position).add(_a.set(0, 0, -6).applyQuaternion(rig.q)); this.camLook.copy(rig.look); } else c.lookAt(this.camLook);
+    // tylko uderzenia: cały kadr przesuwa się razem, bez obracania; w POV robi to ruch głowy
+    this.shake = damp(this.shake, 0, 4.5, dt); const k = this.shake * 0.13 * S.camShake * (pov ? 0.25 : ride === 'film' ? 0.4 : 1), t = this.time * 21; if (k > 0.0005) c.position.add(_a.set(Math.sin(t * 1.1) * k, Math.sin(t * 1.5 + 2) * k, 0)); if (this.drop) this.swoop(dt, c);
+    // głowa znika tylko wtedy, gdy kamera jest w jej środku; cień liczymy zawsze z głową
+    this.headless = pov && (this.state === 'ride' || this.state === 'countdown' || this.state === 'paused' || this.state === 'finish') && c.position.distanceTo(rig.H.pos) < 0.45; c.updateMatrixWorld();
   }
   /** Dolot z mapy: widok z góry, północ u góry ekranu jak na mapie, płynnie przechodzi w kamerę za narciarzem. */
   swoop(dt, c) {

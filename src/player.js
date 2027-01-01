@@ -180,7 +180,7 @@ export class Player {
       return sk.pose(dt, { sit: this.seat ? 1 : 0 }, 0);
     }
     const R = this.rider, B = R.B, k = clamp(this.acc / DT, 0, 1), { P, Q } = this; for (let i = 0; i < NP; i++) { P[i].lerpVectors(B.pp[i], B.p[i], k); Q[i].slerpQuaternions(B.pq[i], B.q[i], k); }
-    const [L, D] = R.ski, F = sk.view; if (F) { F.floor = this.crashed || R.rise ? (this.floor ||= { p: new THREE.Vector3(), n: new THREE.Vector3() }) : null; if (F.floor) { const g = this.world.ground(P[0].x, P[0].z, this.gF ||= {}); F.floor.p.set(P[0].x, g.h, P[0].z); F.floor.n.set(g.nx, g.ny, g.nz); } } sk.phys(dt, P, Q, { at: this.pos, s: R.s, n: R.n, f: R.f, air: R.air, limp: this.crashed || !!R.rise, crouch: R.crouch * (1 - R.ext), push: R.push, ph: Math.sin(R.pushP), bend: [L.front, L.rear, D.front, D.rear], twist: [L.twist[0], L.twist[6], D.twist[0], D.twist[6]] });
+    const [L, D] = R.ski, F = sk.view; if (F) { F.floor = this.crashed || R.rise ? (this.floor ||= { p: new THREE.Vector3(), n: new THREE.Vector3() }) : null; if (F.floor) { const g = this.world.ground(P[0].x, P[0].z, this.gF ||= {}); F.floor.p.set(P[0].x, g.h, P[0].z); F.floor.n.set(g.nx, g.ny, g.nz); } } sk.phys(dt, P, Q, { at: this.pos, s: R.s, n: R.n, f: R.f, air: R.air, limp: this.crashed || !!R.rise, crouch: R.crouch * (1 - R.ext), push: R.push, hold: [!!B.hands[0], !!B.hands[1]], ph: Math.sin(R.pushP), bend: [L.front, L.rear, D.front, D.rear], twist: [L.twist[0], L.twist[6], D.twist[0], D.twist[6]] });
   }
 }
 const UP = new THREE.Vector3(0, 1, 0), _q = Qn();

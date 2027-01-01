@@ -5,6 +5,9 @@ import { rng, hashStr } from './util.js';
 const KEY = 'peakline-v2', OLD = 'extreme-ski-resort-v1'; // stary klucz: tylko do przeniesienia zapisu
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
+/** Domyślne ustawienia kamer; ten sam zestaw przywraca przycisk w ustawieniach. Pola widzenia to szerokość obrazu w stopniach na ekranie 16:9. */
+export const CAM_DEFAULTS = { povFov: 116, camFov: 86, camSens: 1, camShake: 1, camTilt: 1, camDist: 1, camHeight: 1, camStab: 0.75, povLens: 0.5, povTrick: 'real' };
+
 const fresh = () => ({
   name: 'Narciarz', xp: 0, coins: 300,
   owned: Object.values(START_GEAR),
@@ -14,7 +17,7 @@ const fresh = () => ({
   stats: { runs: 0, topSpeed: 0, tricks: 0, flips: 0, maxSpin: 0, maxAir: 0, golds: 0, medals: 0, cleanSlaloms: 0, wins: 0, crystals: 0, km: 0, crashes: 0, maxCombo: 0, points: 0, airTime: 0, gates: 0, bestScore: 0, bestTrick: 0, bestTrickName: '', bestCombo: 0, bestComboPts: 0, bestJump: 0, bestHeight: 0, lifts: 0, slides: 0, grabs: 0 },
   top: { score: [], trick: [], combo: [] }, missions: [], mission: null, found: [], clues: [], secrets: {}, outfits: [],
   daily: { day: '', base: {}, claimed: [] },
-  settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', camDist: 1, camHeight: 1, sens: 1, trickSens: 1, deadzone: 0.06, stickCurve: 1.2, stickMode: 'float', stickSide: 'left', stickSize: 1, assist: 'medium', slowmo: false, feel: 2, touch: 'auto', speedFx: true, shake: true, dynamic: true, fps: false, physView: false },
+  settings: { quality: touch ? 'medium' : 'high', master: 0.8, music: 0.5, sfx: 0.9, camera: 'chase', camTp: 'chase', filmShot: 'auto', ...CAM_DEFAULTS, sens: 1, trickSens: 1, deadzone: 0.06, stickCurve: 1.2, stickMode: 'float', stickSide: 'left', stickSize: 1, assist: 'medium', slowmo: false, feel: 2, touch: 'auto', speedFx: true, dynamic: true, fps: false, physView: false },
   seenHelp: false,
 });
 
@@ -37,7 +40,7 @@ export const today = () => { const d = new Date(); return `${d.getFullYear()}-${
 class Profile {
   constructor() {
     this.d = fresh();
-    try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD); if (s) { const o = JSON.parse(s), S = o.settings; if (S && !(S.feel >= 2)) { if (S.deadzone === 0.12) delete S.deadzone; delete S.slowmo; delete S.feel; } if (S && typeof S.assist === 'boolean') S.assist = S.assist ? 'medium' : 'off'; /* dawniej asysta była tylko włączona albo wyłączona */ merge(this.d, o); split(this.d); } } catch { /* brak pamięci: gramy bez zapisu */ }
+    try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD); if (s) { const o = JSON.parse(s), S = o.settings; if (S && !(S.feel >= 2)) { if (S.deadzone === 0.12) delete S.deadzone; delete S.slowmo; delete S.feel; } if (S && typeof S.assist === 'boolean') S.assist = S.assist ? 'medium' : 'off'; /* dawniej asysta była tylko włączona albo wyłączona */ if (S && 'shake' in S) { if (S.shake === false) S.camShake = 0; delete S.shake; } /* dawniej drgania kamery miały tylko włącznik */ merge(this.d, o); split(this.d); } } catch { /* brak pamięci: gramy bez zapisu */ }
     this.rollDaily();
   }
   save() {

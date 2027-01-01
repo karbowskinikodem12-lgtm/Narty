@@ -86,6 +86,8 @@ function merge(list, cloth) {
 }
 
 // ---------------------------------------------------------------- MATERIAŁ
+/** Alfa 0 w obrazie zaznacza narciarza: rozmycie ruchu (effects.js) zostawia ostre ręce, kijki i narty. */
+function still(m) { const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 0.0;'); }; return m; }
 function skierMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, envMap: (ENV ||= envTexture()), envMapIntensity: 0.6, normalMap: assets.tex.skier, normalScale: new THREE.Vector2(1, -1), side: THREE.DoubleSide, shadowSide: THREE.BackSide }); // podwinięty materiał ma też spód: podszewkę
   const u = (m.userData.u = { uPal: { value: Array.from({ length: NR }, () => new THREE.Color()) }, uMat: { value: Array.from({ length: NR }, () => new THREE.Vector2(0.75, 0)) }, uArt: { value: null }, uL2: { value: new THREE.Color() }, uFit: { value: new THREE.Vector4() }, uBuild: { value: 0 }, uBend: { value: new THREE.Vector4(0, 0, 0, 0) }, uTwist: { value: new THREE.Vector4(0, 0, 0, 0) }, ...clothUniforms() });
@@ -133,7 +135,7 @@ function skierMaterial() {
         if (uFit.w > 0.0 && R == 0 && vB.y < 1.47) { float h0 = puffAt(vB) * uFit.w; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection; normal = normalize(abs(det) * normal - sign(det) * (dFdx(h0) * r1 + dFdy(h0) * r2)); }`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAO); reflectedLight.indirectSpecular *= gAO;');
   };
-  m.customProgramCacheKey = () => 'skier'; return catchShadow(m);
+  m.customProgramCacheKey = () => 'skier'; return still(catchShadow(m));
 }
 
 const arts = new Map();
@@ -175,7 +177,7 @@ export class Skier {
   cords(su, c) {
     const dark = col('#14171e'), L = []; for (const s of [-1, 1]) L.push({ at: [s * 0.2, 0.835, 0], bone: 0, hem: hemAt(s * 0.19), out: [s, 0, -0.2], len: 0.075, w: [0.006, 0.006, 0.006, 0.006, 0.013], c: dark, drag: 0.3 });
     if (su.pack) for (const s of [-1, 1]) L.push({ at: [s * 0.137, 1.13, 0.2], bone: 2, out: [s, 0, 0.1], len: 0.21, w: [0.02, 0.02, 0.02, 0.02, 0.02, 0.02], c, drag: 0.5, pad: 0.02 });
-    L.push({ at: [-0.19, 0.89, -0.08], bone: 0, hem: hemAt(-0.19) - 16, out: [-1, 0, -0.35], len: 0.125, w: [0.008, 0.008, 0.052, 0.052, 0.052], c: dark, c2: col('#f2b632'), drag: 0.3 }); return new Cords(L, INV);
+    L.push({ at: [-0.19, 0.89, -0.08], bone: 0, hem: hemAt(-0.19) - 16, out: [-1, 0, -0.35], len: 0.125, w: [0.008, 0.008, 0.052, 0.052, 0.052], c: dark, c2: col('#f2b632'), drag: 0.3 }); const K = new Cords(L, INV); still(K.mesh.material); return K;
   }
   /** Ubranie goni ciało: krok symulacji tkaniny po ustawieniu kości. `dist`: odległość kamery, `floor`: śnieg pod leżącym narciarzem. */
   drape(dt) {
@@ -259,7 +261,7 @@ export class Skier {
   /** Dłoń: oś kijka = −Y dłoni, a przegub zgina się tylko w granicach anatomii. `d`: kierunek, w który ma opadać kijek. */
   wrist(n, d, dt) {
     const e = n ? 1 : -1, fo = this.bones[7 + n], pd = this.pdir[n].lerp(d.normalize(), 1 - Math.exp(-13 * dt)).normalize();
-    _z.set(0, 1, 0).applyQuaternion(fo.quaternion); _t1.copy(pd).negate(); const dot = clamp(_t1.dot(_z), -1, 1); _t2.copy(_t1).addScaledVector(_z, -dot); if (_t2.lengthSq() < 1e-4) _t2.set(0, 0, 1).applyQuaternion(fo.quaternion); _t2.normalize(); const c = clamp(dot, -0.62, 0.62); _y.copy(_t2).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(_z, c); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); _q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+    _z.set(0, 1, 0).applyQuaternion(fo.quaternion); _t1.copy(pd).negate(); const dot = clamp(_t1.dot(_z), -1, 1); _t2.copy(_t1).addScaledVector(_z, -dot); if (_t2.lengthSq() < 1e-4) _t2.set(0, 0, 1).applyQuaternion(fo.quaternion); _t2.normalize(); const lim = 0.62 - 0.47 * (this.pw?.[n] || 0) /* w widoku z głowy nadgarstek jest prosty, więc mankiet leży na rękawie */, c = clamp(dot, -lim, lim); _y.copy(_t2).multiplyScalar(Math.sqrt(1 - c * c)).addScaledVector(_z, c); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); _q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
     _v.set(0, -AB, 0).applyQuaternion(fo.quaternion).add(fo.position); this.put(9 + n, _v, _q); _p.set(-e * 0.022, 0, -0.082).applyQuaternion(_q).add(_v); this.put(17 + n, _p, _q);
   }
   /**
@@ -270,12 +272,25 @@ export class Skier {
     this.root.position.copy(i.at); this.root.quaternion.identity(); this.pivot.quaternion.identity(); this.pivot.position.set(0, COM, 0); const L = (k, j) => this.put(k, _v.copy(p[j]).sub(i.at), q[j]);
     L(0, 0); L(2, 1); L(4, 2); for (const e of [0, 1]) { L(5 + e, 3 + e); L(7 + e, 5 + e); L(11 + e, 7 + e); L(13 + e, 9 + e); L(15 + e, 11 + e); }
     L(1, 13); this.put(3, _v.set(0, 0.239, 0.021).applyQuaternion(q[1]).add(p[1]).sub(i.at), _q.slerpQuaternions(q[1], q[2], 0.5));
+    this.reachOut(dt, p, q, i);
     for (const e of [0, 1]) {
       const s = e ? 1 : -1, c = i.crouch; if (i.air || i.limp) _d.set(s * (i.limp ? 0.8 : 0.45), i.limp ? 0.1 : -0.7, 0.55).applyQuaternion(q[1]);
       else { const x = lerp(0.2, 0.28, c) * s, y = lerp(-0.72, -0.4, c), z = lerp(0.62, 0.95, c), P = i.push; _d.copy(i.s).multiplyScalar(lerp(x, s * 0.05, P)).addScaledVector(i.n, lerp(y, -0.85, P)).addScaledVector(i.f, -lerp(z, 0.35 + 0.35 * (1 - i.ph), P)); }
       this.wrist(e, _d, dt);
     }
     this.mat.userData.u.uBend.value.set(...i.bend); if (i.twist) this.mat.userData.u.uTwist.value.set(...i.twist); this.drape(dt);
+  }
+  /**
+   * Widok z głowy: ręce jadą z przodu, na wysokości piersi, jak u zawodnika, więc rękawice i kijki są w kadrze. To tylko poza obrazu: fizyka rąk się nie zmienia,
+   * a jej ruch przechodzi dalej (część położenia i bezwładność sprężyny). Chwyt narty, odpychanie się i upadek pokazują prawdziwe ręce.
+   */
+  reachOut(dt, p, q, i) {
+    const V = this.view, W = (this.pw ||= [0, 0]); if (!V.pov && W[0] + W[1] < 0.01) { W[0] = W[1] = 0; return; } _rn.addVectors(p[11], p[12]).multiplyScalar(-0.5).add(p[1]).normalize(); if (!i.air && !i.limp) _rn.lerp(i.n, 0.75).normalize(); _rf.set(0, 0, -1).applyQuaternion(q[1]); _rf.addScaledVector(_rn, -_rf.dot(_rn)).normalize(); _rs.crossVectors(_rf, _rn); // góra, przód i bok
+    for (const e of [0, 1]) {
+      const s = e ? 1 : -1, on = V.pov && !i.limp && !i.hold?.[e] ? V.pov * (1 - 0.85 * i.push) * (i.air ? 0.7 : 0.88) : 0, S = this.hand[e]; W[e] = damp(W[e], on, on < W[e] ? 11 : 6, dt); if (W[e] < 0.01) { S.on = false; continue; }
+      const A = this.bones[5 + e], F = this.bones[7 + e], t = POV_HAND; _ra.copy(A.position); _rt.copy(_ra).addScaledVector(_rf, t[0] - 0.05 * i.crouch).addScaledVector(_rs, s * (V.slim ? 0.05 : t[1])).addScaledVector(_rn, t[2]); S.to(_rt, dt, 300, 24);
+      _rh.set(0, -AB, 0).applyQuaternion(F.quaternion).add(F.position).lerp(S.p, W[e]); _rt.copy(_rs).multiplyScalar(s * 0.75).addScaledVector(_rn, -0.65).addScaledVector(_rf, -0.3); this.limb(A, F, _ra, _rh, AA, AB, _rt);
+    }
   }
   put(k, p, r) { const b = this.bones[k]; b.position.copy(p); b.quaternion.copy(r); }
   /** IK dwóch kości; cel poza zasięgiem jest przycinany. */
@@ -292,6 +307,8 @@ class Spring {
 }
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const _I = new THREE.Matrix4(), _I4 = Q(), _p = V(), _chest = V(), _foot = V(), _footL = V(), _footR = V(), _ank = V(), _v = V(), _pole = V(), _sh = V(), _h = V(), _d = V(), _t1 = V(), _t2 = V(), _t3 = V(), _t4 = V(), _x = V(), _y = V(), _z = V(), _pq = Q(), _cq = Q(), _sq = Q(), _hq = Q(), _q = Q(), _q2 = Q(), _eu = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
+/** Dłoń w POV względem barku: w przód, na zewnątrz i w górę (m). */
+const POV_HAND = [0.48, 0.14, -0.03], _rn = V(), _rf = V(), _rs = V(), _ra = V(), _rh = V(), _rt = V();
 const q = (o, x, y, z) => o.setFromEuler(_eu.set(x, y, z, 'YXZ'));
 /** Ustawia kość tak, by jej oś −Y wskazywała z A do M, a przód (−Z) w stronę zgięcia. */
 function aim(b, A, M, front) { _y.subVectors(A, M).normalize(); _z.copy(front).negate(); _z.addScaledVector(_y, -_z.dot(_y)).normalize(); _x.crossVectors(_y, _z); b.position.copy(A); b.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); }

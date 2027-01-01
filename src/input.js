@@ -42,7 +42,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.target.matches?.('input, textarea, select')) return; if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.on.pause?.(); return; }
       if (!this.enabled) return; const a = KEYS[e.code]; if (a) { e.preventDefault(); if (a === 'crouch' && !this.k.crouch) this.edge = true; this.k[a] = 1; }
-      if (e.repeat) return; if (e.code === 'KeyR') this.on.restart?.(); if (e.code === 'KeyC') this.on.camera?.(); if (e.code === 'KeyT') this.on.rewind?.(); if (e.code === 'KeyF') this.on.physics?.(); if (e.code === 'KeyM') this.on.map?.();
+      if (e.repeat) return; if (e.code === 'KeyR') this.on.restart?.(); if (e.code === 'KeyC') this.on.camera?.(); if (e.code === 'KeyV') this.on.variant?.(); const n = { Digit1: 'pov', Digit2: 'tpp', Digit3: 'film' }[e.code]; if (n) this.on.camera?.(n); if (e.code === 'KeyT') this.on.rewind?.(); if (e.code === 'KeyF') this.on.physics?.(); if (e.code === 'KeyM') this.on.map?.();
     });
     addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.k[a] = 0; });
     this.bind(root);
@@ -85,7 +85,7 @@ export class Input {
     const g = [...(navigator.getGamepads?.() || [])].find((q) => q?.connected); if (!g) { this.gp = null; return; }
     const b = (i) => !!g.buttons[i]?.pressed, v = (i) => g.buttons[i]?.value || (b(i) ? 1 : 0), P = this.gpPrev, a = (i) => g.axes[i] || 0, hit = (i) => b(i) && !P[i], c = Math.max(v(0), v(7) > 0.08 ? v(7) : 0);
     this.gp = { l: { x: a(0), y: -a(1) }, t: { x: a(2), y: -a(3) }, crouch: c, handL: b(4) || v(6) > 0.4, handR: b(5), cx: (b(15) ? 1 : 0) - (b(14) ? 1 : 0), cy: (b(13) ? 1 : 0) - (b(12) ? 1 : 0) };
-    if (this.enabled) { if (c > 0.3 && !(this.gpC > 0.3)) this.edge = true; if (hit(8)) this.on.restart?.(); if (hit(3) || hit(11)) this.on.camera?.(); } if (hit(9)) this.on.pause?.(); this.gpC = c; this.gpPrev = g.buttons.map((q) => q.pressed);
+    if (this.enabled) { if (c > 0.3 && !(this.gpC > 0.3)) this.edge = true; if (hit(8)) this.on.restart?.(); if (hit(3)) this.on.camera?.(); if (hit(11)) this.on.variant?.(); } if (hit(9)) this.on.pause?.(); this.gpC = c; this.gpPrev = g.buttons.map((q) => q.pressed);
   }
   /** Klawisze udają gałkę: reakcja jest natychmiastowa, a wychylenie rośnie z czasem przytrzymania, więc stuknięcie daje łagodny ruch. */
   keys(dt) {

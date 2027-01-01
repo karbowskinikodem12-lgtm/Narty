@@ -50,7 +50,7 @@ Dwie analogowe gałki sterują ciałem narciarza: jedna nogami i nartami, druga 
 
 Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progiem, a ciało zabierze obrót ze sobą. Wychylenie i czas trzymania gałki zadają tempo i liczbę obrotów, a przysiad jeszcze je przyspiesza. Gdy kończysz trik, puść gałkę: narciarz wyhamuje obrót i ustawi się do lądowania.
 
-`M` otwiera mapę Alp, `C` zmienia kamerę (5 widoków, obraca ją prawy przycisk myszy), `R` to restart, `T` cofa przed strefę w Trick Parku, `F` włącza podgląd fizyki, `Esc` to pauza. Martwą strefę, krzywą, czułość, rozmiar i stronę gałek oraz poziom asysty (OFF, LOW, MEDIUM, HIGH) ustawisz w **SETTINGS**.
+`M` otwiera mapę Alp, `C` zmienia kamerę (POV → zza pleców → filmowa), `1`, `2`, `3` wybierają ją od razu, `V` zmienia jej wariant, a prawy przycisk myszy ją obraca. Na padzie to `Y` i `R3`, na telefonie ikona aparatu i pasek pod nią, `R` to restart, `T` cofa przed strefę w Trick Parku, `F` włącza podgląd fizyki, `Esc` to pauza. Martwą strefę, krzywą, czułość, rozmiar i stronę gałek oraz poziom asysty (OFF, LOW, MEDIUM, HIGH) ustawisz w **SETTINGS**.
 
 ## Fizyka
 
@@ -69,7 +69,7 @@ Zamach zaczyna się jeszcze na śniegu: wychyl gałkę tułowia tuż przed progi
 - **Asysta:** cztery poziomy na tym samym silniku. OFF nie dodaje żadnej siły. LOW, MEDIUM i HIGH dokładają coraz silniejszy, ale ograniczony moment: na śniegu przy utracie równowagi, w locie przy hamowaniu obrotu i ustawieniu do lądowania. Asysta nie skręca, nie robi trików i ustępuje, gdy sam pracujesz gałką. Mając takie oparcie, narciarz może położyć się głębiej i szybciej, a narty zaczynają łuk, jeszcze zanim ciało zdąży się pochylić. Ta sama gałka daje więc z asystą szybszy i ciaśniejszy skręt. OFF jest wyraźnie trudniejszy: najpierw trzeba przechylić ciało, a na muldach, w głębokim puchu i na lodzie trzeba prowadzić go delikatnie.
 - **Ubranie:** tułów, rękawy i nogawki to tkanina z 672 cząstek (Verlet) połączonych więzami rozciągania, ścinania i zginania. Działają na nią pęd powietrza, bezwładność i grawitacja, a zderza się z ciałem, udami, butami i śniegiem. Ściągacze, paski plecaka i karnet to osobne sznurki, kołyszą się też pompon i włosy.
 - **Chwyty:** dłoń sięga do wybranego miejsca na narcie i zaciska się na nim prawdziwym stawem. Pozy mieszczą się w zakresie ruchu buta, kolan i bioder.
-- **Kamera:** jedzie po wygładzonej linii stoku policzonej z terenu przed nartami i za nimi, więc nierówności przy dużej prędkości nie trzęsą obrazem, a skręt i skok nie są opóźnione. Kadr drga tylko po twardym lądowaniu i upadku (można to wyłączyć).
+- **Kamera:** jedzie po wygładzonej linii stoku policzonej z terenu przed nartami i za nimi, więc nierówności przy dużej prędkości nie trzęsą obrazem, a skręt i skok nie są opóźnione. Siłę drgań, od zera do 200%, ustawia suwak. Wszystkie widoki opisuje rozdział [Kamery](#kamery).
 - **Nogi przy dużej prędkości:** od około 60 km/h cała noga składa się nad garbem na czas, według nachylenia, jakie czują narty, więc ciało jedzie spokojniej.
 - **Szczegółowość ubrań:** im dalej kamera, tym rzadziej liczona jest tkanina, a powyżej 48 m wcale. Inni narciarze mają ją tylko z bliska.
 - **Krok:** stały, 240 razy na sekundę, niezależny od liczby klatek, z interpolacją obrazu.
@@ -117,12 +117,23 @@ LandingController (oderwanie, dotknięcie, prognoza) ── AirPhysics ──┤
 
 Zapis i ranking są w pamięci przeglądarki (localStorage), osobno na każdym urządzeniu. Zapis z pierwszej wersji gry przenosi się sam.
 
+## Kamery
+
+- **POV (kamera na głowie):** obiektyw siedzi nad goglami i jedzie z głową narciarza. Widać rękawice, rękawy, kijki, narty i własny cień. Głowa ma bezwładność: wyprzedza skręt, trzyma wzrok na śniegu przed nartami, a horyzont kładzie się tylko o kilka stopni. Ręce w tym widoku są uniesione wyżej niż w fizyce, żeby były w kadrze; na jazdę to nie wpływa.
+- **Obiektyw:** szerokość obrazu 90–130° i lekkie wygięcie brzegów jak w kamerze sportowej. Rozmycie ruchu liczone jest dla każdego punktu obrazu z jego głębi, więc bliski śnieg smuży, a góry i narciarz zostają ostre. Po upadku i twardym lądowaniu w puchu na szkle na kilka sekund zostają krople.
+- **Triki w POV:** domyślnie obraz obraca się razem z ciałem, a po lądowaniu głowa płynnie wraca wzrokiem na trasę. Opcja „Stały horyzont” tylko lekko przechyla obraz i jest lepsza dla osób wrażliwych na ruch.
+- **Zza pleców:** cztery widoki (pościgowa, daleka, bliska, niska), do tego suwaki odległości i wysokości. W skręcie kamera wychodzi na zewnątrz łuku, w skoku cofa się i pokazuje miejsce lądowania.
+- **Filmowa:** reżyser co kilka sekund tnie między ujęciem z boku, z przodu, z tyłu, z drona i z kamery stojącej przy trasie, a skok pokazuje z osobnego ujęcia. Pomija miejsca, z których narciarza zasłania las albo stok. Każde ujęcie można też wybrać na stałe.
+- **Wiatr:** od około 55 km/h obok kamery przelatują smugi niesionego śniegu, tym dłuższe, im szybciej jedziesz.
+- **Ustawienia:** SETTINGS → Kamera. Przy niskiej jakości grafiki nie ma wygięcia obiektywu, rozmycia ruchu i kropel; sam ruch kamery jest taki sam.
+
 ## Kod
 
 | Plik | Zawartość |
 |---|---|
 | `src/main.js`, `src/assets.js` | start, pętla, wczytywanie modeli i tekstur |
-| `src/game.js` | przebieg przejazdu, zasady trybów, kamera, wyciąg, nagrody |
+| `src/game.js` | przebieg przejazdu, zasady trybów, wyciąg, nagrody |
+| `src/camera.js` | kamery: POV na głowie, zza pleców i filmowa |
 | `src/phys/rider.js` | stan narciarza i kolejność kroku symulacji |
 | `src/phys/body.js`, `joints.js`, `grips.js` | bryły, stawy, mięśnie, ręce na narcie |
 | `src/phys/controller.js`, `lower.js`, `upper.js`, `edge.js` | gałki, nogi, tułów, kąt krawędzi |
@@ -170,7 +181,7 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 - **lądowania:** ugięcie nóg, odbicie, poprawianie małych błędów, upadki po złym ustawieniu,
 - **ciało klatka po klatce:** stawy, przenikanie rąk, nóg i tułowia, przeskoki, upadki na każdym śniegu, wstawanie na miejscu, bok skoczni, siatka,
 - **uderzenia (`impact.test.mjs`):** kamienie, skały, drzewa i boki skoczni przy różnych prędkościach: upadek, brak odbicia, czysty przejazd obok i wstawanie przy przeszkodzie,
-- **kamerę (`camera.test.mjs`):** spokój obrazu na falach śniegu przy 90–130 km/h i brak opóźnienia na równym stoku,
+- **kamery (`camera.test.mjs`):** spokój obrazu na falach śniegu przy 90–130 km/h, brak opóźnienia na równym stoku, wzrok i przechył w skręcie, obrót widoku w trikach i powrót po lądowaniu, kadr zza pleców i w każdym ujęciu filmowym, działanie suwaków oraz to, że kamera nie zmienia fizyki,
 - **śnieg:** przyczepność, opór i nierówności każdego rodzaju,
 - **narty klatka po klatce:** połączenie z butem, wbijanie w śnieg, zderzenia, przeskoki, drgania,
 - **Alpy (`massif.test.mjs`):** miejsca startu, wysokości prawdziwych szczytów, ciągłość terenu, udział terenu poza trasami, przejazdy trzema stromymi trasami (także z Mont Blanc), elementy wszystkich parków i halfpipe,
