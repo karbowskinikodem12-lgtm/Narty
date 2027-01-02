@@ -84,7 +84,7 @@ local function paint(s: any, q: any)
 	local side = V3(q.sx, 0, q.sz) local wl, wr = clamp(q.dl / 0.022, 0, 1), clamp(q.dr / 0.022, 0, 1)
 	for _, L in q.at do local C, i = L[1], L[2] if L[3] ~= C.age then continue end local B, kind = C.base, C.kind local Z = S[Look.TILES[kind]] local m, n0 = B.m, (i - 1) * B.na
 		for k = 1, PTS do local r, c = R[k], O[k] local g = look:tint(kind, r, c) * W[k * 4 - 3] + look:tint(kind, r, c + 1) * W[k * 4 - 2] + look:tint(kind, r + 1, c) * W[k * 4 - 1] + look:tint(kind, r + 1, c + 1) * W[k * 4]
-			local p = T[k] local off = if kind == 1 then p.X - look.T.cr[r + 1] - (look.T.cr[r + 2] - look.T.cr[r + 1]) * (W[k * 4 - 1] + W[k * 4]) else p.X local v = p.Y / Z.H local inner = WALL[k] local left = k < 9 local w = if left then wl else wr if q.one and k > 6 and k < 12 then w = 0 end
+			local p = T[k] local off, v = p.X, p.Y / Z.H if kind == 1 then if look.uv then off, v = look:uv(p.X, p.Y) v /= Z.H else off = p.X - look.T.cr[r + 1] - (look.T.cr[r + 2] - look.T.cr[r + 1]) * (W[k * 4 - 1] + W[k * 4]) end end local inner = WALL[k] local left = k < 9 local w = if left then wl else wr if q.one and k > 6 and k < 12 then w = 0 end
 			if inner ~= k then local t = if k == 4 then -0.2 * wl elseif k == 14 then 0.2 * wr elseif k == 5 then 0.3 * wl elseif k == 13 then -0.3 * wr else 0 m:SetNormal(B.n[n0 + k], (N[k] + side * t).Unit) m:SetColor(B.c[n0 + k], C3(g.X, g.Y, g.Z)) m:SetUV(B.u[n0 + k], V2(off / Z.W, v)) end
 			if inner then local turn = if k == 5 or k == 6 or k == 10 or k == 11 then 1 else -1 local rim = inner ~= k local e = 1 - (if rim then 0.1 else 0.2) * w local ic = q.ic * 0.5 -- ubity śnieg na dnie jest odrobinę ciemniejszy i chłodniejszy, lód sinieje
 				m:SetNormal(B.n[n0 + inner], (N[k] + side * (turn * w * (if rim then 0.95 else 0.5))).Unit) m:SetColor(B.c[n0 + inner], C3(g.X * e * (1 - 0.2 * ic), g.Y * (e + (1 - e) * 0.2) * (1 - 0.1 * ic), g.Z * (e + (1 - e) * 0.42))) m:SetUV(B.u[n0 + inner], V2(Z.flat + U[k] * 0.02 / Z.W, v)) end end
@@ -125,10 +125,10 @@ end
 --- Nowy przekrój w punkcie (x, z) z kierunkiem (fx, fz).
 local function section(s: any, x: number, z: number, fx: number, fz: number, back: number): any
 	local hs, hv, o = probe(s, x, z, nil, 0) if o.ramp and o.ramp.box then return nil end
-	local q = { x = x, z = z, y = o.h, fx = fx, fz = fz, sx = -fz, sz = fx, c = {}, u = table.create(PTS, 0), d = table.create(PTS, 0), hs = table.create(PTS, 0), hv = table.create(PTS, 0), nx = table.create(PTS, 0), ny = table.create(PTS, 1), nz = table.create(PTS, 0), out = {}, a1 = 9, b1 = 9, a2 = 9, b2 = 9, guess = { -0.18, 0.18 }, r = 0, r0 = back, r1 = 0.6 + math.random() * 0.7, r2 = 0.6 + math.random() * 0.7, pw = o.pw or 0, ic = o.ic or 0, hw = o.w or 1e9, off = o.o or 0, ramp = o.ramp, at = {} } return q
+	local q = { x = x, z = z, y = o.h, fx = fx, fz = fz, sx = -fz, sz = fx, c = {}, u = table.create(PTS, 0), d = table.create(PTS, 0), hs = table.create(PTS, 0), hv = table.create(PTS, 0), nx = table.create(PTS, 0), ny = table.create(PTS, 1), nz = table.create(PTS, 0), out = {}, a1 = 9, b1 = 9, a2 = 9, b2 = 9, guess = { -0.18, 0.18 }, r = 0, r0 = back, r1 = 0.6 + math.random() * 0.7, r2 = 0.6 + math.random() * 0.7, pw = o.pw or 0, ic = o.ic or 0, hw = o.w or 1e9, off = o.o or 0, ox = o.ox or 1, oz = o.oz or 0, ramp = o.ramp, at = {} } return q
 end
 local function guess(s: any, q: any) for e = 1, 2 do local p = s.mid[e] if p then local f = (q.x - p[1]) * q.fx + (q.z - p[3]) * q.fz local u = (p[1] - q.x) * q.sx + (p[3] - q.z) * q.sz local a = p[4] * q.fx + p[5] * q.fz local b = p[4] * q.sx + p[5] * q.sz if abs(a) > 0.5 then u += clamp(b / a, -0.6, 0.6) * f end q.guess[e] = clamp(u, -0.8, 0.8) end end end
-local function borders(q: any) for k = 1, PTS do q.out[k] = abs(q.off + (q.sx * q.u[k])) > q.hw and not q.ramp or nil end end
+local function borders(q: any) for k = 1, PTS do q.out[k] = abs(q.off + (q.sx * q.ox + q.sz * q.oz) * q.u[k]) > q.hw and not q.ramp or nil end end
 
 local function level(q: any, u: number): number local U, H = q.u, q.hs local k = 2 while k < PTS and U[k] < u do k += 1 end local w = U[k] - U[k - 1] return if w < 1e-4 then H[k] else H[k - 1] + (H[k] - H[k - 1]) * clamp((u - U[k - 1]) / w, 0, 1) end
 --- Co narta wycina w przekroju `q`: zakres w poprzek i głębokość przy obu brzegach. `P`: obrys spodu narty (12 punktów dookoła).

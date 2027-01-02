@@ -8,6 +8,7 @@ local Live = { dir = nil :: any, surf = nil :: any, last = nil :: string?, keep 
 local t0 = os.clock()
 --- Notuje, ile trwał etap budowy; lista trafia do konsoli po wczytaniu.
 function Live.mark(n: string) local t = os.clock() Live.times[#Live.times + 1] = string.format("%s %.1f", n, t - t0) t0 = t end
+--- Pakiet danych o danej nazwie, który jest już u gracza.
 local function load(n: string): any return Data.load(RS:WaitForChild("PeaklineData"), n) end
 --- Czy projekt pozwala budować siatki w trakcie gry.
 function Live.allowed(): boolean
@@ -26,15 +27,17 @@ function Live.ids(): { [string]: boolean } local o = {} local d = RS:WaitForChil
 --- Prosi serwer o dane trasy i czeka, aż dotrą wszystkie części.
 function Live.fetch(id: string): any
 	local d = RS:WaitForChild("PeaklineData") local net = RS:FindFirstChild("PeaklineNet") local f = net and net:FindFirstChild("Trail") :: any
-	if f then local n = f:InvokeServer(id) local t = os.clock() while true do local k = 0 for _, m in d:GetChildren() do if string.match(m.Name, "^" .. id .. "_%d+$") or string.match(m.Name, "^" .. id .. "_v_%d+$") then k += 1 end end if k >= n then break end if os.clock() - t > 60 then error("Trasa " .. id .. " nie dotarła z serwera") end task.wait(0.1) end end
+	if f then local n = f:InvokeServer(id) local t = os.clock() while true do local k = 0 for _, m in d:GetChildren() do if string.match(m.Name, "^" .. id .. "_%d+$") or string.match(m.Name, "^" .. id .. "_[vm]_%d+$") then k += 1 end end if k >= n then break end if os.clock() - t > 60 then error("Trasa " .. id .. " nie dotarła z serwera") end task.wait(0.1) end end
 	Live.mark("przesłanie trasy") local o = Data.load(d, id) Live.mark("dane trasy") return o
 end
+Live.load = load
 --- Czy strój gracza jest już zbudowany.
 function Live.idle(): boolean return Rig.idle() end
+--- Zwalnia części poprzedniej trasy.
+function Live.release() local A = Live.dir if not Live.last then return end local o = A:FindFirstChild("trail_" .. Live.last) if o then o:Destroy() end Mesh.free(Live.pool) for _, im in Mesh.own do Mesh.drop(im) end table.clear(Mesh.own) Live.last = nil end
 --- Trasa: jedna naraz, poprzednia zwalnia pamięć. Zwraca folder z częściami.
 function Live.trail(id: string, D: any): any
 	local A = Live.dir local have = A:FindFirstChild("trail_" .. id) if have then return have end
-	if Live.last then local o = A:FindFirstChild("trail_" .. Live.last) if o then o:Destroy() end Mesh.free(Live.pool) for _, im in Mesh.own do Mesh.drop(im) end table.clear(Mesh.own) Live.last = nil end
-	Mesh.live = true Mesh.scope = Live.pool local V = load(id .. "_v") Live.mark("dane brył") local F = Bake.trail(D, V, Live.surf, A, function(t) Live.times[#Live.times + 1] = t end) Live.mark("trasa") Mesh.scope = Live.keep Live.last = id return F
+	Live.release() Mesh.live = true Mesh.scope = Live.pool local V = load(id .. "_v") Live.mark("dane brył") local F = Bake.trail(D, V, Live.surf, A, function(t) Live.times[#Live.times + 1] = t end) Live.mark("trasa") Mesh.scope = Live.keep Live.last = id return F
 end
 return Live

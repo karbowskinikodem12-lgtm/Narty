@@ -53,6 +53,7 @@ function Lift.update(s, dt, eye)
 end
 
 -------------------------------------------------------------------- TRASA
+Stage.parts = { crystals = crystals, lift = lift, part = part, list = list }
 --- `assets`: gotowe części, `D`: dane fizyki, `def`: opis trasy z data.js. `q`: jakość grafiki.
 function Stage.new(assets: any, D: any, def: any, home: Instance, q: string?): any
 	local W = World.new(D.meta, D.blob, "freeride") :: any setmetatable(W, Stage) W.def = def W.gem = assets.models.crystal W.course.def = def W.open = false W.t = 0 W.quality = q or "high" W.home = nil

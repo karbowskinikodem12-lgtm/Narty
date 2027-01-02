@@ -27,6 +27,8 @@ end
 -- Roblox na niższych poziomach nie rysuje dalekich części, więc góry kończyły się uciętą krawędzią. Mgła w oddali zakrywa to miejsce; każdy poziom odsuwa ją dalej.
 -- Dla poziomów 1–4: gęstość powietrza i zamglenie nieba przy horyzoncie.
 local LEVEL = { low = 1, medium = 2, high = 3, ultra = 4 } local DENS, HAZE = { 0.28, 0.2, 0.11, 0 }, { 2.2, 1.4, 0.5, 0 }
+-- na otwartej mapie widać góry oddalone o kilka kilometrów, więc powietrze jest rzadsze; `map`: miniatura masywu
+local DENS_OPEN, HAZE_OPEN = { 0.27, 0.17, 0.085, 0.04 }, { 2, 1.2, 0.6, 0.35 }
 -- poświata, promienie i kontrast dla poziomów 1–4
 local GLOW, WIDE, SHAFT, PUNCH = { 0.25, 0.32, 0.4, 0.55 }, { 12, 16, 20, 28 }, { 0, 0.05, 0.09, 0.15 }, { 0, 0, 0.01, 0.03 }
 local Saved: any = nil pcall(function() Saved = (UserSettings() :: any):GetService("UserGameSettings") end)
@@ -62,7 +64,7 @@ function Env.update(s, dt, focus, cam)
 	local li = lerp(A.si, B.si, k) * lerp(1, w.sun, if night > 0.5 then 0.6 else 1) * sm(0, 2.2, math.abs(el + 4)) local sky = mix(mix(A.sky, B.sky, k), mul(GREY_HOR, lerp(1, 0.25, night)), grey * 0.6) local hi = lerp(A.ai, B.ai, k) * w.amb * lerp(1, 1.35, grey * (1 - night)) * 1.25
 	s.sun.intensity = li s.hemi.intensity = hi s.light = lerp(1, 0.2, night) * lerp(1, 0.8, grey) s.grey = grey s.hor = hor s.top = top
 	Lighting.Brightness = li * 0.86 Lighting.ColorShift_Top = srgb(mul(sunC, 0.42)) Lighting.OutdoorAmbient = srgb(mul(mix(sky, mix(A.gnd, B.gnd, k), 0.35), 0.47 * hi)) Lighting.Ambient = srgb(mul(mix(A.gnd, B.gnd, k), 0.3 * hi)) Lighting.ExposureCompensation = lerp(lerp(0.05, -0.28, sm(8, 30, el)), 0.6, night)
-	local fog = w.fog * (1 - (s.clear or 0)) local thick = math.clamp(fog / 0.0085, 0, 1) s.atm.Color = srgb(hor) s.atm.Decay = srgb(mix(hor, top, 0.35)) s.atm.Density = math.max(lerp(0.075, 0.62, thick ^ 0.55), at(DENS, lv)) s.atm.Offset = lerp(0.12, 0, thick) s.atm.Haze = math.max(lerp(0.35, 7, thick ^ 0.6), at(HAZE, lv)) s.atm.Glare = (1 - grey) * (1 - night) * 0.12
+	local fog = w.fog * (1 - (s.clear or 0)) local thick = math.clamp(fog / 0.0085, 0, 1) s.atm.Color = srgb(hor) s.atm.Decay = srgb(mix(hor, top, 0.35)) s.atm.Density = if s.map then 0.3 elseif s.open then math.max(lerp(0.03, 0.62, thick ^ 0.55), at(DENS_OPEN, lv)) else math.max(lerp(0.075, 0.62, thick ^ 0.55), at(DENS, lv)) s.atm.Offset = lerp(0.12, 0, thick) s.atm.Haze = math.max(lerp(0.35, 7, thick ^ 0.6), if s.map then 1.1 else at(if s.open then HAZE_OPEN else HAZE, lv)) s.atm.Glare = (1 - grey) * (1 - night) * 0.12
 	if s.clouds then s.clouds.Cover = lerp(0.34, 0.95, w.cloud) s.clouds.Density = lerp(0.16, 0.85, w.cloud) s.clouds.Color = srgb(mix(hor, WHITE, 0.55 * (1 - night)), lerp(1, 0.5, night)) end
 	s.cc.Saturation = lerp(0.06, -0.06, grey) local top = LEVEL[s.q] or 3 s.cc.Contrast = lerp(0.06, 0.02, grey) + PUNCH[top] s.bloom.Intensity = GLOW[top] s.bloom.Size = WIDE[top] s.bloom.Threshold = if top == 4 then 1.45 else 1.6
 	-- im niżej słońce i czystsze niebo, tym mocniejsze promienie

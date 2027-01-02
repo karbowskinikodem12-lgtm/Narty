@@ -16,6 +16,7 @@ local FIRM, SOFT, BUMP = 0.014, 0.115, 0.02
 local last: any = nil
 --- Opis trasy `W`; ta sama trasa daje ten sam opis.
 function Look.of(W: any): any
+	if W.look then return W.look end -- otwarty świat ma własny opis (Ground)
 	if last and last.id == W.meta.id then return last end local T, C = W.terrain, W.course local nc, nr, off, cr, ds, d0 = T.nc, T.nr, T.off, T.cr, T.ds, T.d0
 	-- komórka jest „ratrakowana", gdy oba jej brzegi leżą na trasie; brzegową kolumnę przesuwamy na sam brzeg
 	local O, side = table.create(nr), table.create(nr) for r = 0, nr - 1 do local d = d0 + r * ds local hw = C:half(d) local o = table.clone(off) local a, b = 0, 0 if d > -60 and d < C.len + 90 then local bl, br = 1e9, 1e9 for c = 2, nc - 1 do local e = abs(off[c] + hw) if e < bl then bl = e a = c end e = abs(off[c] - hw) if e < br then br = e b = c end end o[a] = -hw o[b] = hw end O[r + 1] = o side[r + 1] = { a, b } end

@@ -95,6 +95,7 @@ local function dress(p: any, kind: string, d: any, S: any, tex: any)
 	else Mesh.surface(p, S.clear, nil, rough(S, r)) if r < 0.3 then p.Reflectance = 0.06 end end
 	if d.tr == 1 and kind ~= "net" then p.Transparency = 0.35 p.CastShadow = false end
 end
+Bake.dress = dress Bake.srgb = srgb
 local function hexC(h: number): Color3 return Color3.fromRGB(bit32.rshift(h, 16), bit32.band(bit32.rshift(h, 8), 255), bit32.band(h, 255)) end
 --- Śnieg leżący na skale: te same trójkąty odsunięte o `up` studs, kryte tam, gdzie powierzchnia patrzy w niebo. `lo`, `hi`: między jakimi wysokościami normalnej śnieg się kończy, `k`: ile metrów ma jednostka siatki.
 local function cap(name: string, o: any, S: any, up: number, lo: number, hi: number, k: number): any
@@ -104,6 +105,7 @@ local function cap(name: string, o: any, S: any, up: number, lo: number, hi: num
 	for t = 1, #o.I, 3 do local i, j, l = o.I[t], o.I[t + 1], o.I[t + 2] if A[i] + A[j] + A[l] > 0.05 then I[#I + 1] = i I[#I + 1] = j I[#I + 1] = l end end if #I == 0 then return nil end
 	local p = Mesh.build(name, { P = P, N = o.N, C = C, A = A, U = U, I = I }) p.Transparency = 0.02 p.CastShadow = false Mesh.surface(p, T.c, T.n, T.r, "Overlay") return p
 end
+Bake.cap = cap
 --- Formacje skalne i seraki: faktura skały rzucana z boku jak w shaderze gry, a na lodzie barwa kolejnych warstw, niebieska w szczelinach i biała na grzbietach.
 local function crag(name: string, o: any, S: any, home: Instance)
 	local L = {} for q = 1, 2 do L[q] = { P = {}, N = {}, C = {}, U = {}, I = {}, map = {}, n = 0 } end
@@ -113,6 +115,7 @@ local function crag(name: string, o: any, S: any, home: Instance)
 	for q, M in L do if #M.I > 0 then local T = if q == 2 then S.ice else S.rock local p = Mesh.build(`{name}_{q}`, M) Mesh.surface(p, T.c, T.n, if q == 2 then S.r30 else T.r) p.Parent = home end end
 	local p = cap(name .. "_snow", o, S, 0.03 * K, 0.5, 0.7, 1) if p then p.Parent = home end
 end
+Bake.crag = crag Bake.hexC = hexC
 --- Nieruchome siatki trasy i modele ustawione wiele razy.
 function Bake.props(D: any, S: any, parent: Instance)
 	local V, b = D.meta, D.blob local tex, used = {}, {} for _, L in { V.stat, V.geos } do for _, q in L do if q.pic and q.pic >= 0 and q.kind ~= "emit" and q.tr ~= 1 and q.rough then used[q.pic + 1] = true end end end
@@ -146,8 +149,8 @@ function Bake.models(lib: any, parent: Instance, S: any)
 	local c = Mesh.build("crystal", { P = P, N = N, I = I }) c.CastShadow = false c.Parent = parent
 end
 --- Lina wyciągu: cienka wstęga w dwóch płaszczyznach, pocięta na odcinki.
-function Bake.cable(loop: { { number } }, parent: Instance)
-	local n, w = #loop, 0.035 local i0 = 1 while i0 <= n do local P, N, I, C = {}, {}, {}, {} for i = i0, min(n, i0 + 69) do local a, b = loop[i], loop[i % n + 1] for _, q in { { w, 0 }, { 0, w } } do local v = #P // 3 for _, e in { { a, 1 }, { a, -1 }, { b, 1 }, { b, -1 } } do P[#P + 1] = (e[1][1] + q[1] * e[2]) * K P[#P + 1] = (e[1][2] + q[2] * e[2]) * K P[#P + 1] = e[1][3] * K N[#N + 1] = 0 N[#N + 1] = 1 N[#N + 1] = 0 C[#C + 1] = 0.12 C[#C + 1] = 0.13 C[#C + 1] = 0.15 end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end end local nm = "cable" .. i0 Mesh.job(function() local p = Mesh.build(nm, { P = P, N = N, I = I, C = C, two = true }) p.CastShadow = false p.Parent = parent end) i0 += 70 end
+function Bake.cable(loop: { { number } }, parent: Instance, step: number?)
+	local n, w, k0 = #loop, 0.035, step or 70 local i0 = 1 while i0 <= n do local P, N, I, C = {}, {}, {}, {} for i = i0, min(n, i0 + k0 - 1) do local a, b = loop[i], loop[i % n + 1] for _, q in { { w, 0 }, { 0, w } } do local v = #P // 3 for _, e in { { a, 1 }, { a, -1 }, { b, 1 }, { b, -1 } } do P[#P + 1] = (e[1][1] + q[1] * e[2]) * K P[#P + 1] = (e[1][2] + q[2] * e[2]) * K P[#P + 1] = e[1][3] * K N[#N + 1] = 0 N[#N + 1] = 1 N[#N + 1] = 0 C[#C + 1] = 0.12 C[#C + 1] = 0.13 C[#C + 1] = 0.15 end for _, k in { 1, 2, 3, 2, 4, 3 } do I[#I + 1] = v + k end end end local nm = "cable" .. i0 Mesh.job(function() local p = Mesh.build(nm, { P = P, N = N, I = I, C = C, two = true }) p.CastShadow = false p.Parent = parent end) i0 += k0 end
 end
 --- Las trasy: pola 60 × 90 m jak w grze; każde ma drzewa `near` (bryły) i `far` (obrazki), a scena pokazuje jedne albo drugie.
 function Bake.forest(D: any, kinds: any): any

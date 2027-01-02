@@ -10,7 +10,11 @@ local V3 = Vector3.new
 
 local last = 0
 --- Oddaje sterowanie, gdy budowa trwa dłużej niż jedna klatka ekranu wczytywania.
-function Mesh.breathe() if Mesh.live and os.clock() - last > 0.016 then task.wait() last = os.clock() end end
+--- `Mesh.slice`: ile sekund na klatkę mogą razem zająć budowy w tle podczas jazdy; bez niego każda część pracuje do 16 ms.
+function Mesh.breathe()
+	if not Mesh.live or os.clock() - last <= (Mesh.slice or 0.016) then return end if not Mesh.slice then task.wait() last = os.clock() return end
+	repeat task.wait() local t = os.clock() until t - last > Mesh.slice + 0.004 last = os.clock()
+end
 local busy, fail = 0, nil :: any
 -- `freed` rośnie, gdy jakaś siatka albo obraz odda pamięć; `slots` to liczba części budowanych naraz, maleje, gdy pamięć się kończy
 local freed, slots = 0, 6
@@ -20,6 +24,7 @@ function Mesh.job(f: () -> (), w: number?) if not Mesh.live then f() return end 
 function Mesh.wait() while busy > 0 do task.wait() end if fail then local e = fail fail = nil error(e, 0) end end
 --- Zwalnia pamięć siatek i obrazów z listy.
 function Mesh.free(L: { any }) for _, o in L do pcall(function() o:Destroy() end) end table.clear(L) end
+Mesh.slice = nil :: number?
 local function still(p: any) p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.Massless = true p.Locked = true end
 Mesh.still = still
 --- Zamienia edytowalną siatkę albo obraz na gotową treść, która nie zajmuje limitu pamięci gracza.
@@ -34,10 +39,10 @@ function Mesh.build(name: string, o: any): any
 	local v, nn, c, u = table.create(n), table.create(n), C and table.create(n), U and table.create(n)
 	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 local x, y, z = P[a], P[a + 1], P[a + 2] lx = math.min(lx, x) ly = math.min(ly, y) lz = math.min(lz, z) hx = math.max(hx, x) hy = math.max(hy, y) hz = math.max(hz, z) end
 	local cx, cy, cz = (lx + hx) / 2, (ly + hy) / 2, (lz + hz) / 2
-	for i = 1, n do if not used[i] then continue end local a = i * 3 - 2 v[i] = m:AddVertex(V3(P[a] - cx, P[a + 1] - cy, P[a + 2] - cz)) nn[i] = m:AddNormal(V3(N[a], N[a + 1], N[a + 2])) if C then c[i] = m:AddColor(Color3.new(C[a], C[a + 1], C[a + 2]), if H then H[i] else 1) end if U then u[i] = m:AddUV(Vector2.new(U[i * 2 - 1], U[i * 2])) end end
+	for i = 1, n do if not used[i] then continue end if i % 128 == 0 then Mesh.breathe() end local a = i * 3 - 2 v[i] = m:AddVertex(V3(P[a] - cx, P[a + 1] - cy, P[a + 2] - cz)) nn[i] = m:AddNormal(V3(N[a], N[a + 1], N[a + 2])) if C then c[i] = m:AddColor(Color3.new(C[a], C[a + 1], C[a + 2]), if H then H[i] else 1) end if U then u[i] = m:AddUV(Vector2.new(U[i * 2 - 1], U[i * 2])) end end
 	if o.bones then local id = {} for j, b in o.bones do local d = table.clone(b) d.CFrame = CFrame.new(-cx, -cy, -cz) * b.CFrame id[j] = m:AddBone(d) end for i = 1, n do if used[i] then local q = o.B[i] local e = table.create(#q) for j = 1, #q do e[j] = id[q[j]] end m:SetVertexBones(v[i], e) m:SetVertexBoneWeights(v[i], o.W[i]) end end end
 	local back = nil if o.two then back = {} for i = 1, n do if used[i] then local a = i * 3 - 2 back[i] = m:AddNormal(V3(-N[a], -N[a + 1], -N[a + 2])) end end end
-	for t = 1, #I, 3 do local i, j, k = I[t], I[t + 1], I[t + 2] if i == j or j == k or i == k then continue end
+	for t = 1, #I, 3 do local i, j, k = I[t], I[t + 1], I[t + 2] if i == j or j == k or i == k then continue end if t % 384 == 1 then Mesh.breathe() end
 		local f = m:AddTriangle(v[i], v[j], v[k]) m:SetFaceNormals(f, { nn[i], nn[j], nn[k] }) if C then m:SetFaceColors(f, { c[i], c[j], c[k] }) end if U then m:SetFaceUVs(f, { u[i], u[j], u[k] }) end
 		if back then f = m:AddTriangle(v[i], v[k], v[j]) m:SetFaceNormals(f, { back[i], back[k], back[j] }) if C then m:SetFaceColors(f, { c[i], c[k], c[j] }) end if U then m:SetFaceUVs(f, { u[i], u[k], u[j] }) end end end
 	Mesh.tris += #I // 3 * (if back then 2 else 1)

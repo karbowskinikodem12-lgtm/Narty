@@ -2,7 +2,7 @@
 -- Sterownik interfejsu: pokazuje ekrany, zbiera działania przycisków i odbiera zdarzenia z rozgrywki. Zasady jak w src/ui.js.
 local RS, Gui, UIS, Light = game:GetService("ReplicatedStorage"), game:GetService("GuiService"), game:GetService("UserInputService"), game:GetService("Lighting") local Phys = RS:WaitForChild("Peakline").phys
 local D, util, JS = require(Phys.data) :: any, require(Phys.util) :: any, require(Phys.JS) :: any local profile: any = require(Phys.save).profile local CAM: any = require(Phys.save).CAM_DEFAULTS
-local Kit, S, G, Hud = require(script.Parent.Kit), require(script.Parent.Screens), require(script.Parent.Guide), require(script.Parent.Hud) local Rig = require(RS.Peakline.view.Rig) :: any local box, text, C, L = Kit.box, Kit.text, Kit.C, S.L local int = util.fmtInt
+local Kit, S, G, Hud = require(script.Parent.Kit), require(script.Parent.Screens), require(script.Parent.Guide), require(script.Parent.Hud) local Rig = require(RS.Peakline.view.Rig) :: any local Atlas, Open = require(script.Parent.Atlas) :: any, require(script.Parent.Open) :: any local box, text, C, L = Kit.box, Kit.text, Kit.C, S.L local int = util.fmtInt
 local Ui = {} Ui.__index = Ui local FIT = { "jacket", "pants", "helmet", "lens", "ski", "gear" } local CONTROL = { sens = true, assist = true, trickSens = true, stickCurve = true, deadzone = true, stickMode = true, stickSide = true, stickSize = true, touch = true }
 local function layer(name: string, order: number, parent: Instance): any local g = Instance.new("ScreenGui") g.Name = name g.DisplayOrder = order g.IgnoreGuiInset = true g.ResetOnSpawn = false g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling g.Parent = parent return g end
 
@@ -33,10 +33,10 @@ function Ui.new(parent: Instance, input: any, audio: any, trails: { string }, lo
 end
 --- Klawisze, pad, przeciąganie suwaków i obracanie postaci.
 function Ui.wire(s: any)
-	local on = s.input.on on.pause = function() if s.g.state == "paused" then s:back() elseif s.g.run and s.screen == "" then s.g:pause() end end on.restart = function() if s.g.run and s.screen == "" then s.g:restart() end end on.rewind = function() if s.g.run and s.screen == "" then s.g:rewind() end end on.back = function() if s.screen ~= "" then s:back() end end
+	local on = s.input.on on.pause = function() if s.g.state == "paused" then s:back() elseif s.g.run and s.screen == "" then s.g:pause() end end on.restart = function() if s.g.run and s.screen == "" then s.g:restart() end end on.rewind = function() if s.g.run and s.screen == "" then s.g:rewind() end end on.back = function() if s.screen ~= "" then s:back() end end on.map = function() if s.screen == "mountain" then s:back() elseif s.g.run and s.screen == "" and s.g.world.open then s:mountain() end end
 	UIS.InputBegan:Connect(function(i, done)
 		local t = i.UserInputType if s.screen == "title" and (t == Enum.UserInputType.Keyboard or t == Enum.UserInputType.Gamepad1) then s.audio:start() s:show("main") return end
-		if s.screen ~= "" and not UIS:GetFocusedTextBox() then if i.KeyCode == Enum.KeyCode.Backspace then return s:back() end local k = i.KeyCode if (k == Enum.KeyCode.Up or k == Enum.KeyCode.Down or k == Enum.KeyCode.Left or k == Enum.KeyCode.Right or t == Enum.UserInputType.Gamepad1) and not Gui.SelectedObject then s:focus() end end
+		if i.KeyCode == Enum.KeyCode.M and not done and not UIS:GetFocusedTextBox() then on.map() return end if s.screen ~= "" and s.screen ~= "mountain" and not UIS:GetFocusedTextBox() then if i.KeyCode == Enum.KeyCode.Backspace then return s:back() end local k = i.KeyCode if (k == Enum.KeyCode.Up or k == Enum.KeyCode.Down or k == Enum.KeyCode.Left or k == Enum.KeyCode.Right or t == Enum.UserInputType.Gamepad1) and not Gui.SelectedObject then s:focus() end end
 		if (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) and not done and (s.screen == "shop" or s.screen == "customize") then s.turn = i.Position.X end
 	end)
 	UIS.InputChanged:Connect(function(i) local t = i.UserInputType if t ~= Enum.UserInputType.MouseMovement and t ~= Enum.UserInputType.Touch then return end if s.slide then s.slide(i.Position.X) elseif s.turn then s.g.spin -= (i.Position.X - s.turn) * 0.01 s.turn = i.Position.X end end)
@@ -52,7 +52,7 @@ function Ui.focus(s: any) local ring = s.ring if not ring then ring = Instance.n
 local function draw(s: any, k: string): any if k == "help" or k == "grabs" or k == "butters" then return (G :: any)[k](s) elseif k == "res" then return S.results(s, s.last) end return S[k](s) end
 function Ui.mount(s: any, p: any) for _, o in s.mg:GetChildren() do o:Destroy() end p.Name = "screen" p.Parent = s.mg if s.ring then for _, o in p:GetDescendants() do if o:IsA("GuiObject") and o.Selectable then o.SelectionImageObject = s.ring end end end end
 function Ui.show(s: any, k: string)
-	s:closeModal() if k ~= "shop" and (s.tryOn or s.trySet) then s.tryOn = nil s.trySet = nil s.g:redress() end local old = s.screen s.screen = k local pad = Gui.SelectedObject ~= nil Gui.SelectedObject = nil if k == "" then for _, o in s.mg:GetChildren() do o:Destroy() end s:touchMode() return end
+	s:closeModal() if k ~= "mountain" then Atlas.close(s.g) end if k ~= "shop" and (s.tryOn or s.trySet) then s.tryOn = nil s.trySet = nil s.g:redress() end local old = s.screen s.screen = k local pad = Gui.SelectedObject ~= nil Gui.SelectedObject = nil if k == "" then for _, o in s.mg:GetChildren() do o:Destroy() end s:touchMode() return end
 	if s.g.state == "menu" then s.g:showMenu(if k == "shop" or k == "customize" then "shop" else "main") end local p = draw(s, k) s:mount(p) s:touchMode() if old ~= "" and old ~= k then if old ~= "res" then s.audio:swoosh() end p.Position = UDim2.fromOffset(Kit.px(26), 0) Kit.tween(p, 0.28, { Position = UDim2.new() }) end if k == "shop" or k == "customize" then s:toItem() end if pad then s:focus() end
 end
 --- Ten sam ekran z nowymi danymi: zachowuje przewinięcie i zaznaczenie. `item`: przewiń listę do wybranego przedmiotu.
@@ -63,15 +63,26 @@ end
 function Ui.toItem(s: any) local r = s.itemRow or 0 if s.screen ~= "shop" then return end task.defer(function() local b = s.mg:FindFirstChild("list", true) if b and b:IsA("ScrollingFrame") then b.CanvasPosition = Vector2.new(0, math.max(0, (r - 0.6) * Kit.px(134))) end end) end
 function Ui.back(s: any)
 	if #s.dg:GetChildren() > 0 then return s:closeModal() end local k, g = s.screen, s.g if k == "grabs" or k == "butters" then local f = s.grabFrom if f == "pauseScreen" then return s:showPause(true) end return s:show(f or "main") end
-	if g.state == "paused" then if k ~= "pauseScreen" and g.introHelp ~= true then return s:showPause(true) end return s:resume() end if g.state ~= "menu" then return end if k == "trails" then s:show(s.sel.from or "play") elseif k == "park" and s.sel.from == "play" then s.sel.from = "main" s:show("play") elseif k ~= "main" and k ~= "title" then s:show("main") end
+	if g.state == "paused" then if k ~= "pauseScreen" and g.introHelp ~= true then return s:showPause(true) end return s:resume() end if g.state ~= "menu" then return end if k == "mountain" then s:show("main") elseif k == "trails" then s:show(s.sel.from or "play") elseif k == "park" and s.sel.from == "play" then s.sel.from = "main" s:show("play") elseif k ~= "main" and k ~= "title" then s:show("main") end
 end
-function Ui.go(s: any, k: string) if (k == "grabs" or k == "butters") and s.screen ~= "grabs" and s.screen ~= "butters" then s.grabFrom = s.screen end if k == "park" then s.sel.from = if s.screen == "play" then "play" else "main" end s:show(k) end
+function Ui.go(s: any, k: string) if k == "mountain" then return s:mountain() end if (k == "grabs" or k == "butters") and s.screen ~= "grabs" and s.screen ~= "butters" then s.grabFrom = s.screen end if k == "park" then s.sel.from = if s.screen == "play" then "play" else "main" end s:show(k) end
+--- Mapa gór: pierwsze otwarcie buduje miniaturę masywu. Działa w menu i podczas przejazdu (wtedy gra stoi na pauzie).
+function Ui.mountain(s: any)
+	if s.busy or not s.has(Open.id) then return end local g = s.g if g.state == "ride" or g.state == "countdown" then g:pause() end if g.state ~= "menu" and g.state ~= "paused" then return end
+	if not Atlas.dir then s.busy = true s.loader:on("Mont Blanc") task.wait() local ok, e = xpcall(function() Open.relief(function(k, t) s.loader:set(k * 0.8, t) end) Atlas.build(function(k) s.loader:set(0.8 + k * 0.2, "Rysowanie mapy") end) end, debug.traceback) s.loader:off() s.busy = false if not ok then warn("PEAKLINE: mapa: " .. tostring(e)) return s:toast("Mapa się nie wczytała", "Spróbuj jeszcze raz") end end
+	Atlas.open(g) if not Atlas.sel then Atlas.sel = Open.first end s:show("mountain")
+end
+--- Zrzut w zaznaczone miejsce.
+function Ui.dropIn(s: any, at: any)
+	local q, g = s.sel, s.g if g.state == "paused" and g.world.open then if s.busy then return end s.busy = true s:show("") s.loader:on(at.name) task.wait() Open.jump(g, at, function(k, t) s.loader:set(k, t) end) s.loader:off() s.busy = false s:touchMode() return end
+	s:launch({ mode = "freeride", trail = Open.id, spot = at, weather = if q.weather == "def" or q.weather == "dyn" then nil else q.weather, hour = if q.time == "def" then nil else D.TIMES[q.time].hour, dynamic = q.weather == "dyn" })
+end
 function Ui.trailList(s: any, m: string): { any } local o = {} for _, t in L(D.TRAILS) do if s.has(t.id) and (m == "freeride" or t.gold[m] ~= nil) then o[#o + 1] = t end end return o end
 function Ui.mode(s: any, m: string, from: string) local q = s.sel q.by[q.mode] = q.trail q.mode = m local list = s:trailList(m) if #list == 0 then return s:toast("Brak trasy", "Ten tryb nie ma jeszcze żadnej trasy") end q.trail = list[1].id for _, t in list do if t.id == q.by[m] then q.trail = t.id end end q.from = from s:show("trails") end
 function Ui.startRun(s: any) local q = s.sel s:launch({ mode = q.mode, trail = q.trail, weather = if q.weather == "def" or q.weather == "dyn" then nil else q.weather, hour = if q.time == "def" then nil else D.TIMES[q.time].hour, dynamic = q.weather == "dyn" }) end
 function Ui.event(s: any, id: string) for _, e in L(D.CAREER_EVENTS) do if e.id == id then return s:launch({ mode = e.mode, trail = e.trail, weather = e.weather, hour = e.hour, event = e }) end end end
 function Ui.launch(s: any, cfg: any)
-	if s.busy then return end s.busy = true s:show("") local t = D.trailById(cfg.trail) local load = s.g.trail ~= t if load then s.loader:on(t.name) task.wait() end s.g:start(cfg, function(k, x) s.loader:set(k, x) end) if load then s.loader:off() end s.busy = false
+	if s.busy then return end s.busy = true s:show("") local t = D.trailById(cfg.trail) local load = s.g.trail ~= t or cfg.spot ~= nil if load then s.loader:on(if cfg.spot then cfg.spot.name else t.name) task.wait() end s.g:start(cfg, function(k, x) s.loader:set(k, x) end) if load then s.loader:off() end s.busy = false
 	if not profile.d.seenHelp then profile.d.seenHelp = true profile:save() s.g:pause() s.g.introHelp = true s:show("help") end
 end
 function Ui.resume(s: any) s.g.introHelp = false s.g:resume() end
@@ -111,6 +122,7 @@ function Ui.levelToasts(s: any, u: any) if u.ups then for _, x in L(u.ups) do s:
 function Ui.achToasts(s: any, list: any) if list and list.length then for _, a in L(list) do s:toast("Osiągnięcie: " .. a.name, `+{a.coins} monet`) end end end
 function Ui.lost(s: any, why: string, n: any) s.h:pop(why, if n and n ~= 0 then "−" .. int(n) else "", "bad") end
 function Ui.missionDone(s: any, m: any) s:toast("Wyzwanie: " .. m.name, `+{int(m.coins)} monet`) s.h:info() end
+function Ui.found(s: any, S0: any) s:toast("Ukryta trasa: " .. S0.name, `+{S0.coins} monet. Na końcu czeka skrzynia`) end
 function Ui.zone(s: any, z: any) s:toast(z.name, "") end function Ui.crystal(s: any) s.h:info() end
 function Ui.gate(s: any, _h: any, _m: any, ok: any) s.h:info() if ok == false then s.h:pop("Ominięta bramka", "+2 s", "bad") end end
 function Ui.split(s: any, i: any, t: number, d: number?) s.h:pop(`Międzyczas {i}`, util.fmtTime(t), if d == nil then "" elseif d <= 0 then "perfect" else "bad", if d == nil then "" else string.format("%s%.2f s", if d <= 0 then "−" else "+", math.abs(d))) end

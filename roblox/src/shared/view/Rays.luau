@@ -9,7 +9,7 @@ local CELL, NEAR, FAR = 30, 14, 105 local PUFF = "rbxasset://textures/particles/
 local function sm(a: number, b: number, x: number): number local t = math.clamp((x - a) / (b - a), 0, 1) return t * t * (3 - 2 * t) end
 function Rays.new(home: Instance): any local p = Instance.new("Part") p.Name = "rays" p.Size = V3(1, 1, 1) p.Transparency = 1 Mesh.still(p) p.CFrame = CFrame.identity p.Parent = home return setmetatable({ p = p, L = {}, used = {}, id = nil, next = 0, t = 0 }, Rays) end
 --- Co trzecie drzewo trasy dostaje miejsce na smugę: obok pnia, tam gdzie światło wpada w lukę.
-local function plant(s: any, W: any) s.id = W.meta.id s.cells = {} s.src = W.src local T = W.trees3 if not T then return end
+local function plant(s: any, W: any) s.id = W.meta.id s.cells = W.rays or {} s.src = W.src local T = W.trees3 if not T then return end
 	for i, q in T do local k = `{q[1] // CELL}_{q[3] // CELL}` local c = s.cells[k] if not c then c = {} s.cells[k] = c end q.id = i c[#c + 1] = q end end
 --- Miejsca na smugi z danych lasu: x, y, z, długość, szerokość.
 function Rays.spots(D: any): { any }
