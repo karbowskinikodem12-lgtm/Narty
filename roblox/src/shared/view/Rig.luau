@@ -13,7 +13,7 @@ local STEEL, FIT = 0x9aa3ad, { { 0, 0 }, { 0.009, 0 }, { 0.019, 0.042 } }
 local NODES = { { -0.88, true }, { -0.70, true }, { -0.52, true }, { -0.34, true }, { 0.34, false }, { 0.49, false }, { 0.64, false } }
 local function bindOf(m: { number }): CFrame return CF(m[13] * K, m[14] * K, m[15] * K, m[1], m[5], m[9], m[2], m[6], m[10], m[3], m[7], m[11]) end
 local function sm(a: number, b: number, x: number): number local t = math.clamp((x - a) / (b - a), 0, 1) return t * t * (3 - 2 * t) end
-local function bindings(meta: any): { [string]: CFrame } local o = {} for i, m in meta.inv do o["b" .. (i - 1)] = bindOf(m) end for e = 0, 1 do for k, n in NODES do o[`f{e}{k}`] = CF((if e == 0 then -0.1768 else 0.1768) * K, 0, n[1] * K) end end return o end
+local function bindings(meta: any): { [string]: CFrame } local o = {} for i, m in meta.inv do o["b" .. (i - 1)] = bindOf(m) end for e = 0, 1 do for k, n in NODES do o[`f{e}{k}`] = CF((if e == 0 then -0.1768 else 0.1768) * K, 0, n[1] * K) end end o.pom = o.b4 o.hair = o.b4 return o end
 
 -------------------------------------------------------------------- BUDOWA (raz, w Studio)
 --- Kawałki modelu z pakietu pogrupowane według grafiki: `art` – wycinek atlasu, liczba – jednolity kolor.
@@ -33,7 +33,7 @@ local function weld(name: string, groups: { any }, bind: any, fit: { number }?, 
 				local u, t = S.u[v * 2 - 1] / 65535 * 1024, S.u[v * 2] / 65535 * 512 if atlas then U[w * 2 - 1] = u / 1024 U[w * 2] = t / 512 elseif G.crop then U[w * 2 - 1] = (u - G.crop[1]) / G.crop[3] U[w * 2] = (t - G.crop[2]) / G.crop[4] else U[w * 2 - 1] = 0 U[w * 2] = 0 end
 				if (G.R == 8 or G.R == 9) and not atlas then local e = if x < 0 then 0 else 1 local base = "b" .. (15 + e) local front = z < 0 local s0, k0, lo = if front then -0.17 else 0.19, nil, nil if (front and z < s0) or (not front and z > s0) then local q = if front then { 4, 3, 2, 1 } else { 5, 6, 7 } local pz, pk = s0, base for _, i in q do local nz = NODES[i][1] if math.abs(z) <= math.abs(nz) then k0 = pk lo = { `f{e}{i}`, (math.abs(z) - math.abs(pz)) / (math.abs(nz) - math.abs(pz)) } break end pz = nz pk = `f{e}{i}` end if not lo then k0 = pk lo = { pk, 0 } end else k0 = base lo = { base, 0 } end
 					if lo[2] > 0.001 and lo[1] ~= k0 then B[w] = { bone(k0), bone(lo[1]) } W[w] = { 1 - lo[2], lo[2] } else B[w] = { bone(k0) } W[w] = { 1 } end
-				else local bs, ws, sum = {}, {}, 0 for j = 1, 4 do local q = S.W[v * 4 - 4 + j] if q > 0 then bs[#bs + 1] = bone("b" .. S.B[v * 4 - 4 + j]) ws[#ws + 1] = q sum += q end end for j = 1, #ws do ws[j] /= sum end B[w] = bs W[w] = ws end end I[#I + 1] = w end end
+				else local bs, ws, sum = {}, {}, 0 for j = 1, 4 do local q = S.W[v * 4 - 4 + j] if q > 0 then bs[#bs + 1] = bone("b" .. S.B[v * 4 - 4 + j]) ws[#ws + 1] = q sum += q end end for j = 1, #ws do ws[j] /= sum end if G.R == 26 or G.R == 20 then local q = if G.R == 26 then sm(1.755, 1.815, y) else sm(1.575, 1.27, y) ^ 1.4 if q > 0.002 and #bs < 4 then for j = 1, #ws do ws[j] *= 1 - q end bs[#bs + 1] = bone(if G.R == 26 then "pom" else "hair") ws[#ws + 1] = q end end B[w] = bs W[w] = ws end end I[#I + 1] = w end end
 	local p = Mesh.build(name, { P = P, N = N, C = C, U = U, I = I, bones = bones, B = B, W = W }) local c = p.Position
 	for _, q in bones do local b = Instance.new("Bone") b.Name = q.Name b.CFrame = CF(-c) * q.CFrame b.Parent = p end p:SetAttribute("c", c) return p
 end
@@ -119,11 +119,23 @@ local function flexAt(s, e: number, z: number, front: boolean): CFrame
 	local d, m = if front then -0.17 - z else z - 0.19, if front then 0.71 else 0.45 if d <= 0 then return CFrame.identity end local q = math.min(d, m) local c = if front then s.flexF[e + 1] else s.flexR[e + 1] local a, b, g = c[1], c[2], if front then c[3] else 0
 	local u, k = q * q * (a + q * (b + q * g)), q * (2 * a + q * (3 * b + 4 * q * g)) local w = s.tw[e * 2 + (if front then 1 else 2)] * math.min(1, d / m) return CF(0, (u + k * (d - q)) * K, -math.sign(z) * k * k * d / 6 * K) * CFrame.Angles(-math.atan(if front then -k else k), 0, math.atan(w))
 end
+--- Wahadełko na głowie (pompon, włosy): sztywność, tłumienie, największe wychylenie w metrach i siła powietrza, jak `Tail` w src/cloth.js.
+local TAIL = { pom = { 420, 7, 0.06, 1.6 }, hair = { 60, 4.5, 0.17, 3.2 } }
+Rig.dt = 1 / 60 Rig.wind = Vector3.zero -- krok obrazu i wiatr w m/s
+--- Krok wahadełek. `h`: położenie głowy w metrach.
+local function swing(s, h: Vector3)
+	local dt, q = Rig.dt, s.tail if dt <= 0 then return end if not q or (h - q.p).Magnitude > 2.5 + 60 * dt then s.tail = { p = h, v = Vector3.zero, a = Vector3.zero, t = math.random() * 9, pom = { Vector3.zero, Vector3.zero }, hair = { Vector3.zero, Vector3.zero } } return end
+	local v = (h - q.p) / dt local a = (v - q.v) / dt if a.Magnitude > 90 then a = a.Unit * 90 end q.a = q.a:Lerp(a, 0.5) q.p = h q.v = v
+	-- przy dużej prędkości pęd powietrza nie przygina do końca, tylko szarpie na boki
+	local air = Rig.wind - v local w = air.Magnitude local n = math.clamp(math.ceil(dt * 120), 1, 8) local st = dt / n if w > 0.01 then air = air / (1 + w / 14) end local side = if w > 0.5 then V3(-air.Z, air.Magnitude * 0.5, air.X) else Vector3.zero
+	for _ = 1, n do q.t += st * math.min(40, 4 + w * 1.5) local f = air + side * (math.sin(q.t) * 0.3 + math.sin(q.t * 0.61 + 1) * 0.2) for k, o in TAIL do local P = q[k] local x, u = P[1], P[2] u += (x * -o[1] - q.a + f * o[4]) * st u *= math.exp(-o[2] * st) x += u * st local l = x.Magnitude if l > o[3] then x *= o[3] / l local e = u:Dot(x) / (o[3] * o[3]) if e > 0 then u -= x * e end end P[1] = x P[2] = u end end
+end
 --- Ustawia kości części. `skier`: przetłumaczona postać z gry (root → pivot → rig → bones).
 function Rig.draw(s, skier: any)
 	local root, piv = skier.root, skier.pivot local on = root.visible if on ~= s.on then s.on = on s.model.Parent = if on then s.home else nil end if not on then return end
 	local p, q, v, w = root.position, root.quaternion, piv.position, piv.quaternion local at = V3(p.x, p.y, p.z) * K local R = CF(0, 0, 0, q.x, q.y, q.z, q.w) * CF(v.x * K, v.y * K, v.z * K, w.x, w.y, w.z, w.w) * CF(0, -0.92 * K, 0) local T = s.T
 	local B = skier.bones for i = 0, 18 do local b = B[i] local o, r = b.position, b.quaternion local n = "b" .. i local W = R * CF(o.x * K, o.y * K, o.z * K, r.x, r.y, r.z, r.w) T[n] = inverse[n] * W if (i == 15 or i == 16) and not s.plain then local e = i - 15 for k, z in NODES do local f = `f{e}{k}` T[f] = inverse[f] * (W * inverse[n] * binds[f] * flexAt(s, e, z[1], z[2])) end end end
+	local H = R * CF(B[4].position.x * K, B[4].position.y * K, B[4].position.z * K, B[4].quaternion.x, B[4].quaternion.y, B[4].quaternion.z, B[4].quaternion.w) swing(s, (at + H.Position) / K) local q = s.tail T.pom = inverse.b4 * (CF(q.pom[1] * K) * H) T.hair = inverse.b4 * (CF(q.hair[1] * K) * H)
 	local base = CF(at) for _, P in s.parts do P.p.CFrame = base * P.c for _, b in P.b do local t = T[b.Name] if t then b.Transform = t end end end
 end
 function Rig.destroy(s) late[s] = nil alive[s] = nil s:clear() s.model:Destroy() end

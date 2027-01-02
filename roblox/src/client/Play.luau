@@ -3,9 +3,9 @@
 -- Łączy przetłumaczoną grę (phys/game) z Robloxem: trasa, postać, kamera, niebo i cząsteczki. Zasady jazdy są wyłącznie w tłumaczonych plikach.
 local RS = game:GetService("ReplicatedStorage") local P = RS:WaitForChild("Peakline") local Phys, View = P.phys, P.view
 local THREE, JS = require(Phys.THREE), require(Phys.JS) local Skier = require(Phys.skier).Skier local Effects = require(Phys.effects) local Cam = require(Phys.camera) local Data = require(Phys.data) local Player = require(Phys.player).Player local Crowd = require(Phys.npc).Crowd local Demo = require(Phys.demo).Demo local profile = require(Phys.save).profile local Terrain = require(Phys.terrain)
-local Game = require(Phys.game).Game local Pack, Mesh, Rig, Fx, Env, Stage = require(View.Data), require(View.Mesh), require(View.Rig), require(View.Fx), require(View.Env), require(View.Stage) local Live = require(View.Live) local Cut, Look = require(View.Cut), require(View.Look)
+local Game = require(Phys.game).Game local Pack, Mesh, Rig, Fx, Env, Stage = require(View.Data), require(View.Mesh), require(View.Rig), require(View.Fx), require(View.Env), require(View.Stage) local Rays = require(View.Rays) local Live = require(View.Live) local Cut, Look = require(View.Cut), require(View.Look)
 local K = Mesh.K local V3, CF = Vector3.new, CFrame.new local arr = JS.arr
-local Play = { home = nil :: any, assets = nil :: any, rigs = {} :: { any }, ids = {} :: { string } }
+local Play = { home = nil :: any, assets = nil :: any, rigs = {} :: { any }, ids = {} :: { string }, shafts = nil :: any }
 --- Jedyna kamera w tej wersji: pościgowa, dalej i niżej niż w grze internetowej. Liczby to odległość i wysokość w metrach.
 Play.CHASE = { 8.6, 1.35 }
 Cam.TPP.chase[1] = Play.CHASE[1] Cam.TPP.chase[2] = Play.CHASE[2]
@@ -33,12 +33,12 @@ end
 local function view(g: any): any
 	local v: any = { w = 1280, h = 720, px = 1, blur = 0, streak = 0, gust = 0, wet = 0, hurt = 0, punch = 0, cut = false, lens = 0, pov = 0, shut = 0, exposure = 1.1 } local L = game:GetService("Lighting") local cc = Instance.new("ColorCorrectionEffect") cc.Name = "hit" cc.Parent = L
 	function v.size() local s = workspace.CurrentCamera.ViewportSize v.w = math.max(1, s.X) v.h = math.max(1, s.Y) v.px = v.h / 720 g.camera.aspect = v.w / v.h end
-	function v.render(s, _dt)
+	function v.render(s, dt)
 		local c, C = g.camera, workspace.CurrentCamera :: any local p, q, o = c.position, c.quaternion, c.view local fov = math.clamp(c.fov, 10, 110) local cf = CF(p.x * K, p.y * K, p.z * K, q.x, q.y, q.z, q.w)
 		if o.x ~= 0 or o.y ~= 0 then local t = math.tan(math.rad(fov) / 2) cf *= CFrame.lookAt(Vector3.zero, V3(2 * o.x * t * s.w / s.h, -2 * o.y * t, -1)) end -- przesunięcie kadru w menu: postać stoi obok tekstu
 		if C.CameraType ~= Enum.CameraType.Scriptable then C.CameraType = Enum.CameraType.Scriptable end C.CFrame = cf C.Focus = CF(g.player.pos.x * K, g.player.pos.y * K, g.player.pos.z * K) C.FieldOfView = fov
-		for _, sk in Play.rigs do sk.rb:draw(sk) end if Fx.cut then Fx.cut:update(g) end local h = math.clamp(s.hurt, 0, 1) cc.Enabled = h > 0.01 cc.TintColor = Color3.new(1, 1 - h * 0.35, 1 - h * 0.35) cc.Contrast = h * 0.3
-		local W = g.world W.wind = g.env.w.wind W:night(g.env.night, g.player.pos)
+		local w = g.env.w.wind Rig.dt = math.clamp(dt or 0, 0, 0.1) Rig.wind = V3(w * 5, 0, w * 2) Fx.rich = g.quality == "ultra" for _, sk in Play.rigs do sk.rb:draw(sk) end if Fx.cut then Fx.cut:update(g) end local h = math.clamp(s.hurt, 0, 1) cc.Enabled = h > 0.01 cc.TintColor = Color3.new(1, 1 - h * 0.35, 1 - h * 0.35) cc.Contrast = h * 0.3
+		local W = g.world W.wind = g.env.w.wind W:night(g.env.night, g.player.pos) Play.shafts:update(dt or 0, g.env, W, C, g.quality)
 	end
 	return v
 end
@@ -58,7 +58,7 @@ function Game.start(g: any, cfg: any, progress: any?)
 end
 --- Składa całą grę. `input`, `audio`, `ui`: moduły klienta.
 function Play.new(input: any, audio: any, ui: any): any
-	local home = Instance.new("Folder") home.Name = "PeaklineLive" home.Parent = workspace Play.home = home Fx.home = home Rig.setup(Play.assets:WaitForChild("gear")) local S = profile.d.settings S.camera = "chase" S.camTp = "chase"
+	local home = Instance.new("Folder") home.Name = "PeaklineLive" home.Parent = workspace Play.home = home Fx.home = home Play.shafts = Rays.new(home) Rig.setup(Play.assets:WaitForChild("gear")) local S = profile.d.settings S.camera = "chase" S.camTp = "chase"
 	local g = Game.new() :: any g.input = input g.audio = audio g.ui = ui g.quality = S.quality g.scene = THREE.Object3D.new() g.camera = camera() local V = THREE.Vector3.new
 	g.state = "boot" g.time = 0 g.feel = { a = 0, l = 0, sp = 0, yaw = 0 } g.passed = { m = setmetatable({}, { __mode = "k" }), get = function(s, k) return s.m[k] or 0 end, set = function(s, k, v) s.m[k] = v end } g.drop = nil g.camYaw = 0 g.camPos = V() g.camLook = V() g.shake = 0 g.menuView = "main" g.spin = 0 g.fps = 60 g.slow = 0 g.fast = 0 g.ts = 1 g.vo = { x = 0, y = 0 } g.orb = { y = 0, p = 0, t = 0 } g.punch = 0 g.rig = Cam.CameraRig.new(g)
 	Fx.surf = Live.surf Fx.cut = Cut.new(Live.surf, home) g.view = view(g) g.view.size() g.prt = arr({ length = 2 }) g.prb = arr({ length = 0 }) local low, mid = g.quality == "low", g.quality == "medium"

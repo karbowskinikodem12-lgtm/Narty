@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 -- Trasa w czasie gry: świat fizyki połączony z gotowymi częściami, las blisko/daleko, wyciąg, kryształy, bramki, lampy i łuki międzyczasów.
-local P = script.Parent.Parent.phys local JS = require(P.JS) local Blob = require(P.Blob) local World = require(P.World) local Mesh = require(script.Parent.Mesh) local Bake = require(script.Parent.Bake)
+local P = script.Parent.Parent.phys local JS = require(P.JS) local Blob = require(P.Blob) local World = require(P.World) local Mesh = require(script.Parent.Mesh) local Bake = require(script.Parent.Bake) local Rays = require(script.Parent.Rays)
 local K = Mesh.K local V3, CF = Vector3.new, CFrame.new local arr = JS.arr local cos, sin, min, max = math.cos, math.sin, math.min, math.max
 local function list(t: { any }): any local o = { length = #t } for i, v in t do o[i - 1] = v end return arr(o) end
 local function part(size: Vector3, cf: CFrame, col: Color3, mat: any, parent: Instance, class: string?): any local p = Instance.new(class or "Part") :: any p.Size = size p.CFrame = cf p.Color = col p.Material = mat Mesh.still(p) if not class then p.TopSurface = Enum.SurfaceType.Smooth p.BottomSurface = Enum.SurfaceType.Smooth end p.Parent = parent return p end
@@ -59,7 +59,7 @@ function Stage.new(assets: any, D: any, def: any, home: Instance, q: string?): a
 	local src = assets["trail_" .. def.id] local F = Instance.new("Folder") F.Name = "trail" W.group = F W.src = src W.static = {} for _, n in { "terrain", "props", "cable", "far" } do local f = src:FindFirstChild(n) if f then local c = f:Clone() c.Parent = F W.static[n] = c end end
 	local kinds = Bake.kinds(assets.trees) local forest = Instance.new("Folder") forest.Name = "forest" forest.Parent = F W.forestDir = forest W.forest = Bake.forest(D, kinds) local live = Instance.new("Folder") live.Name = "live" live.Parent = F W.live = live
 	W.lift = lift(D.meta.lift, assets.models, live) local lamps = {} for i, l in D.meta.lamps do lamps[i] = { x = l[1], y = l[2], z = l[3] } end W.lampPos = lamps W.lit = {} for _, p in F:GetDescendants() do if p:GetAttribute("lit") then W.lit[#W.lit + 1] = p end end W.bulbs = {} for i = 1, 3 do local a = part(V3(0.2, 0.2, 0.2), CF(0, -5000, 0), Color3.new(1, 1, 1), SP, live) a.Transparency = 1 local l = Instance.new("PointLight") l.Range = 60 l.Color = Color3.fromRGB(255, 208, 154) l.Brightness = 0 l.Parent = a W.bulbs[i] = { a, l } end
-	W:setMode("freeride") F.Parent = home return W
+	W.trees3 = Rays.spots(D) W:setMode("freeride") F.Parent = home return W
 end
 local BASE = { race = "freeride", park = "freeride", freeride = "freeride", trick = "trick", slalom = "slalom" }
 function Stage.setMode(W, mode: string)
@@ -75,7 +75,7 @@ function Stage.arch(W, d: number, text: string, parent: Instance)
 end
 --- Drzewa: bryły blisko kamery, obrazki dalej; najwyżej kilka pól na klatkę, żeby nic nie szarpało.
 function Stage.trees(W, eye, all: boolean?)
-	local R = if W.quality == "low" then 70 elseif W.quality == "medium" then 120 else 185 local far = if W.quality == "low" then 700 else 1500 local n = 0 local F = W.forestDir
+	local q = W.quality local R = if q == "low" then 70 elseif q == "medium" then 120 elseif q == "ultra" then 320 else 185 local far = if q == "low" then 700 elseif q == "ultra" then 2600 else 1500 local n = 0 local F = W.forestDir
 	for _, C in W.forest do local d = math.sqrt((C.x - eye.x) ^ 2 + (C.z - eye.z) ^ 2) local m = if d < R + (if C.mode == 1 then 18 else 0) then 1 elseif d < far + (if C.mode == 2 then 60 else 0) then 2 else 0 if m == C.mode then continue end C.mode = m C.near.Parent = if m == 1 then F else nil C.far.Parent = if m == 2 then F else nil n += 1 if n >= 5 and not all then break end end
 end
 function Stage.update(W, dt, pos, spray, eye)

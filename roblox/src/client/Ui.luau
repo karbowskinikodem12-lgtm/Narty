@@ -83,7 +83,7 @@ function Ui.pinCamera(_s: any) local V = profile.d.settings V.camera = "chase" V
 function Ui.setting(s: any, k: string, v: any)
 	local V, g = profile.d.settings, s.g V[k] = v if CAM[k] ~= nil then g.rig.F.shot = "" g.camSnap = true end if not s.slide then profile:save() end if k == "master" or k == "sfx" then s.audio:setVolume({ [k] = v }) end if CONTROL[k] then g:applyInput() s.h:sticks() end if k == "quality" then s:quality(v) end if k == "fps" and not v then s.h.fps.Text = "" end
 end
-function Ui.quality(s: any, v: string) local g = s.g g.quality = v if g.world then g.world.quality = v end Light.GlobalShadows = v ~= "low" end
+function Ui.quality(s: any, v: string) local g = s.g g.quality = v if g.env then g.env.q = v g.env.next = 0 end if g.world then g.world.quality = v end Light.GlobalShadows = v ~= "low" end
 function Ui.claim(s: any, id: string) local r = profile:claimDaily(id) if JS.T(r) then s.audio:buy() s:toast("Wyzwanie ukończone", `+{r.coins} monet`) s:levelToasts(r) end s:refresh() end
 function Ui.pick(s: any, id: string) s.tryOn = id local e = table.clone(profile.d.equip) e[s.shopCat] = id if s.shopCat == "pants" and D.itemById("jackets", e.jackets).full then e.jackets = "j0" end e.look = profile.d.look s.g:redress(e) s:refresh() end
 function Ui.pickSet(s: any, id: string) s.trySet = id local e = table.clone(profile.d.equip) for _, x in L(D.SETS) do if x.id == id then for k, v in x.parts do e[k] = v end end end local l = table.clone(profile.d.look) for _, k in { "jacket", "pants", "helmet", "lens" } do l[k] = nil end e.look = l s.g:redress(e) s:refresh() end

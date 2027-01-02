@@ -12,8 +12,10 @@ local last = 0
 --- Oddaje sterowanie, gdy budowa trwa dłużej niż jedna klatka ekranu wczytywania.
 function Mesh.breathe() if Mesh.live and os.clock() - last > 0.016 then task.wait() last = os.clock() end end
 local busy, fail = 0, nil :: any
+-- `freed` rośnie, gdy jakaś siatka albo obraz odda pamięć; `slots` to liczba części budowanych naraz, maleje, gdy pamięć się kończy
+local freed, slots = 0, 6
 --- W grze uruchamia budowę części obok innych (do sześciu naraz), bo na zamrożenie każdej siatki czeka się klatkę. `w`: ile miejsc zajmuje część (duże obrazy więcej). W edycji buduje od razu.
-function Mesh.job(f: () -> (), w: number?) if not Mesh.live then f() return end local k = w or 1 while busy > 0 and busy + k > 6 do task.wait() end busy += k task.spawn(function() local ok, e = xpcall(f, debug.traceback) busy -= k if not ok then fail = e end end) end
+function Mesh.job(f: () -> (), w: number?) if not Mesh.live then f() return end local k = w or 1 while busy > 0 and busy + k > slots do task.wait() end busy += k task.spawn(function() local ok, e = xpcall(f, debug.traceback) busy -= k if not ok then fail = e end end) end
 --- Czeka na wszystkie rozpoczęte części.
 function Mesh.wait() while busy > 0 do task.wait() end if fail then local e = fail fail = nil error(e, 0) end end
 --- Zwalnia pamięć siatek i obrazów z listy.
@@ -23,7 +25,7 @@ Mesh.still = still
 --- Zamienia edytowalną siatkę albo obraz na gotową treść, która nie zajmuje limitu pamięci gracza.
 local function freeze(c: any, name: string): any local r, o = A:CreateDataModelContentAsync(c) if r ~= Enum.CreateContentResult.Success then error(`Nie udało się zapisać {name}: {r}`) end return o end
 --- Nowy obraz albo siatka. Gdy limit pamięci jest chwilowo pełny, czeka, aż zwolnią go inne części.
-local function fresh(name: string, f: () -> any): any for _ = 1, 160 do local o = f() if o then return o end if not Mesh.live then break end task.wait(0.05) end error("Brak pamięci na " .. name) end
+local function fresh(name: string, f: () -> any): any for _ = 1, 120 do local o = f() if o then return o end if not Mesh.live then break end slots = math.max(2, slots - 1) local n, t = freed, os.clock() while freed == n and os.clock() - t < 0.5 do task.wait() end end error("Brak pamięci na " .. name) end
 --- Siatka z list: P położenia (studs), N normalne, C kolory 0–1 (sRGB), A krycie, U współrzędne obrazu, I trójkąty (od 1). `two`: widoczna z obu stron.
 function Mesh.build(name: string, o: any): any
 	Mesh.breathe() local m = fresh(name, function() return A:CreateEditableMesh() end)
@@ -39,7 +41,7 @@ function Mesh.build(name: string, o: any): any
 		local f = m:AddTriangle(v[i], v[j], v[k]) m:SetFaceNormals(f, { nn[i], nn[j], nn[k] }) if C then m:SetFaceColors(f, { c[i], c[j], c[k] }) end if U then m:SetFaceUVs(f, { u[i], u[j], u[k] }) end
 		if back then f = m:AddTriangle(v[i], v[k], v[j]) m:SetFaceNormals(f, { back[i], back[k], back[j] }) if C then m:SetFaceColors(f, { c[i], c[k], c[j] }) end if U then m:SetFaceUVs(f, { u[i], u[k], u[j] }) end end end
 	Mesh.tris += #I // 3 * (if back then 2 else 1)
-	local src = Content.fromObject(m) if Mesh.live then src = freeze(src, name) m:Destroy() end
+	local src = Content.fromObject(m) if Mesh.live then src = freeze(src, name) m:Destroy() freed += 1 end
 	local p = A:CreateMeshPartAsync(src, { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = if o.lod then Enum.RenderFidelity.Automatic else Enum.RenderFidelity.Precise })
 	p.Name = name p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new(1, 1, 1) p.CFrame = CFrame.new(cx, cy, cz) still(p) p:SetAttribute("mesh", name) if not Mesh.live then Mesh.scope[#Mesh.scope + 1] = m end return p
 end
@@ -52,7 +54,7 @@ end
 --- Obraz z bufora RGBA. `keep`: zostaje edytowalny, bo tylko takie przyjmuje pełny materiał.
 function Mesh.image(name: string, w: number, h: number, data: buffer, keep: boolean?): any
 	Mesh.breathe() local im = fresh(name, function() return A:CreateEditableImage({ Size = Vector2.new(w, h) }) end) im:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), data)
-	local src = Content.fromObject(im) if Mesh.live and not keep then src = freeze(src, name) im:Destroy() else Mesh.scope[#Mesh.scope + 1] = im end return { name = name, content = src }
+	local src = Content.fromObject(im) if Mesh.live and not keep then src = freeze(src, name) im:Destroy() freed += 1 else Mesh.scope[#Mesh.scope + 1] = im end return { name = name, content = src }
 end
 --- Obrazy pełnych materiałów muszą zostać w pamięci przez całą grę. `cap` to ich łączny limit w MB: tyle trzymała wersja, która wczytywała wszystkie trasy, więc reszta zostaje na budowę siatek.
 Mesh.cap = 18.5 Mesh.used = 0 Mesh.held = {} :: { [string]: any } Mesh.own = {} :: { any } -- `own`: obrazy należące do bieżącej trasy
