@@ -26,7 +26,7 @@ function Env.new(W: any, shared: any, quality: string?): any
 end
 -- Roblox na niższych poziomach nie rysuje dalekich części, więc góry kończyły się uciętą krawędzią. Mgła w oddali zakrywa to miejsce; każdy poziom odsuwa ją dalej.
 -- Dla poziomów 1–4: gęstość powietrza i zamglenie nieba przy horyzoncie.
-local LEVEL = { low = 1, medium = 2, high = 3, ultra = 4 } local DENS, HAZE = { 0.29, 0.225, 0.15, 0 }, { 2.4, 1.7, 0.9, 0 }
+local LEVEL = { low = 1, medium = 2, high = 3, ultra = 4 } local DENS, HAZE = { 0.28, 0.2, 0.11, 0 }, { 2.2, 1.4, 0.5, 0 }
 -- poświata, promienie i kontrast dla poziomów 1–4
 local GLOW, WIDE, SHAFT, PUNCH = { 0.25, 0.32, 0.4, 0.55 }, { 12, 16, 20, 28 }, { 0, 0.05, 0.09, 0.15 }, { 0, 0, 0.01, 0.03 }
 local Saved: any = nil pcall(function() Saved = (UserSettings() :: any):GetService("UserGameSettings") end)
@@ -36,6 +36,13 @@ local function reach(s, dt: number): number
 	if n > 0 then s.reach = math.min(top, if n <= 2 then 1 elseif n <= 5 then 2 elseif n <= 7 then 3 else 4) else s.reach = math.clamp(s.reach + (if s.good > 50 then dt / 9 elseif s.good < 32 then -dt / 5 else 0), 1, top) end return s.reach
 end
 local function at(L: { number }, v: number): number local i = math.clamp(v // 1, 1, 3) return lerp(L[i], L[i + 1], v - i) end
+--- Powietrze dla obrazu dalekich gór przy pogodnym niebie: barwa przy horyzoncie i poświata słońca podzielone przez światło, jakie dostaje płaski śnieg (obraz i tak oświetli Roblox), kierunek słońca, gęstość i mgła doliny od wysokości `y`.
+function Env.air(hour: number, y: number): any
+	local f = (hour - 7) / 10 local el = if hour > 5 and hour < 19 then sin(f * math.pi) * 34 else -30 local E = math.clamp(el, -12, 22) local i = 1 while i < 4 and KEYS[i + 1].e < E do i += 1 end local A, B = KEYS[i], KEYS[i + 1] local k = math.clamp((E - A.e) / (B.e - A.e), 0, 1)
+	local night, moon = 1 - sm(-7, 1.5, el), el < -4 local er, az = rad(math.max(el, -14)), lerp(-1.05, 1.05, math.clamp(f, 0, 1)) local d = if moon then V3(-0.42, 0.5, -0.76).Unit else V3(sin(az) * cos(er), sin(er), -cos(az) * cos(er) * 0.8).Unit
+	local li, hi = lerp(A.si, B.si, k) * sm(0, 2.2, math.abs(el + 4)), lerp(A.ai, B.ai, k) * 1.25 local hor, sky, sun = mix(A.hor, B.hor, k), mix(A.sky, B.sky, k), mix(A.sun, B.sun, k) local c, g = {}, {} for q = 1, 3 do local flat = math.max(0.05, (sun[q] * li * math.max(0.12, d.Y) + sky[q] * hi) / math.pi) c[q] = math.min(1, hor[q] / flat) g[q] = sun[q] * li * 0.12 / flat * (1 - night * 0.7) end
+	return { col = V3(c[1], c[2], c[3]), sun = V3(g[1], g[2], g[3]), dir = d, y = y, d = 0.00019, h = lerp(0.0005, 0.0012, sm(20, 6, el) * (1 - night)) * lerp(1, 0.6, night) }
+end
 function Env.set(s, hour, weather, instant) s.hour = hour s:setWeather(weather, instant ~= false) s.next = 0 s.ct = nil end
 function Env.setWeather(s, id, instant) s.weatherId = id s.target = s.W[id] if instant then for k, v in s.target do s.w[k] = v end end end
 function Env.autoWeather(s, dt): any s.nextChange -= dt if s.nextChange > 0 then return nil end s.nextChange = 55 + math.random() * 60 local o = {} for _, k in { "clear", "clear", "cloudy", "snow", "fog", "blizzard" } do if k ~= s.weatherId then o[#o + 1] = k end end s:setWeather(o[math.random(#o)], false) return s.target.name end
@@ -54,9 +61,9 @@ function Env.update(s, dt, focus, cam)
 	local grey, dark = sm(0.35, 0.95, w.cloud), lerp(1, 0.1, night) local hor = mix(mix(A.hor, B.hor, k), mul(GREY_HOR, dark), grey * 0.8) local top = mix(mix(A.top, B.top, k), mul(GREY_TOP, dark), grey * 0.85) local sunC = mix(mix(A.sun, B.sun, k), GREY_SUN, grey * 0.6)
 	local li = lerp(A.si, B.si, k) * lerp(1, w.sun, if night > 0.5 then 0.6 else 1) * sm(0, 2.2, math.abs(el + 4)) local sky = mix(mix(A.sky, B.sky, k), mul(GREY_HOR, lerp(1, 0.25, night)), grey * 0.6) local hi = lerp(A.ai, B.ai, k) * w.amb * lerp(1, 1.35, grey * (1 - night)) * 1.25
 	s.sun.intensity = li s.hemi.intensity = hi s.light = lerp(1, 0.2, night) * lerp(1, 0.8, grey) s.grey = grey s.hor = hor s.top = top
-	Lighting.Brightness = li * 0.86 Lighting.ColorShift_Top = srgb(mul(sunC, 0.42)) Lighting.OutdoorAmbient = srgb(mul(sky, 0.42 * hi)) Lighting.Ambient = srgb(mul(mix(A.gnd, B.gnd, k), 0.3 * hi)) Lighting.ExposureCompensation = lerp(lerp(0.05, -0.32, sm(8, 30, el)), 0.6, night)
+	Lighting.Brightness = li * 0.86 Lighting.ColorShift_Top = srgb(mul(sunC, 0.42)) Lighting.OutdoorAmbient = srgb(mul(mix(sky, mix(A.gnd, B.gnd, k), 0.35), 0.47 * hi)) Lighting.Ambient = srgb(mul(mix(A.gnd, B.gnd, k), 0.3 * hi)) Lighting.ExposureCompensation = lerp(lerp(0.05, -0.28, sm(8, 30, el)), 0.6, night)
 	local fog = w.fog * (1 - (s.clear or 0)) local thick = math.clamp(fog / 0.0085, 0, 1) s.atm.Color = srgb(hor) s.atm.Decay = srgb(mix(hor, top, 0.35)) s.atm.Density = math.max(lerp(0.075, 0.62, thick ^ 0.55), at(DENS, lv)) s.atm.Offset = lerp(0.12, 0, thick) s.atm.Haze = math.max(lerp(0.35, 7, thick ^ 0.6), at(HAZE, lv)) s.atm.Glare = (1 - grey) * (1 - night) * 0.12
-	if s.clouds then s.clouds.Cover = lerp(0.42, 0.93, w.cloud) s.clouds.Density = lerp(0.35, 0.85, w.cloud) s.clouds.Color = srgb(mix(hor, WHITE, 0.55 * (1 - night)), lerp(1, 0.5, night)) end
+	if s.clouds then s.clouds.Cover = lerp(0.34, 0.95, w.cloud) s.clouds.Density = lerp(0.16, 0.85, w.cloud) s.clouds.Color = srgb(mix(hor, WHITE, 0.55 * (1 - night)), lerp(1, 0.5, night)) end
 	s.cc.Saturation = lerp(0.06, -0.06, grey) local top = LEVEL[s.q] or 3 s.cc.Contrast = lerp(0.06, 0.02, grey) + PUNCH[top] s.bloom.Intensity = GLOW[top] s.bloom.Size = WIDE[top] s.bloom.Threshold = if top == 4 then 1.45 else 1.6
 	-- im niżej słońce i czystsze niebo, tym mocniejsze promienie
 	local sun = (1 - night) * (1 - sm(0.3, 0.8, w.cloud)) * sm(-1, 3, el) * lerp(1.5, 0.85, sm(6, 30, el)) s.shine = sun * (1 - thick * 0.5) s.sunCol = srgb(mix(sunC, WHITE, 0.25)) s.rays.Intensity = SHAFT[top] * sun s.rays.Spread = lerp(0.7, 1, sm(1, 4, top)) s.rays.Enabled = top > 1 and sun > 0.02 s.snowCol = srgb(mix(mul(hor, 1), WHITE, 0.72), lerp(1, 0.75, night)) s.fogCol = srgb(hor)

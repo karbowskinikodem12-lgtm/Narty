@@ -2,6 +2,7 @@
 --!optimize 2
 -- Budowa świata trasy z danych gry: teren ze sztruksem i puchem, skocznie, budynki, modele, las, Alpy na horyzoncie i wyciąg.
 local Blob = require(script.Parent.Parent.phys.Blob) local World = require(script.Parent.Parent.phys.World) local Mesh = require(script.Parent.Mesh) local Look = require(script.Parent.Look)
+local Env = require(script.Parent.Env) local GameData = require(script.Parent.Parent.phys.data) :: any
 local K = Mesh.K local V3 = Vector3.new local floor, clamp, abs, min, max = math.floor, math.clamp, math.abs, math.min, math.max
 local Bake = {}
 local function srgb(v: number): number return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055 end
@@ -19,7 +20,7 @@ function Bake.surfaces(data: any): any
 		for y = 0, hh - 1 do for x = 0, hw - 1 do local i = (y * 2 * w + x * 2) * 3 local a = if src then 0 else (buffer.readu8(d, i + 2) + buffer.readu8(d, i + 5) + buffer.readu8(d, i + w * 3 + 2) + buffer.readu8(d, i + w * 3 + 5)) // 4 if a > 250 then a = 255 end local j = (y * hw + x) * 4 if not full then buffer.writeu32(c, j, D + a * 16777216) end buffer.writeu32(r, j, min(255, r0 + r1 * a) // 1 * 65793 + 4278190080) end end Mesh.breathe()
 		for _ = 1, min(floor((t.glint or 0) * t.W * t.H), m // 40) do local x, y = rnd:NextInteger(0, w - 1), rnd:NextInteger(0, h - 1) local q, e = rnd:NextNumber() * 6.283, math.sqrt(rnd:NextNumber()) * 0.42 buffer.writeu32(n, (y * w + x) * 4, (math.cos(q) * e * 127.5 + 127.5) // 1 + (math.sin(q) * e * 127.5 + 127.5) // 1 * 256 + (math.sqrt(1 - e * e) * 127.5 + 127.5) // 1 * 65536 + 4278190080) buffer.writeu32(r, (y // 2 * hw + x // 2) * 4, 36 * 65793 + 4278190080) end
 		local flat, best = 0, 1e9 for x = 0, w - 1 do local e = 0 for y = 0, h - 1, 8 do e += abs(buffer.readu8(n, (y * w + x) * 4) - 127.5) end if e < best then best = e flat = (x + 0.5) / w end end -- kolumna bez pochylenia: na niej dno rowka jest gładkie
-		S[k] = { W = if k == "rock" then t.W * 2.4 else t.W, H = if k == "rock" then t.H * 2.4 else t.H, flat = flat, n = Mesh.keep(k .. "_n", w, h, n), c = Mesh.keep(k .. "_c", W, H, c), r = Mesh.keep(k .. "_r", hw, hh, r) } Mesh.breathe() end
+		S[k] = { W = t.W, H = t.H, flat = flat, n = Mesh.keep(k .. "_n", w, h, n), c = Mesh.keep(k .. "_c", W, H, c), r = Mesh.keep(k .. "_r", hw, hh, r) } Mesh.breathe() end
 	local function flat(name: string, w: number, h: number, f: (number, number) -> (number, number, number, number)) local b = buffer.create(w * h * 4) for y = 0, h - 1 do for x = 0, w - 1 do local r, g, bl, a = f(x, y) buffer.writeu32(b, (y * w + x) * 4, r + g * 256 + bl * 65536 + a * 16777216) end end return Mesh.keep(name, w, h, b) end
 	for _, v in { 12, 30, 45, 60, 78, 92 } do S["r" .. v] = flat("rough" .. v, 8, 8, function() local q = v * 255 // 100 return q, q, q, 255 end) end S.metal = flat("metal", 8, 8, function() return 255, 255, 255, 255 end) S.clear = flat("clear", 8, 8, function() return 255, 255, 255, 0 end)
 	S.net = flat("net", 64, 64, function(x, y) local a, b = (x + y) % 16, (x - y) % 16 local on = a < 2 or b < 2 return 255, 255, 255, if on then 255 else 0 end) return S
@@ -42,7 +43,7 @@ function Bake.terrain(W: any, S: any, parent: Instance)
 		v = M.n + 1 M.n = v M.map[k] = v M.A[v] = if kind > 3 then kinds(r, c)[kind - 3] else 1 return v
 	end
 	-- stromizna ponad próg skały (dodatnia: skała), lekko poszarpana, żeby granica nie była prostą linią
-	local W1 = {} local function steep(r: number, c: number): number local i = r * nc + c local v = W1[i] if v then return v end v = 0.66 - ny[i] + math.noise((cr[r + 1] + off[c]) * 0.06, (d0 + r * ds) * 0.06) * 0.08 if abs(v) < 1e-4 then v = -1e-4 end W1[i] = v return v end
+	local W1 = {} local function steep(r: number, c: number): number local i = r * nc + c local v = W1[i] if v then return v end v = look:steep(r, c) if abs(v) < 1e-4 then v = -1e-4 end W1[i] = v return v end
 	local function cut(M: any, r1: number, c1: number, r2: number, c2: number, w1: number, w2: number, kind: number, key: number): number
 		local i, j = r1 * nc + c1, r2 * nc + c2 local k = -((min(i, j) * 1048576 + max(i, j)) * 8 + key) local v = M.map[k] if v then return v end
 		local a, b, t = vert(M, r1, c1, kind, key), vert(M, r2, c2, kind, key), math.clamp(w1 / (w1 - w2), 0.06, 0.94) v = M.n + 1 M.n = v M.map[k] = v
@@ -60,6 +61,7 @@ function Bake.terrain(W: any, S: any, parent: Instance)
 						local function over(k: number) local a, b, e = kinds(r1, c1)[k - 3], kinds(r2, c2)[k - 3], kinds(r3, c3)[k - 3] if a + b + e > 0.04 then local M = X[k] local n = #M.I M.I[n + 1] = vert(M, r1, c1, k, 2) M.I[n + 2] = vert(M, r2, c2, k, 2) M.I[n + 3] = vert(M, r3, c3, k, 2) end end
 						if g then over(4) over(6) over(7) over(8) local M = L[1] local n = #M.I M.I[n + 1] = vert(M, r1, c1, 1, 1) M.I[n + 2] = vert(M, r2, c2, 1, 1) M.I[n + 3] = vert(M, r3, c3, 1, 1) return end
 						local w1, w2, w3 = steep(r1, c1), steep(r2, c2), steep(r3, c3) local i = r1 * nc + c1 local key = if abs(nx[i]) > abs(nz[i]) then 3 else 4
+						if w1 > 0 or w2 > 0 or w3 > 0 then over(8) end
 						if w1 > 0 and w2 > 0 and w3 > 0 then local M = L[3] local n = #M.I M.I[n + 1] = vert(M, r1, c1, 3, key) M.I[n + 2] = vert(M, r2, c2, 3, key) M.I[n + 3] = vert(M, r3, c3, 3, key) return end
 						if w1 <= 0 and w2 <= 0 and w3 <= 0 then over(5) over(6) over(7) local M = L[2] local n = #M.I M.I[n + 1] = vert(M, r1, c1, 2, 2) M.I[n + 2] = vert(M, r2, c2, 2, 2) M.I[n + 3] = vert(M, r3, c3, 2, 2) return end
 						-- granica skały biegnie przez trójkąt tam, gdzie zbocze robi się strome: samotny róg z jednej strony, czworokąt z drugiej
@@ -94,16 +96,35 @@ local function dress(p: any, kind: string, d: any, S: any, tex: any)
 	if d.tr == 1 and kind ~= "net" then p.Transparency = 0.35 p.CastShadow = false end
 end
 local function hexC(h: number): Color3 return Color3.fromRGB(bit32.rshift(h, 16), bit32.band(bit32.rshift(h, 8), 255), bit32.band(h, 255)) end
+--- Śnieg leżący na skale: te same trójkąty odsunięte o `up` studs, kryte tam, gdzie powierzchnia patrzy w niebo. `lo`, `hi`: między jakimi wysokościami normalnej śnieg się kończy, `k`: ile metrów ma jednostka siatki.
+local function cap(name: string, o: any, S: any, up: number, lo: number, hi: number, k: number): any
+	local n = #o.P // 3 local P, C, A, U, I = table.create(n * 3), table.create(n * 3), table.create(n), table.create(n * 2), {} local T = S.powder
+	for i = 1, n do local a = i * 3 - 2 local x, y, z, nx, ny, nz = o.P[a], o.P[a + 1], o.P[a + 2], o.N[a], o.N[a + 1], o.N[a + 2] local X, Y, Z = x / K * k, y / K * k, z / K * k local e = ny + math.noise(X * 0.8 + 3.3, Y * 0.8, Z * 0.8) * 0.2 + math.noise(X * 2.7, Y * 2.7, Z * 2.7 + 5.1) * 0.12
+		P[a] = x + nx * up P[a + 1] = y + ny * up P[a + 2] = z + nz * up C[a] = 0.97 C[a + 1] = 0.976 C[a + 2] = 0.984 A[i] = sm(lo, hi, e) U[i * 2 - 1] = X / T.W U[i * 2] = Z / T.H end
+	for t = 1, #o.I, 3 do local i, j, l = o.I[t], o.I[t + 1], o.I[t + 2] if A[i] + A[j] + A[l] > 0.05 then I[#I + 1] = i I[#I + 1] = j I[#I + 1] = l end end if #I == 0 then return nil end
+	local p = Mesh.build(name, { P = P, N = o.N, C = C, A = A, U = U, I = I }) p.Transparency = 0.02 p.CastShadow = false Mesh.surface(p, T.c, T.n, T.r, "Overlay") return p
+end
+--- Formacje skalne i seraki: faktura skały rzucana z boku jak w shaderze gry, a na lodzie barwa kolejnych warstw, niebieska w szczelinach i biała na grzbietach.
+local function crag(name: string, o: any, S: any, home: Instance)
+	local L = {} for q = 1, 2 do L[q] = { P = {}, N = {}, C = {}, U = {}, I = {}, map = {}, n = 0 } end
+	for t = 1, #o.I, 3 do local a, b, c = o.I[t], o.I[t + 1], o.I[t + 2] local ice = o.C[a * 3 - 2] < 0.5 local M, T = L[if ice then 2 else 1], if ice then S.ice else S.rock local side = abs(o.N[a * 3 - 2] + o.N[b * 3 - 2] + o.N[c * 3 - 2]) > abs(o.N[a * 3] + o.N[b * 3] + o.N[c * 3])
+		for _, i in { a, b, c } do local k = i * 2 + (if side then 1 else 0) local v = M.map[k] if not v then v = M.n + 1 M.n = v M.map[k] = v local p, q = i * 3 - 2, v * 3 - 2 local x, y, z = o.P[p], o.P[p + 1], o.P[p + 2] local ny = o.N[p + 1] for e = 0, 2 do M.P[q + e] = o.P[p + e] M.N[q + e] = o.N[p + e] end M.U[v * 2 - 1] = (if side then z else x) / K / T.W M.U[v * 2] = -y / K / T.H
+				if ice then local Y = y / K local w = sm(0.3, 0.75, 0.27 + ny * 0.35 + 0.3 * (0.5 + 0.5 * math.sin(Y * 2.1 + math.noise(x * 0.05, z * 0.05, Y * 0.1) * 7))) M.C[q] = srgb(0.34 + 0.48 * w) M.C[q + 1] = srgb(0.63 + 0.285 * w) M.C[q + 2] = srgb(0.79 + 0.165 * w) else M.C[q] = 1 M.C[q + 1] = 1 M.C[q + 2] = 1 end end M.I[#M.I + 1] = v end end
+	for q, M in L do if #M.I > 0 then local T = if q == 2 then S.ice else S.rock local p = Mesh.build(`{name}_{q}`, M) Mesh.surface(p, T.c, T.n, if q == 2 then S.r30 else T.r) p.Parent = home end end
+	local p = cap(name .. "_snow", o, S, 0.03 * K, 0.5, 0.7, 1) if p then p.Parent = home end
+end
 --- Nieruchome siatki trasy i modele ustawione wiele razy.
 function Bake.props(D: any, S: any, parent: Instance)
 	local V, b = D.meta, D.blob local tex, used = {}, {} for _, L in { V.stat, V.geos } do for _, q in L do if q.pic and q.pic >= 0 and q.kind ~= "emit" and q.tr ~= 1 and q.rough then used[q.pic + 1] = true end end end
 	for i, t in V.tex do Mesh.job(function() local name, px = `{V.id}_t{i}`, Blob.bytes(b, t.d) local im = if used[i] and t.w * t.h <= 262144 and Mesh.used + t.w * t.h / 262144 <= Mesh.cap - 1 then Mesh.keep(name, t.w, t.h, px) else nil if im then Mesh.own[#Mesh.own + 1] = im end tex[i] = im or Mesh.image(name, t.w, t.h, px) end, if t.w * t.h > 400000 then 2 else 1) end Mesh.wait() local modes = {} local function dir(m: string) modes[m] = modes[m] or folder("mode_" .. m, parent) return modes[m] end
 	local twin = {} for _, s in V.stat do if s.mode == "freeride" then twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] = s end end local same, all = 0, 0 for _, s in V.stat do if s.mode == "trick" then all += 1 end if s.mode == "trick" and twin[`{s.kind}_{s.n}_{s.t}_{s.lo[1]}_{s.lo[2]}_{s.lo[3]}`] then twin[s] = true same += 1 end end if same < all then twin = {} same = 0 end
 	local iseen = {} for _, q in V.inst do if q.mode == "freeride" then iseen[q.g * 1000 + q.n] = true end end
-	for i, s in V.stat do if twin[s] then continue end local home = dir(s.mode) Mesh.job(function() local o = Mesh.read(b, s) o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = home end) end if same > 0 then parent:SetAttribute("same", same) end
-	local protos = {} for i, g in V.geos do Mesh.job(function() local o = Mesh.read(b, g) o.lod = g.t > 400 local p = Mesh.build(`{V.id}_g{i}_{g.kind}`, o) dress(p, g.kind, g, S, tex) protos[i] = { p = p, c = p.Position, s = p.Size } end) end Mesh.wait()
+	for i, s in V.stat do if twin[s] then continue end local home = dir(s.mode) Mesh.job(function() local o = Mesh.read(b, s) if s.kind == "crag" then return crag(`{V.id}_s{i}_crag`, o, S, home) end o.two = s.two == 1 if s.kind == "snowy" then o.U = table.create(#o.P // 3 * 2) for q = 1, #o.P // 3 do o.U[q * 2 - 1] = o.P[q * 3 - 2] / K / S.powder.W o.U[q * 2] = o.P[q * 3] / K / S.powder.H end elseif s.kind == "net" and o.U then for q = 1, #o.U do o.U[q] *= 1 end end local p = Mesh.build(`{V.id}_s{i}_{s.kind}`, o) dress(p, s.kind, s, S, tex) p.Parent = home end) end if same > 0 then parent:SetAttribute("same", same) end
+	local protos = {} for i, g in V.geos do Mesh.job(function() local o = Mesh.read(b, g) o.lod = g.t > 400 local p = Mesh.build(`{V.id}_g{i}_{g.kind}`, o) dress(p, g.kind, g, S, tex) local G: any = { p = p, c = p.Position, s = p.Size } protos[i] = G
+		-- głazy: w grze mają czapę śniegu układaną według normalnej i trochę ciemniejszą skałę
+		if g.kind == "pic" and g.rough == 0.92 and g.t > 1000 then local sa = p:FindFirstChildOfClass("SurfaceAppearance") if sa then sa.Color = Color3.new(0.93, 0.93, 0.93) end local q = cap(`{V.id}_g{i}_snow`, o, S, 0.014 * K, 0.43, 0.66, 1.5) if q then G.top = { p = q, c = q.Position, s = q.Size } end end end) end Mesh.wait()
 	local flipped = 0 for _, q in V.inst do if same > 0 and q.mode == "trick" and iseen[q.g * 1000 + q.n] then continue end local G = protos[q.g + 1] local m = Blob.get(b, q.m) for i = 0, q.n - 1 do local a = i * 12 local X, Y, Z = V3(m[a + 1], m[a + 2], m[a + 3]), V3(m[a + 4], m[a + 5], m[a + 6]), V3(m[a + 7], m[a + 8], m[a + 9]) local sx, sy, sz = X.Magnitude, Y.Magnitude, Z.Magnitude if X:Cross(Y):Dot(Z) < 0 then flipped += 1 X = -X end
-			local R = CFrame.fromMatrix(Vector3.zero, X / sx, Y / sy, Z / sz) local p = G.p:Clone() local s = V3(sx, sy, sz) p.Size = G.s * s p.CFrame = R * CFrame.new(G.c * s) + V3(m[a + 10], m[a + 11], m[a + 12]) * K if q.c then p.Color = hexC(q.c[i + 1]) end p.Parent = dir(q.mode) end end
+			local R = CFrame.fromMatrix(Vector3.zero, X / sx, Y / sy, Z / sz) local s = V3(sx, sy, sz) local at = V3(m[a + 10], m[a + 11], m[a + 12]) * K if G.top then local t = G.top.p:Clone() t.Size = G.top.s * s t.CFrame = R * CFrame.new(G.top.c * s) + at t.Parent = dir(q.mode) end local p = G.p:Clone() p.Size = G.s * s p.CFrame = R * CFrame.new(G.c * s) + at if q.c then p.Color = hexC(q.c[i + 1]) end p.Parent = dir(q.mode) end end
 	if flipped > 0 then warn("odbicia lustrzane: " .. flipped) end return modes
 end
 
@@ -161,24 +182,38 @@ local function crisp(src: buffer, w: number, h: number): buffer
 					local c0, d = u32(src, A0 + tx), u32(src, B + tx) local c = band(c0, d) + shr(band(bxor(c0, d), 0xfefefefe), 1) c = band(c, c0) + shr(band(bxor(c, c0), 0xfefefefe), 1) c = band(a1, c) + shr(band(bxor(a1, c), 0xfefefefe), 1) local a = band(a1, c) + shr(band(bxor(a1, c), 0xfefefefe), 1)
 					local r, g, l = band(a, 255), band(shr(a, 8), 255), band(shr(a, 16), 255) local L = (0.3 * r + 0.59 * g + 0.11 * l) / 255 local n, n2 = rf(N, (ny + x % GN) * 4), rf(N, (nz + (x + 97) % GN) * 4)
 					local m = (L - 0.38) / 0.46 if m < 0 then m = 0 elseif m > 1 then m = 1 end local t = (m + n * 0.55 * (4 * m * (1 - m) + 0.12) - 0.34) / 0.44 if t < 0 then t = 0 elseif t > 1 then t = 1 end t = 0.75 * t * t * (3 - 2 * t) + 0.25 * m
-					local f = (1 + (t - m) * 0.46 / (if L > 0.2 then L else 0.2)) * (1 + n2 * 0.5 * (1 - m)) if f < 0.45 then f = 0.45 elseif f > 1.9 then f = 1.9 end r *= f g *= f l *= f
+					local f = (1 + (t - m) * 0.3 / (if L > 0.2 then L else 0.2)) * (1 + n2 * 0.5 * (1 - m)) if f < 0.45 then f = 0.45 elseif f > 1.9 then f = 1.9 end r *= f g *= f l *= f
 					w32(o, at + dy * row + dx * 4, (if r < 255 then r // 1 else 255) + (if g < 255 then g // 1 else 255) * 256 + (if l < 255 then l // 1 else 255) * 65536 + 4278190080) end end end if sy % 8 == 0 then Mesh.breathe() end end
 	return o
 end
-function Bake.far(D: any, parent: Instance)
+--- Powietrze między trasą a górami, wliczone w obraz: im dalej i niżej leży zbocze, tym bardziej zlewa się z barwą nieba przy horyzoncie. Siatka `G` ma w każdym punkcie krycie i trzy barwy (kwadraty jasności razy krycie).
+local function haze(o: buffer, w: number, h: number, t: any, eu: number, ev: number, G: { number })
+	local idx, fr = table.create(w), table.create(w) for x = 0, w - 1 do local u = clamp(((x + 0.5) / w - eu) / (1 - 2 * eu), 0, 1) * 85 local i = min(84, u // 1) idx[x + 1] = i * 4 fr[x + 1] = u - i end
+	local N = t.r1 - t.r0 local row = table.create(86 * 4, 0) local u32, w32, band, shr, root = buffer.readu32, buffer.writeu32, bit32.band, bit32.rshift, math.sqrt
+	for y = 0, h - 1 do local v = clamp(((y + 0.5) / h - ev) / (1 - 2 * ev), 0, 1) * N local r = min(N - 1, v // 1) v -= r local a, b = r * 344, (r + 1) * 344 for k = 1, 344 do local q = G[a + k] row[k] = q + (G[b + k] - q) * v end
+		local at = y * w * 4 for x = 1, w do local i, f = idx[x], fr[x] local c = u32(o, at) local R, g, B = band(c, 255), band(shr(c, 8), 255), band(shr(c, 16), 255)
+			local a1, a2, a3, a4 = row[i + 1], row[i + 2], row[i + 3], row[i + 4] local k = 1 - a1 - (row[i + 5] - a1) * f R = root(R * R * k + a2 + (row[i + 6] - a2) * f) g = root(g * g * k + a3 + (row[i + 7] - a3) * f) B = root(B * B * k + a4 + (row[i + 8] - a4) * f)
+			w32(o, at, (if R < 255 then R // 1 else 255) + (if g < 255 then g // 1 else 255) * 256 + (if B < 255 then B // 1 else 255) * 65536 + 4278190080) at += 4 end
+		if y % 16 == 0 then Mesh.breathe() end end
+end
+function Bake.far(D: any, parent: Instance, air: any)
 	local f = D.meta.far if not f then return end local p, A = Blob.get(D.blob, f.p), f.A for i = 1, #p do p[i] *= f.k end
 	local x0, x1, z0, z1, y0 = 1e9, -1e9, 1e9, -1e9, 0 for a = 1, A * 3, 3 do x0 = min(x0, p[a]) x1 = max(x1, p[a]) z0 = min(z0, p[a + 2]) z1 = max(z1, p[a + 2]) y0 += p[a + 1] / A end local mid = V3((x0 + x1) / 2, y0, (z0 + z1) / 2)
 	local function raw(r, a) local i = (r * A + a % A) * 3 return V3(p[i + 1], p[i + 2], p[i + 3]) end
 	local pos = table.create(f.R * A) for r = 0, f.R - 1 do for a = 0, A - 1 do local q = raw(r, a) - mid local d = math.sqrt(q.X * q.X + q.Z * q.Z) local e = if d > NEAR then (NEAR + SOFT * (1 - math.exp((NEAR - d) / SOFT))) / d else 1 pos[r * A + a + 1] = (q * e + mid) * K end end
 	local function pt(r, a) return pos[r * A + a % A + 1] end
-	local pics = {} for i, t in f.tex do Mesh.job(function() pics[i] = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w * 2, t.h * 2, crisp(Blob.bytes(D.blob, t.d), t.w, t.h)) end, 2) end Mesh.wait()
+	-- krycie powietrza w punktach siatki; oko stoi w środku trasy
+	local fog, tint = table.create(f.R * A), table.create(f.R * A) local lift = air.h * math.exp(-(mid.Y - air.y) * 0.007) for r = 0, f.R - 1 do for a = 0, A - 1 do local q = raw(r, a) - mid local d = q.Magnitude local x = clamp(q.Y * 0.007, -30, 30) local k = if abs(x) < 0.001 then 1 else (1 - math.exp(-x)) / x
+		local s = max(0, q.Unit:Dot(air.dir)) ^ 2 local g = 0.35 * s + s ^ 12 fog[r * A + a + 1] = 1 - math.exp(-(lift * k + air.d) * d) tint[r * A + a + 1] = V3(srgb(air.col.X + air.sun.X * g), srgb(air.col.Y + air.sun.Y * g), srgb(air.col.Z + air.sun.Z * g)):Min(Vector3.one) end end
+	local function grid(t: any): { number } local G = table.create((t.r1 - t.r0 + 1) * 344) for r = t.r0, t.r1 do for a = t.s * 85, t.s * 85 + 85 do local i = min(r, f.R - 1) * A + a % A + 1 local k, c = fog[i], tint[i] * 255 G[#G + 1] = k G[#G + 1] = c.X * c.X * k G[#G + 1] = c.Y * c.Y * k G[#G + 1] = c.Z * c.Z * k end end return G end
+	local pics = {} for i, t in f.tex do Mesh.job(function() local px = crisp(Blob.bytes(D.blob, t.d), t.w, t.h) haze(px, t.w * 2, t.h * 2, t, (t.g or 0.5) / t.w, 0.5 / t.h, grid(t)) pics[i] = Mesh.image(`{D.meta.id}_far{t.r0}_{t.s}`, t.w * 2, t.h * 2, px) end, 2) end Mesh.wait()
 	for i, t in f.tex do local im = pics[i] local n, s0 = 0, t.s * 85 local eu, ev = (t.g or 0.5) / t.w, 0.5 / t.h local turn = 0 for r = t.r0, t.r1 - 1, 3 do for a = s0, s0 + 84, 3 do local q0 = pt(r, a) turn += math.sign((pt(r, a + 1) - q0):Cross(pt(r + 1, a) - q0).Y) end end local up = turn > 0
 		-- pola siatki dzielone na kawałki mieszczące się w limicie Robloxa; im mniej kawałków, tym krótsze wczytywanie
 		local function build(L: { number })
 			local P, N, U, I, id, c = {}, {}, {}, {}, {}, 0
 			local function vert(r: number, a: number): number
 				local k = r * 1000 + a local v = id[k] if v then return v end c += 1 id[k] = c local q = pt(r, a) P[c * 3 - 2] = q.X P[c * 3 - 1] = q.Y P[c * 3] = q.Z
-				local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit N[c * 3 - 2] = m.X N[c * 3 - 1] = m.Y N[c * 3] = m.Z U[c * 2 - 1] = eu + (a - s0) / 85 * (1 - 2 * eu) U[c * 2] = ev + (r - t.r0) / (t.r1 - t.r0) * (1 - 2 * ev) return c
+				local m = (raw(r, a + 1) - raw(r, a - 1)):Cross(raw(min(r + 1, f.R - 1), a) - raw(max(r - 1, 0), a)) if m.Y < 0 then m = -m end m = m.Unit:Lerp(Vector3.yAxis, fog[r * A + a % A + 1] * 0.8).Unit N[c * 3 - 2] = m.X N[c * 3 - 1] = m.Y N[c * 3] = m.Z U[c * 2 - 1] = eu + (a - s0) / 85 * (1 - 2 * eu) U[c * 2] = ev + (r - t.r0) / (t.r1 - t.r0) * (1 - 2 * ev) return c
 			end
 			for _, k in L do local r, a = k // 1000, k % 1000 local i, j, l, m = vert(r, a), vert(r, a + 1), vert(r + 1, a), vert(r + 1, a + 1) for _, v in if up then { i, j, l, j, m, l } else { i, l, j, j, l, m } do I[#I + 1] = v end end
 			n += 1 local nm = `{D.meta.id}_far{t.r0}_{t.s}_{n}` Mesh.job(function() local o = Mesh.build(nm, { P = P, N = N, U = U, I = I }) Mesh.paint(o, im) o.CastShadow = false o.Parent = parent end)
@@ -196,7 +231,7 @@ end
 --- Cała trasa w jednym folderze. `D`: dane fizyki, `V`: dane obrazu. Drzewa stawia dopiero gra (Bake.forest), bo to same kopie.
 function Bake.trail(D: any, V: any, S: any, parent: Instance, log: any?): Instance
 	local F = folder("trail_" .. D.meta.id, parent) local W = World.new(D.meta, D.blob, "trick") local function step(n: string, f: (Instance) -> ()) local t = os.clock() f(folder(n, F)) Mesh.wait() if log then log(`{n} {math.floor((os.clock() - t) * 1000)} ms`) end end
-	step("terrain", function(f) Bake.terrain(W, S, f) end) step("props", function(f) Bake.props(V, S, f) end) step("cable", function(f) Bake.cable(D.meta.lift.loop, f) end) step("far", function(f) Bake.far(V, f) end) return F
+	step("terrain", function(f) Bake.terrain(W, S, f) end) step("props", function(f) Bake.props(V, S, f) end) step("cable", function(f) Bake.cable(D.meta.lift.loop, f) end) step("far", function(f) Bake.far(V, f, Env.air((GameData.trailById(D.meta.id) or {}).hour or 11, W.course:y(W.course.len) - 6)) end) return F
 end
 --- Grafiki interfejsu: logo, ikony, mapki i rysunki na wspólnych arkuszach.
 function Bake.ui(data: any, parent: Instance)

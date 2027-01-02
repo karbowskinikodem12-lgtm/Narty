@@ -120,7 +120,7 @@ local function flexAt(s, e: number, z: number, front: boolean): CFrame
 	local u, k = q * q * (a + q * (b + q * g)), q * (2 * a + q * (3 * b + 4 * q * g)) local w = s.tw[e * 2 + (if front then 1 else 2)] * math.min(1, d / m) return CF(0, (u + k * (d - q)) * K, -math.sign(z) * k * k * d / 6 * K) * CFrame.Angles(-math.atan(if front then -k else k), 0, math.atan(w))
 end
 --- Wahadełko na głowie (pompon, włosy): sztywność, tłumienie, największe wychylenie w metrach i siła powietrza, jak `Tail` w src/cloth.js.
-local TAIL = { pom = { 420, 7, 0.06, 1.6 }, hair = { 60, 4.5, 0.17, 3.2 } }
+local TAIL = { pom = { 260, 5, 0.07, 1.9 }, hair = { 60, 4.5, 0.17, 3.2 } }
 Rig.dt = 1 / 60 Rig.wind = Vector3.zero -- krok obrazu i wiatr w m/s
 --- Krok wahadełek. `h`: położenie głowy w metrach.
 local function swing(s, h: Vector3)
