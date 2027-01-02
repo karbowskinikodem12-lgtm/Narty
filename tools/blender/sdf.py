@@ -20,4 +20,4 @@ def mc(f,lo,hi,h):
     lo=np.array(lo,float);hi=np.array(hi,float);n=np.ceil((hi-lo)/h).astype(int)+1;ax=[lo[i]+np.arange(n[i])*h for i in range(3)];P=np.stack(np.meshgrid(*ax,indexing='ij'),-1)
     D=np.empty(n)
     for i in range(0,n[0],24): D[i:i+24]=f(P[i:i+24])
-    v,fa,_,_=marching_cubes(D,0,spacing=(h,)*3);return v+lo,fa[:,::-1]
+    v,fa,_,_=marching_cubes(D,0,spacing=(h,)*3);return v+lo,fa

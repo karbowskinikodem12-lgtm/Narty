@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth } from './util.js';
 import { halfWidth } from './art.js';
 
-const CX = 0.1768, BASE = -0.047, FLAT = [0.1953, 0.2578]; // środek narty w pozie bazowej, poziom ślizgu i gładkie miejsce na mapie normalnych
+const CX = 0.1768, BASE = -0.047, FLAT = [0.1702, 0.511]; // środek narty w pozie bazowej, poziom ślizgu i gładkie miejsce na mapie normalnych
 const SKI = 8, EDGE = 9;
 /** Skleja dane w geometrię w tym samym układzie, co części z Blendera (normalne w bajtach, uv w 16 bitach). */
 function pack(P, N, I, region, extra = {}) {
@@ -24,9 +24,9 @@ const PROFILE = {
 const boards = new Map();
 /** Para nart dla kształtu z gear.js: [dwie części na każdą nartę: wierzch ze ślizgiem i stalowe krawędzie]. */
 export function skiParts(shape, lod) {
-  const key = shape.join() + lod; if (boards.has(key)) return boards.get(key); const [F, T, , , , , , , ke, prof] = shape, out = [], Z = [], m = lod ? 20 : 44, R = PROFILE[prof].filter((p, i, a) => !lod || a.length < 6 || i % 2 === 0 || i === a.length - 1);
+  const key = shape.join() + lod; if (boards.has(key)) return boards.get(key); const [F, T, , , , , , , ke, prof] = shape, out = [], Z = [], m = lod ? 20 : 56, R = PROFILE[prof].filter((p, i, a) => !lod || a.length < 6 || i % 2 === 0 || i === a.length - 1);
   for (let i = 0; i <= m; i++) { const t = i / m, e = t < 0.5 ? 0.5 * (2 * t) ** 1.55 : 1 - 0.5 * (2 - 2 * t) ** 1.55; Z.push(lerp(-F, T, e)); } // gęściej przy końcach
-  const notch = ke === 'swallow' ? 0.11 : 0, hw = Z.map((z) => Math.max(0.0015, halfWidth(shape, clamp(z, -F + 0.001, T - 0.001) * 1000) / 1000)), yb = Z.map((z) => rocker(shape, z)), th = Z.map((z) => lerp(0.0055, 0.0185, smooth(z < 0 ? F : T, 0.12, Math.abs(z)) ** 0.8) * (prof === 'race' ? 1.08 : 1));
+  const notch = ke === 'swallow' ? 0.11 : 0, hw = Z.map((z) => Math.max(0.0015, halfWidth(shape, clamp(z, -F + 0.001, T - 0.001) * 1000) / 1000)), yb = Z.map((z) => rocker(shape, z)), thick = (z) => lerp(0.0068, 0.0208, smooth(z < 0 ? F : T, 0.12, Math.abs(z)) ** 0.8) * (prof === 'race' ? 1.08 : 1), th = Z.map(thick);
   const zAt = (i, u) => Z[i] - notch * (1 - Math.abs(u)) * smooth(T - 0.3, T, Z[i]); const slope = Z.map((_, i) => { const a = Math.max(0, i - 1), b = Math.min(m, i + 1); return (yb[b] - yb[a]) / (Z[b] - Z[a]); });
   for (const side of [-1, 1]) {
     const bone = side < 0 ? 15 : 16, P = [], N = [], I = [], E = [], En = [], Ei = [];
@@ -36,6 +36,10 @@ export function skiParts(shape, lod) {
     for (const s of [-1, 1]) { const c = [[s, 0, s, -0.25], [s, 0.0034, s, 0.1]]; strip(s < 0 ? c : c.slice().reverse(), E, En, Ei); const d = [[s, 0.0034, s, 0.12], [s * 0.985, (i) => Math.max(0.0036, th[i] * 0.55), s, 0.3]]; strip(s < 0 ? d : d.slice().reverse(), P, N, I); } // krawędzie i ścianki
     const top = R.map(([u, h], k) => { const A = R[Math.max(0, k - 1)], B = R[Math.min(R.length - 1, k + 1)], du = (B[0] - A[0]) * 0.045, dh = (B[1] - A[1]) * 0.009, L = Math.hypot(du, dh) || 1; return [u * 0.985, (i) => Math.max(0.0037, th[i] * (0.55 + 0.45 * h)), -dh / L, Math.max(0.42, du / L)]; }); strip(top, P, N, I);
     for (const [i, s] of [[0, -1], [m, 1]]) { const b = P.length / 3, c = 5; for (const h of [0, 1]) for (let j = 0; j < c; j++) { const u = lerp(-1, 1, j / (c - 1)); P.push(side * CX + u * hw[i], BASE + yb[i] + (h ? th[i] * 0.95 : 0), zAt(i, u)); N.push(0, 0.1, s); } for (let j = 0; j < c - 1; j++) I.push(b + j, b + j + c, b + j + 1, b + j + 1, b + j + c, b + j + c + 1); } // zamknięcie końców
+    if (!lod) for (const [z0, z1, s] of [[-F + 0.004, -F + 0.046, -1], [T - 0.030, T - 0.003, 1]]) { // metalowe ochraniacze dziobu i piętki, zwężane ku środkowi narty
+      if (s > 0 && notch) continue; const b = E.length / 3, n = 5, c = 6; for (let i = 0; i <= n; i++) for (let j = 0; j <= c; j++) { const k = i / n, z = lerp(z0, z1, k), w = halfWidth(shape, z * 1000) / 1000, u = lerp(-1, 1, j / c), in_ = s < 0 ? k : 1 - k, rim = i === 0 || i === n || j === 0 || j === c, d = rocker(shape, z + 1e-3) - rocker(shape, z - 1e-3); E.push(side * CX + u * w * lerp(0.9, 0.42, in_ ** 1.6), BASE + rocker(shape, z) + thick(z) * 1.02 + (rim ? -0.0012 : 0.0013), z); En.push(rim ? u * 0.5 : 0, 1, -d / 2e-3); }
+      for (let i = 0; i < n; i++) for (let j = 0; j < c; j++) { const q = b + i * (c + 1) + j, d = q + c + 1; Ei.push(q, d, q + 1, q + 1, d, d + 1); }
+    }
     out.push(pack(P, N, I, SKI, rigid(P.length / 3, bone)), pack(E, En, Ei, EDGE, rigid(E.length / 3, bone)));
   }
   if (boards.size > 24) boards.clear(); boards.set(key, out); return out;

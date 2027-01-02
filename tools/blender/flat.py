@@ -1,0 +1,2 @@
+import numpy as np,sys;from PIL import Image;from scipy.ndimage import distance_transform_edt
+a=np.asarray(Image.open(sys.argv[1]).convert('RGB')).astype(int);print(a.shape);ok=(abs(a[...,0]-128)<=3)&(abs(a[...,1]-128)<=3)&(a[...,2]>=250);ok[:30]=0;ok[-30:]=0;ok[:,:30]=0;ok[:,-30:]=0;d=distance_transform_edt(ok);y,x=np.unravel_index(d.argmax(),d.shape);print('FLAT',round((x+.5)/a.shape[1],4),round((y+.5)/a.shape[0],4),'promień',d.max().round(1))

@@ -114,7 +114,8 @@ function skierMaterial() {
           float k1 = clamp((0.92 - p.y) / 0.444, 0.0, 1.0), k2 = clamp((0.476 - p.y) / 0.306, 0.0, 1.0), cx = p.y > 0.476 ? mix(0.105, 0.144, k1) : mix(0.144, 0.177, k2), cz = mix(0.012, 0.045, k2), d = ax - cx, th = atan(d, abs(p.z - cz) + 1e-4) * 0.0828, x1 = cx + (d > 0.0 ? th : mix(d, th, smoothstep(0.86, 0.74, p.y)));
           au = vec2(sign(p.x) * x1 / 0.64 + 0.5, (1.08 - p.y) / 1.0); ar = fr > 0.5 ? ${ZU('PF')} : ${ZU('PB')}; }
         else if (R == 8 && abs(bn.y) > 0.38) { float L = step(p.x, 0.0); au = vec2((p.x - mix(0.1768, -0.1768, L)) / 0.17 + 0.5, (p.z + 1.0) / 1.85); ar = bn.y > 0.0 ? (L > 0.5 ? ${ZU('SL')} : ${ZU('SR')}) : (L > 0.5 ? ${ZU('BL')} : ${ZU('BR')}); }
-        else if (R == 14 || R == 25) { if (bn.y > 0.8) { au = vec2((p.x + 0.13) / 0.26, (p.z + 0.18) / 0.35); ar = ${ZU('HT')}; } else { au = vec2(atan(ax, -p.z - 0.03) / 3.14159, (1.84 - p.y) / 0.3); ar = p.x < 0.0 ? ${ZU('HL')} : ${ZU('HR')}; } }
+        else if (R == 14 || R == 25) { vec3 hn = (p - vec3(0.0, 1.652, -0.038)) * vec3(73.7, 61.0, 49.6); if (hn.y > 0.7 * length(hn)) { // czubek kasku z gładkiej elipsoidy, więc granica nie zależy od otworów i przetłoczeń
+          au = vec2((p.x + 0.13) / 0.26, (p.z + 0.18) / 0.35); ar = ${ZU('HT')}; } else { au = vec2(atan(ax, -p.z - 0.03) / 3.14159, (1.84 - p.y) / 0.3); ar = p.x < 0.0 ? ${ZU('HL')} : ${ZU('HR')}; } }
         else if (R == 19) { au = vec2(atan(ax, -p.z - 0.03) / 3.14159, (1.68 - p.y) / 0.06); ar = ${ZU('T')}; }
         else if (R == 4) { vec3 q = vec3(ax, p.yz) - vec3(0.401, 0.896, -0.083); au = vec2(dot(q, vec3(0.123, -0.311, 0.943)) / 0.2 + 0.5, (dot(q, vec3(0.347, -0.875, -0.335)) + 0.176) / 0.356); ar = ${ZU('G')}; }
         else if (R == 6) { au = vec2((p.z + 0.165) / 0.3, (0.305 - p.y) / 0.3); ar = ${ZU('F')}; }

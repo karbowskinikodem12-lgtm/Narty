@@ -203,7 +203,7 @@ Po zmianach w `src/` odśwież plik jednoplikowy: `npm install && npm run build`
 - **sprzęt (`gear.test.mjs`):** numery, grafiki i siatki wszystkich nart i ubrań, charakter kategorii, różnicę jazdy w puchu, komplety, zakupy i przeniesienie starego zapisu,
 - **ubrania:** stabilność tkaniny, wiatr, reakcja na nogi i ręce, kontakt z ciałem.
 
-Skrypty w `tools/blender/` (Python z modułem `bpy`) uruchamia się w ich folderze. Pliki źródłowe z Blender Studio, Poly Haven i ambientCG trzeba najpierw pobrać do `dl/`, nie ma ich w repozytorium.
+Skrypty w `tools/blender/` (Python z modułem `bpy`) uruchamia się w ich folderze. Pliki źródłowe z Blender Studio, Poly Haven i ambientCG trzeba najpierw pobrać do `dl/`, nie ma ich w repozytorium. Cały model narciarza (ubrania z symulacji tkaniny, buty, kaski, gogle, rękawice i wiązania) odtwarza `skier.sh`; kształty sprzętu opisuje `hard.py`, a szwy i kieszenie `sew.py`. Same narty rysuje gra w `src/gear3d.js`.
 
 ## Źródła i licencje
 
