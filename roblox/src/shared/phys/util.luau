@@ -134,10 +134,17 @@ function Noise.ridged(self, x, y, o)
 	end
 	do return (s / n) end
 end
+function Noise.get(self, x: number, y: number): number
+	local xi, yi = math.floor(x), math.floor(y) local fx, fy = x - xi, y - yi local p, gx, gy = self.p, self.gx, self.gy local X, Y = xi % 256, yi % 256 local A, B = p[X] + Y, p[X + 1] + Y local a, b, c, d = p[A], p[B], p[A + 1], p[B + 1]
+	local u, v = fx * fx * fx * (fx * (fx * 6 - 15) + 10), fy * fy * fy * (fy * (fy * 6 - 15) + 10) local n0, n1 = gx[a] * fx + gy[a] * fy, gx[b] * (fx - 1) + gy[b] * fy local n2, n3 = gx[c] * fx + gy[c] * (fy - 1), gx[d] * (fx - 1) + gy[d] * (fy - 1)
+	local q = n0 + (n1 - n0) * u return (q + (n2 + (n3 - n2) * u - q) * v) * 1.5
+end
+-- położenie bryły zamiast macierzy: x, y, z, trzy obroty i trzy skale
+local function T(x, y, z, rx, ry, rz, sx, sy, sz) return { x, y, z, rx or 0, ry or 0, rz or 0, sx or 1, sy or sx or 1, sz or sx or 1 } end
 local Rng = { __call = function(r) local a = bit32.band(r.a + 0x6d2b79f5, 0xffffffff) r.a = a local im, x, s = imul32, bit32.bxor, bit32.rshift local t = im(x(a, s(a, 15)), bit32.bor(a, 1)) t = x(bit32.band(t + im(x(t, s(t, 7)), bit32.bor(t, 61)), 0xffffffff), t) return x(t, s(t, 14)) / 4294967296 end }
 Rng.__index = Rng
 function Rng.range(r, lo, hi) return lo + r() * (hi - lo) end function Rng.int(r, lo, hi) return math.floor(lo + r() * (hi - lo + 1)) end function Rng.pick(r, a) return a[math.floor(r() * a.length)] end function Rng.sign(r) return if r() < 0.5 then -1 else 1 end
 rng = function(seed) return setmetatable({ a = bit32.band(seed, 0xffffffff) }, Rng) end
 local function fmtTime(s) if s == nil or s ~= s or math.abs(s) == math.huge then return "--:--.--" end local m = math.floor(s / 60) return string.format("%d:%05.2f", m, s - m * 60) end
 local function fmtInt(n) local v = math.floor((n or 0) + 0.5) local q = string.format("%d", math.abs(v)):reverse():gsub("(%d%d%d)", "%1\xA0\xC2"):reverse() q = q:gsub("^\xC2\xA0", "") return (if v < 0 then "-" else "") .. q end
-return {fmtTime = fmtTime, fmtInt = fmtInt, clamp = clamp, sat = sat, lerp = lerp, smooth = smooth, damp = damp, wrapPi = wrapPi, DEG = DEG, rng = rng, hashStr = hashStr, Noise = Noise}
+return {T = T, fmtTime = fmtTime, fmtInt = fmtInt, clamp = clamp, sat = sat, lerp = lerp, smooth = smooth, damp = damp, wrapPi = wrapPi, DEG = DEG, rng = rng, hashStr = hashStr, Noise = Noise}

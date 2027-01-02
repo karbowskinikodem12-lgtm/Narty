@@ -148,4 +148,11 @@ export async function surfaces() {
   for (const t of Object.values(out)) { const half = (b, st) => { const A8 = Uint8Array.from(atob(b.b64), (x) => x.charCodeAt(0)), w = t.w, n = w / 2, o = new Uint8Array(n * n * st); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let k = 0; k < st; k++) { const i = (y * 2 * w + x * 2) * st + k; o[(y * n + x) * st + k] = Math.min(254, Math.round((A8[i] + A8[i + st] + A8[i + w * st] + A8[i + w * st + st]) / 8) * 2); } return b64(o); }; t.d = half(t.d, t.c ? 2 : 3); if (t.c) t.c = half(t.c, 3); t.w /= 2; t.h /= 2; }
   return out;
 }
-window.__exp = { trail, library, gear, surfaces, folds: (k) => gear(1024, k) };
+/** Modele stawiane w otwartym świecie, każdy w punkcie zero: domy, głazy, wyciąg, krzyż, kopczyk, ognisko, latarnia, tyczka i skrzynia. */
+export async function wild() {
+  texKey.clear(); textures.length = 0; const I = [{ m: new THREE.Matrix4() }], flat = { height: () => 0 }, L = { lamp: P.buildLamps(flat, null, [{ x: 0, y: 0, z: 0, rot: 0 }]), cross: P.buildCross(0, 0, 0, 0), cairn: P.buildCairn(0, 0, 0, 0), fire: P.buildCampfire(0, 0, 0), chest: P.buildChest(0, 0, 0, 0), posts: P.buildPosts(0, 0, 0, 0, 1.7), ...Object.fromEntries(Object.entries((await import('/src/massif-data.js')).COLORS).map(([k, v]) => ['pole_' + k, P.poles([new THREE.Matrix4()], v[1])])), pole_park: P.poles([new THREE.Matrix4()], '#7cc7f2') }, out = {};
+  for (const n of ['chalet_a', 'chalet_b', 'chalet_c', 'station', 'pylon_head', 'pylon_tube']) L[n] = new P.Models(n, I).group; F.rockGeometries().forEach((G, i) => (L['rock' + i] = new THREE.Mesh(G, F.rockMaterial())));
+  for (const n in L) { const S = (out[n] = []), q = new THREE.Matrix4(), c = new THREE.Color(); L[n].updateMatrixWorld(true); L[n].traverse((o) => { if (!o.isMesh || !o.visible || !o.geometry.attributes.position) return; const m = o.material, k = tag(m, {}), M = o.matrixWorld.clone(); if (o.isInstancedMesh) { if (!o.count) return; o.getMatrixAt(0, q); M.multiply(q); } void c; S.push({ kind: k, pic: picture(m.map, 512), rough: m.roughness, hex: m.color?.getHex?.() ?? 0xffffff, two: m.side === THREE.DoubleSide ? 1 : 0, tr: m.transparent ? 1 : 0, ...enc(geo(o.geometry, m, k, M)) }); }); }
+  return { models: out, textures: textures.slice() };
+}
+window.__exp = { wild, trail, library, gear, surfaces, folds: (k) => gear(1024, k) };

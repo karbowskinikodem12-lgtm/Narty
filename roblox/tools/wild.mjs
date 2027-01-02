@@ -1,0 +1,41 @@
+// Dane obrazu masywu: mapa wysokości, widok dalekich gór z góry (10 m na punkt) i modele stawiane w terenie. Użycie: node --import ./test/loader.mjs roblox/tools/wild.mjs [view] [models]
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { Pack, save, load } from './pack.mjs'; import { BLANC, dem } from './blanc.mjs'; import { demo } from '../../test/alps.mjs'; import { Relief } from '../../src/relief.js';
+const HERE = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(HERE, '../data'), TMP = path.join(os.tmpdir(), 'peakline-wild'), args = process.argv.slice(2);
+/** Pola po 640 m: pierwsze pole w kolumnie i wierszu oraz ich liczba; w polu 64 × 64 punkty. Wiersze rosną na północ→południe odwrotnie do osi z (d = −z). */
+export const VIEW = { B: 640, i0: -28, j0: -24, n: 48, px: 64 };
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, hash = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const vn = (x, y) => { const X = Math.floor(x), Y = Math.floor(y), f = (t) => t * t * (3 - 2 * t), a = f(x - X), b = f(y - Y), h = (i, j) => hash(i & 255, j & 255); return (h(X, Y) * (1 - a) + h(X + 1, Y) * a) * (1 - b) + (h(X, Y + 1) * (1 - a) + h(X + 1, Y + 1) * a) * b; };
+/** Jeden pas wierszy: bajt = rodzaj (0–7 od śniegu do skały, 8 sztruks, 9 lód, 10–13 las od rzadkiego do gęstego) × 16 + jasność. */
+function strip(r0, r1) {
+  const R = new Relief(demo('massif')); R.rebase(...BLANC.at); const { B, i0, j0, n, px } = VIEW, W = n * px, S = B / px, H = r1 - r0, P = 3, w = W + 2 * P, hh = new Float32Array(w * (H + 2 * P)), A = new Float32Array(W * H * 4), o = { full: true }, O = Buffer.alloc(W * H), hour = 10.4;
+  const f = (hour - 7) / 10, el = (Math.sin(f * Math.PI) * 34 * Math.PI) / 180, az = -1.05 + 2.1 * f, L = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el) * 0.8], ll = Math.hypot(...L);
+  for (let y = -P; y < H + P; y++) for (let x = -P; x < W + P; x++) { const X = i0 * B + (x + 0.5) * S, Z = -(j0 * B + (y + r0 + 0.5) * S), q = R.at(X, Z, o); hh[(y + P) * w + x + P] = q.h; if (x >= 0 && y >= 0 && x < W && y < H) { const i = (y * W + x) * 4; A[i] = q.f; A[i + 1] = q.ic; A[i + 2] = q.groom; A[i + 3] = q.t; } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = (y + P) * w + x + P, gx = (hh[k + 1] - hh[k - 1]) / (2 * S), gz = -(hh[k + w] - hh[k - w]) / (2 * S), l = 1 / Math.hypot(gx, 1, gz), sx = (hh[k + 3] - hh[k - 3]) / (6 * S), sz = -(hh[k + 3 * w] - hh[k - 3 * w]) / (6 * S), sl = 1 / Math.hypot(sx, 1, sz);
+    const lit = (a, b, c) => 0.42 + Math.max(0, (-a * L[0] + L[1] - b * L[2]) * c / ll), dip = (hh[k + 3] + hh[k - 3] + hh[k + 3 * w] + hh[k - 3 * w]) / 4 - hh[k], i = (y * W + x) * 4, X = x + VIEW.i0 * px, Y = y + r0, n1 = vn(X * 0.21, Y * 0.21), n2 = vn(X * 0.6 + 9, Y * 0.6), g = hash(X, Y);
+    const ax = Math.abs(gx) / (Math.abs(gx) + Math.abs(gz) + 1e-6), band = vn(hh[k] * 0.041 + n1 * 3.4, X * 0.035 + Y * 0.022), rib = vn(Y * 0.34 + n1 * 1.6, hh[k] * 0.007) * ax + vn(X * 0.34 + n1 * 1.6, hh[k] * 0.007 + 40) * (1 - ax), ny = l + (band - 0.5) * 0.11 + (rib - 0.5) * 0.24 + (n2 - 0.5) * 0.1 + (n1 - 0.5) * 0.1; let rock = sm(0.735, 0.615, ny) * (1 - 0.55 * sm(0.66, 0.8, band) * sm(0.30, 0.5, l)), kind = Math.round(rock * 7 + (g - 0.5) * 0.8); kind = Math.max(0, Math.min(7, kind));
+    let sh = Math.pow(lit(gx, gz, l) / lit(sx, sz, sl), 0.9) * (1 - Math.max(-0.05, Math.min(0.28, dip * 0.022))) * (0.97 + 0.06 * n2); if (rock > 0.3) sh *= 0.86 + 0.3 * n2;
+    if (rock < 0.35 && A[i + 1] > 0.3 && l < 0.93) kind = 9; if (A[i + 2] > 0.5 && A[i + 3] < 0) kind = 8; const fo = A[i] * (0.75 + 0.5 * n1); if (fo > 0.1 && fo > g * 0.55) { kind = 10 + Math.min(3, Math.floor(fo * 3 + g)); sh *= 0.7 + 0.55 * hash(X + 77, Y + 31); }
+    O[y * W + x] = kind * 16 + Math.max(0, Math.min(15, Math.round((sh - 0.5) / 0.7 * 15)));
+  } return O;
+}
+if (args[0] === 'strip') { fs.writeFileSync(args[3], strip(+args[1], +args[2])); process.exit(0); }
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (!args.length || args.includes('dem')) { const D = dem(), p = new Pack(), q = new Int32Array(D.h.length); for (let i = 0; i < q.length; i++) { const x = i % D.w, y = (i / D.w) | 0, h = (a, b) => (a < 0 || b < 0 ? 0 : D.h[b * D.w + a]); q[i] = h(x, y) - h(x - 1, y) - h(x, y - 1) + h(x - 1, y - 1); } console.log('blanc', save(OUT, 'blanc', { id: 'blanc', w: D.w, n: D.n, u0: D.u0, v0: D.v0, h: p.put('i16', q) }, p)); }
+  if (!args.length || args.includes('models')) {
+    const { createRequire } = await import('node:module'), { spawn } = await import('node:child_process'), { mesh, dec } = await import('./mesh.mjs'), { form, FORMS } = await import('../../src/crags.js'), ROOT = path.join(HERE, '../..'), { chromium } = createRequire(path.join(ROOT, 'x.js'))('playwright'), PORT = 8100 + (process.pid % 800);
+    const srv = spawn('node', [path.join(ROOT, 'tools/serve.mjs'), String(PORT)], { cwd: ROOT }); await new Promise((r) => srv.stdout.once('data', r)); const br = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
+    const pg = await br.newPage({ viewport: { width: 320, height: 180 } }); pg.on('pageerror', (e) => console.log('BŁĄD STRONY', e.message)); await pg.goto(`http://localhost:${PORT}/`); await pg.waitForFunction(() => window.__pk?.trail && !window.__pk.loadingTrail, null, { timeout: 90000 }); await pg.addScriptTag({ type: 'module', url: '/roblox/tools/page.js' }); await pg.waitForFunction(() => window.__exp);
+    const d = dec(await pg.evaluate(() => window.__exp.wild())); await br.close(); srv.kill(); const p = new Pack(), meta = { id: 'blanc_m', models: {}, forms: {} };
+    for (const k in d.models) { const E = new Map(); for (const s of d.models[k]) { const q = [s.kind, s.pic, s.two, s.tr, s.hex * (s.pic >= 0)].join(); if (!E.has(q)) E.set(q, []); E.get(q).push(s); } meta.models[k] = [...E.values()].map((L) => { const m = { X: [], Q: [], C: [], U: L[0].U ? [] : null, I: [] }; for (const s of L) { const n = m.X.length / 3; for (const v of s.X) m.X.push(v); for (const v of s.Q) m.Q.push(v); for (const v of s.C) m.C.push(v); if (m.U && s.U) for (const v of s.U) m.U.push(v); for (const v of s.I) m.I.push(v + n); } const s = L[0]; return { kind: s.kind, pic: s.pic, two: s.two, tr: s.tr, rough: s.rough, hex: s.hex, ...mesh(p, m, { uv: s.pic >= 0 && !!m.U }) }; }); }
+    for (const n of [...FORMS, 'arch']) { const f = form(n, true), c = f.p.length / 3, C = new Uint8Array(c * 3).fill(255); if (f.ice) for (let i = 0; i < c; i++) C[i * 3] = 0; meta.forms[n] = mesh(p, { X: f.p, Q: f.n, C, I: Uint32Array.from({ length: c }, (_, i) => i) }); }
+    meta.tex = d.textures.map((t) => ({ w: t.w, h: t.h, d: p.put('u8', t.d, 4) })); console.log('blanc_m', save(OUT, 'blanc_m', meta, p), Object.entries(meta.models).map(([k, L]) => `${k}: ${L.map((m) => m.kind + ' ' + m.t).join('+')}`).join('; '), Object.entries(meta.forms).map(([k, m]) => k + ' ' + m.t).join(', '), meta.tex.map((t) => t.w + 'x' + t.h).join(' '));
+  }
+  if (!args.length || args.includes('view')) {
+    fs.mkdirSync(TMP, { recursive: true }); const N = 4, W = VIEW.n * VIEW.px; await Promise.all(Array.from({ length: N }, (_, k) => new Promise((ok, no) => fork(process.argv[1], ['strip', (W * k) / N, (W * (k + 1)) / N, path.join(TMP, k + '.bin')]).on('exit', (c) => (c ? no(new Error('pas ' + k)) : ok())))));
+    fs.writeFileSync(path.join(TMP, 'view.bin'), Buffer.concat(Array.from({ length: N }, (_, k) => fs.readFileSync(path.join(TMP, k + '.bin')))));
+    // dziewięć obrazów 1024 × 1024, bo większych Roblox nie przyjmuje
+    const A = fs.readFileSync(path.join(TMP, 'view.bin')), p = new Pack(), tex = []; for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) { const o = Buffer.alloc(1024 * 1024); for (let y = 0; y < 1024; y++) A.copy(o, y * 1024, (b * 1024 + y) * W + a * 1024, (b * 1024 + y) * W + a * 1024 + 1024); tex.push(p.put('u8', o)); } console.log('blanc_v', save(OUT, 'blanc_v', { id: 'blanc_v', ...VIEW, tex }, p));
+  }
+}
